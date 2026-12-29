@@ -149,6 +149,25 @@ fn dash_follows_the_held_direction() {
     }
 }
 
+/// 기본 캐릭터의 대시는 땅에서만 나간다.
+#[test]
+fn basic_dash_needs_the_ground() {
+    let cfg = Config::builtin("basic", None, EnvDef::default()).unwrap();
+    let mut e = SimEnv::new(Arc::new(cfg), 1);
+    assert!(can(&e, ActionId::Dash));
+    press(&mut e, ActionId::Jump);
+    assert!(!can(&e, ActionId::Dash), "공중에서는 쓸 수 없다");
+    press(&mut e, ActionId::Dash);
+    assert_eq!(e.world.player.dash_left, 0);
+    while !e.world.player.grounded {
+        wait(&mut e, 1);
+    }
+    assert!(
+        can(&e, ActionId::Dash),
+        "쿨타임을 쓰지 않아 내려오면 바로 된다"
+    );
+}
+
 #[test]
 fn basic_class_can_up_jump() {
     let cfg = Config::builtin("basic", None, EnvDef::default()).unwrap();

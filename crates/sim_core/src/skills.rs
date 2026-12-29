@@ -108,7 +108,8 @@ enum Accept {
 fn accept(cfg: &Config, w: &World, i: u8) -> Accept {
     let p = &w.player;
     let stunned = p.stun > 0 && (p.sealed || !skill(cfg, i).usable_while_stunned);
-    if stunned || p.respawn > 0 || !is_ready(cfg, w, i) {
+    let airborne = skill(cfg, i).ground_only && !p.grounded;
+    if stunned || airborne || p.respawn > 0 || !is_ready(cfg, w, i) {
         return Accept::No;
     }
     let held = |a: Act| a.phase == SkillPhase::Active && cfg.during[i as usize].contains(&a.skill);

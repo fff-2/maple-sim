@@ -516,8 +516,12 @@ async function basicClass() {
   await key.press('e');
   check('무적', (await step(2)).player.iframe > 100);
   await step(20);
+  await step(130); // 대시 쿨타임이 끝날 때까지
   await key.press('Space');
   await step(8);
+  await key.press('ShiftLeft');
+  const air = (await step(2)).player;
+  check('공중에서는 대시가 안 된다', !air.grounded && air.dash_left === 0);
   await key.press('Space');
   const p = (await step(2)).player;
   check('공중 점프', p.air_jump_used && !p.up_jump_used);

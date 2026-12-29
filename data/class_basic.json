@@ -46,6 +46,7 @@
       "cooldown": 120,
       "no_cooldown_cut": true,
       "free_cast": true,
+      "ground_only": true,
       "effects": [{ "type": "dash", "speed": 1133, "frames": 14 }]
     },
     {

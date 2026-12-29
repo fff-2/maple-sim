@@ -427,6 +427,9 @@ pub struct SkillDef {
     /// 다른 스킬을 끊지 않고 시전 중에 함께 나감 (시퀀스 중에는 불가)
     #[serde(default)]
     pub free_cast: bool,
+    /// 땅에 있을 때만 쓸 수 있음
+    #[serde(default)]
+    pub ground_only: bool,
     /// 이 스킬을 쓰는 도중 다른 스킬로 남은 동작을 끊을 수 있는 시점.
     /// 앞 스킬의 타격은 그대로 나가고, 남은 동작이 끊은 스킬의 동작 길이로 바뀐다.
     #[serde(default)]
