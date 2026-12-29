@@ -354,6 +354,8 @@ const LOOKS = {
   basic: { coat: ['#c98d4e', '#8a5528', '#4d2d14'], arm: '#d9a566', back: '#8f6233', leg: '#5a6b52', hair: '#6b432a', hairLine: '#3a2214', long: false },
   adele: { coat: ['#5d83d6', '#2c3f80', '#1a2450'], arm: '#7fa3ec', back: '#5f82cc', leg: '#4a5da8', hair: '#eef6ff', hairLine: '#5c78ad', long: true },
 };
+/** 이보다 긴 경직은 밀려난 것이 아니라 묶인 것으로 그린다 (프레임) */
+const TIED_FRAMES = 60;
 const HAND_IN = 22;
 const HAND_OUT = 34;
 /** 물러난 손이 올라가 있는 거리 */
@@ -425,6 +427,7 @@ export class Renderer {
     this.lastBloom = null;
     this.trail = []; // 플레이어가 지나온 자리
     this.hands = []; // 손마다 마지막으로 실을 내리던 모습
+    this.tied = null; // 묶이기 시작한 때와 길이
     this.tookOffAt = this.landedAt = this.flashAt = this.upAt = -1e9;
   }
 
@@ -603,6 +606,11 @@ export class Renderer {
   trackPlayer(p, old) {
     this.trail.push({ x: p.x, y: p.y });
     if (this.trail.length > 12) this.trail.shift();
+    if (p.stun === 0 || p.respawn > 0) this.tied = null;
+    else if (p.stun > old.stun || p.sealed > old.sealed) {
+      // 속박에 걸린 채 실에 맞으면 경직은 늘지 않고 `sealed`만 켜진다
+      this.tied = p.sealed || p.stun > TIED_FRAMES ? { from: this.f, sealed: p.sealed } : null;
+    }
     if (p.respawn > 0) return;
     if (old.grounded && !p.grounded && p.stun === 0) {
       this.tookOffAt = this.f;
@@ -1974,7 +1982,9 @@ export class Renderer {
     } else if (p.reduction_left > 0) {
       this.ellipse(p.x, y - 36, 38, 48, ETHER, 2.5, 0.7);
     }
-    if (p.stun > 0) {
+    if (this.tied) {
+      this.drawTied(p, y);
+    } else if (p.stun > 0) {
       for (let k = 0; k < 3; k++) {
         const a = f * 0.12 + (k / 3) * TAU;
         const sx = p.x + Math.cos(a) * 24;
@@ -1983,6 +1993,54 @@ export class Renderer {
         this.streak(sx, yy - 8, sx, yy + 8, 2.5, 1, '#ffe45e');
       }
     }
+  }
+
+  /** 몸을 감은 줄. 붉은 실은 천장에서 당기고, 속박의 푸른 줄은 바닥에서 올라온다. */
+  drawTied(p, y) {
+    const { ctx, f } = this;
+    const { from, sealed } = this.tied;
+    const wrap = easeOut(clamp((f - from) / 14)); // 감기는 정도
+    const snap = clamp(1 - p.stun / 9); // 풀리기 직전 끊어지는 정도
+    const [dark, color, light] = sealed ? ['#4a0610', '#f0283c', '#ff9a9a'] : ['#0c2a5c', '#4fa4ff', '#d2ecff'];
+    const shake = Math.sin(f * 0.9) * 1.2 * (1 - snap);
+    const strokes = (path, width) => {
+      for (const [c, w] of [[dark, width + 2.5], [color, width], [light, width * 0.35]]) {
+        ctx.strokeStyle = c;
+        ctx.lineWidth = w;
+        ctx.beginPath();
+        path();
+        ctx.stroke();
+      }
+    };
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.globalAlpha = 1 - snap;
+    this.drawGlow(sealed ? 'red' : 'ether', p.x, y - 36, 58, 0.45 * (1 - snap));
+
+    // 팽팽한 줄: 끊어지면 바깥으로 튕긴다
+    const far = sealed ? sy(620) : FLOOR;
+    for (const [k, side] of [-1, -0.4, 0.4, 1].entries()) {
+      const x0 = p.x + side * 13 + shake;
+      const y0 = y - 52 + Math.abs(side) * 16;
+      const x1 = p.x + side * (sealed ? 120 : 62);
+      const reach = wrap * (1 - snap * 0.8);
+      const bend = Math.sin(f * 0.25 + k * 2) * 3 + side * snap * 50;
+      strokes(() => {
+        ctx.moveTo(x0, y0);
+        ctx.quadraticCurveTo((x0 + x1) / 2 + bend, (y0 + far) / 2, mix(x0, x1, reach), mix(y0, far, reach));
+      }, 2.2);
+    }
+
+    // 몸을 도는 고리가 아래부터 차례로 조여든다
+    const loops = 6;
+    for (let k = 0; k < loops; k++) {
+      const t = clamp(wrap * loops - k);
+      if (t === 0) continue;
+      const cy = y - 11 - k * 8.5 * (p.crouching ? 0.5 : 1);
+      const rx = 15 + (1 - t) * 22 + snap * 26 + (k === 2 || k === 3 ? 3 : 0);
+      strokes(() => ctx.ellipse(p.x + shake, cy, rx, 5, (k % 2 ? 1 : -1) * 0.2, 0, Math.PI * t), 2.8);
+    }
+    ctx.restore();
   }
 
   /**
@@ -2029,7 +2087,9 @@ export class Renderer {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(p.facing < 0 ? -1 : 1, 1);
-    if (stunned) ctx.rotate(-0.28);
+    // 묶이면 쓰러지지 않고 선 채로 버둥거린다
+    if (this.tied && stunned) ctx.rotate(Math.sin(f * 0.5) * 0.05);
+    else if (stunned) ctx.rotate(-0.28);
     else ctx.rotate(pose.lean);
     if (p.crouching) ctx.scale(1.12, 0.52);
     else ctx.scale(pose.sx, pose.sy);
@@ -2078,7 +2138,7 @@ export class Renderer {
     if (act?.phase === 'startup') hand = [-10, -50, -1.0];
     else if (act?.phase === 'active') hand = [21, -38, 1.5];
     else if (act?.phase === 'recovery') hand = [18, -28, 2.1];
-    else if (stunned) hand = [10, -18, 2.6];
+    else if (stunned) hand = this.tied ? [8, -30, 2.0] : [10, -18, 2.6];
     ctx.save();
     ctx.translate(hand[0], hand[1]);
     ctx.rotate(hand[2]);

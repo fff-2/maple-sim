@@ -628,6 +628,9 @@ async function situations() {
     threads_warning: "s.gimmick.threads.some((t) => t && t.delay > 5 && t.delay < 15)",
     threads: "s.gimmick.threads.some((t) => t && t.delay === 0)",
     lotus: "s.minions.some((m) => m && bossDef.minions[m.kind].id === 'necro_lotus' && m.actor.phase === 'active')",
+    tied_by_thread: 's.player.sealed && s.player.stun > 20 && s.player.stun < 70',
+    tied_by_soul: '!s.player.sealed && s.player.stun > 100 && s.player.stun < 200',
+    tied_release: 's.player.sealed && s.player.stun === 5',
     damien: "s.minions.some((m) => m && bossDef.minions[m.kind].id === 'necro_damien' && m.actor.phase === 'active')",
   };
   // 봇은 회피하지 않아 오래 못 버티므로, 후반 페이즈까지 가도록 데미지 배율을 올린다
