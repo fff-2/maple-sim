@@ -9,8 +9,8 @@ use rayon::prelude::*;
 use sim_core::scripted::full_dps_action;
 use sim_core::world::SimRng;
 use sim_core::{
-    ActionId, Config, CooldownCut, EnvDef, Outcome, SimEnv, NUM_ACTIONS as N_ACT, OBS_DIM as N_OBS,
-    TICK_HZ,
+    ActionId, AltarStart, Config, CooldownCut, EnvDef, Outcome, SimEnv, NUM_ACTIONS as N_ACT,
+    OBS_DIM as N_OBS, TICK_HZ,
 };
 use std::sync::Arc;
 
@@ -24,6 +24,7 @@ struct Finished {
     seconds: f64,
     boss_hp: f32,
     start_hp: f64,
+    near_altar: bool,
     tally: Tally,
 }
 
@@ -32,7 +33,7 @@ struct Finished {
 struct Tally {
     thread_hits: u32,
     purifies: u32,
-    /// 정화로 회복한 HP의 합 (1.0 = 100%)
+    /// 제단으로 회복한 HP의 합 (1.0 = 100%)
     healed: f32,
     skulls_lost: u32,
     deaths: u32,
@@ -71,53 +72,77 @@ impl LateStart {
     }
 }
 
+/// 새 전투를 어떤 상태에서 시작할지.
+#[derive(Clone, Copy)]
+struct Starts {
+    late: LateStart,
+    /// 제단 연습 상태로 시작하는 비율
+    altar: f64,
+}
+
+impl Starts {
+    /// 시드만으로 정해진다. 절반은 해제만 하면 되고, 나머지는 실에 1~3번 더 맞아야 한다.
+    fn altar(&self, seed: u64) -> Option<AltarStart> {
+        let mut rng = SimRng::new(seed ^ 0x616c_7461);
+        ((rng.unit() as f64) < self.altar).then(|| AltarStart {
+            player_hp: rng.range(0.15, 0.7),
+            skulls: rng.int(1, 5),
+            missing: if rng.unit() < 0.5 { 0 } else { rng.int(1, 3) },
+        })
+    }
+}
+
 struct Slot {
     env: SimEnv,
     seed: u64,
     start_hp: f64,
+    near_altar: bool,
     start_frame: u32,
     tally: Tally,
 }
 
 impl Slot {
-    fn new(cfg: Arc<Config>, seed: u64, late: LateStart) -> Self {
+    fn new(cfg: Arc<Config>, seed: u64, starts: Starts) -> Self {
         let mut slot = Self {
             env: SimEnv::new(cfg, seed),
             seed,
             start_hp: 1.0,
+            near_altar: false,
             start_frame: 0,
             tally: Tally::default(),
         };
-        slot.reset(seed, late);
+        slot.reset(seed, starts);
         slot
     }
 
-    fn reset(&mut self, seed: u64, late: LateStart) {
+    fn reset(&mut self, seed: u64, starts: Starts) {
         self.seed = seed;
-        self.start_hp = late.pick(seed);
+        self.start_hp = starts.late.pick(seed);
         self.env.reset_at(seed, self.start_hp);
+        let altar = starts.altar(seed);
+        self.near_altar = altar.is_some();
+        if let Some(a) = altar {
+            self.env.start_near_altar(a);
+        }
         self.start_frame = self.env.world.frame;
         self.tally = Tally::default();
     }
 
-    fn count(&mut self, hp: f32, respawning: bool) {
+    fn count(&mut self, respawning: bool) {
         let w = &self.env.world;
         let t = &mut self.tally;
         t.thread_hits += w.stats.reddened;
         t.skulls_lost += w.stats.lost;
-        if w.stats.purified > 0 {
-            t.purifies += 1;
-            t.healed += (w.player.hp - hp).max(0.0);
-        }
+        t.purifies += w.stats.altars;
+        t.healed += w.stats.healed;
         t.deaths += (!respawning && w.player.respawn > 0) as u32;
     }
 
     /// 한 스텝 진행한다. 끝나면 기록을 남기고 `stride`만큼 떨어진 시드로 다시 시작한다.
-    fn step(&mut self, action: ActionId, stride: u64, late: LateStart) -> (f32, Option<Finished>) {
-        let p = &self.env.world.player;
-        let (hp, respawning) = (p.hp, p.respawn > 0);
+    fn step(&mut self, action: ActionId, stride: u64, starts: Starts) -> (f32, Option<Finished>) {
+        let respawning = self.env.world.player.respawn > 0;
         let r = self.env.step(action);
-        self.count(hp, respawning);
+        self.count(respawning);
         if r.outcome == Outcome::Running {
             return (r.reward as f32, None);
         }
@@ -128,9 +153,10 @@ impl Slot {
             seconds: (self.env.world.frame - self.start_frame) as f64 / TICK_HZ as f64,
             boss_hp: self.env.world.boss_hp_ratio(self.env.config()),
             start_hp: self.start_hp,
+            near_altar: self.near_altar,
             tally: self.tally,
         };
-        self.reset(self.seed.wrapping_add(stride), late);
+        self.reset(self.seed.wrapping_add(stride), starts);
         (r.reward as f32, Some(done))
     }
 }
@@ -156,7 +182,7 @@ type Batch<'py> = (
 #[pyclass]
 struct VecSim {
     slots: Vec<Slot>,
-    late: LateStart,
+    starts: Starts,
     pool: rayon::ThreadPool,
 }
 
@@ -189,7 +215,7 @@ impl VecSim {
 #[pymethods]
 impl VecSim {
     #[new]
-    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, job="basic", cooldown_cut=None, gamma=None, skull_lost=None, late_start=(0.0, 1.0), threads=None))]
+    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, job="basic", cooldown_cut=None, gamma=None, skull_lost=None, heal_bonus=None, late_start=(0.0, 1.0), altar_start=0.0, threads=None))]
     #[allow(clippy::too_many_arguments)] // Python에서는 이름으로 넘긴다
     fn new(
         num_envs: usize,
@@ -199,13 +225,21 @@ impl VecSim {
         cooldown_cut: Option<(f64, f64)>,
         gamma: Option<f64>,
         skull_lost: Option<f64>,
+        heal_bonus: Option<f64>,
         late_start: (f64, f64),
+        altar_start: f64,
         threads: Option<usize>,
     ) -> PyResult<Self> {
         if num_envs == 0 {
             return Err(PyValueError::new_err("num_envs는 1 이상"));
         }
-        let late = LateStart::new(late_start.0, late_start.1, 1.0)?;
+        if !(0.0..=1.0).contains(&altar_start) {
+            return Err(PyValueError::new_err("altar_start는 0~1"));
+        }
+        let starts = Starts {
+            late: LateStart::new(late_start.0, late_start.1, 1.0)?,
+            altar: altar_start,
+        };
         let mut env = EnvDef {
             damage_mult,
             ..Config::default_adele_hilla().env
@@ -219,6 +253,12 @@ impl VecSim {
             }
             env.reward.skull_lost = v;
         }
+        if let Some(v) = heal_bonus {
+            if !(v.is_finite() && v >= 0.0) {
+                return Err(PyValueError::new_err("heal_bonus는 0 이상"));
+            }
+            env.reward.heal_bonus = v;
+        }
         let cut = cooldown_cut.map(|(percent, seconds)| CooldownCut { percent, seconds });
         let cfg =
             Config::builtin(job, cut, env).map_err(|e| PyValueError::new_err(e.to_string()))?;
@@ -228,9 +268,13 @@ impl VecSim {
             .build()
             .map_err(|e| PyValueError::new_err(e.to_string()))?;
         let slots = (0..num_envs as u64)
-            .map(|i| Slot::new(cfg.clone(), seed.wrapping_add(i), late))
+            .map(|i| Slot::new(cfg.clone(), seed.wrapping_add(i), starts))
             .collect();
-        Ok(Self { slots, late, pool })
+        Ok(Self {
+            slots,
+            starts,
+            pool,
+        })
     }
 
     #[getter]
@@ -241,7 +285,7 @@ impl VecSim {
     /// 다음에 시작하는 전투부터 적용한다. 진행 중인 전투는 그대로 둔다.
     #[pyo3(signature = (chance, min_hp, max_hp=1.0))]
     fn set_late_start(&mut self, chance: f64, min_hp: f64, max_hp: f64) -> PyResult<()> {
-        self.late = LateStart::new(chance, min_hp, max_hp)?;
+        self.starts.late = LateStart::new(chance, min_hp, max_hp)?;
         Ok(())
     }
 
@@ -252,13 +296,13 @@ impl VecSim {
         seed: Option<u64>,
     ) -> (Bound<'py, PyArray2<f32>>, Bound<'py, PyArray2<bool>>) {
         let stride = self.slots.len() as u64;
-        let late = self.late;
+        let starts = self.starts;
         for (i, s) in self.slots.iter_mut().enumerate() {
             let seed = match seed {
                 Some(base) => base.wrapping_add(i as u64),
                 None => s.seed.wrapping_add(stride),
             };
-            s.reset(seed, late);
+            s.reset(seed, starts);
         }
         let (obs, mask) = py.detach(|| self.observe());
         (obs.into_pyarray(py), mask.into_pyarray(py))
@@ -281,13 +325,13 @@ impl VecSim {
             })?;
         let (results, obs, mask) = py.detach(|| {
             let mut results = Vec::with_capacity(n);
-            let (slots, late) = (&mut self.slots, self.late);
+            let (slots, starts) = (&mut self.slots, self.starts);
             self.pool.install(|| {
                 slots
                     .par_iter_mut()
                     .zip(&actions)
                     .with_min_len(Self::CHUNK)
-                    .map(|(s, &a)| s.step(a, n as u64, late))
+                    .map(|(s, &a)| s.step(a, n as u64, starts))
                     .collect_into_vec(&mut results);
             });
             let (obs, mask) = self.observe();
@@ -304,6 +348,7 @@ impl VecSim {
             d.set_item("seconds", f.seconds)?;
             d.set_item("boss_hp", f.boss_hp)?;
             d.set_item("start_hp", f.start_hp)?;
+            d.set_item("near_altar", f.near_altar)?;
             d.set_item("thread_hits", f.tally.thread_hits)?;
             d.set_item("purifies", f.tally.purifies)?;
             d.set_item("healed", f.tally.healed)?;

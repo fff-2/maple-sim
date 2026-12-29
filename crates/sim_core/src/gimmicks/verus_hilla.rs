@@ -50,6 +50,22 @@ impl VerusHillaState {
         s
     }
 
+    /// 제단 연습 상태로 바꾼다. 실제로 나올 수 있는 상태만 만든다.
+    pub fn start_near_altar(&mut self, d: &VerusHillaDef, s: AltarStart) {
+        let skulls = s.skulls.clamp(1, d.skulls);
+        self.green = skulls;
+        self.red = 0;
+        self.reset_candles(d);
+        // 해골이 하나면 실에 맞는 순간 지므로 촛불이 이미 켜져 있어야 한다
+        let missing = s.missing.min(self.candles_needed).min(skulls - 1);
+        self.candles = self.candles_needed - missing;
+        self.red = self.candles.min(skulls - 1);
+        self.green = skulls - self.red;
+        if missing == 0 {
+            self.altar_delay = d.altar.spawn_delay.max(1);
+        }
+    }
+
     /// 정화까지의 진행도(0~1). 촛불을 다 켜면 0.6, 나머지는 제단 해제.
     pub fn purify_progress(&self, d: &VerusHillaDef) -> f64 {
         let candles = self.candles as f64 / self.candles_needed.max(1) as f64;
@@ -262,7 +278,10 @@ impl VerusHillaState {
         self.red = 0;
         self.reset_candles(d);
         w.stats.purified += purified;
-        w.player.hp = (w.player.hp + d.altar.heal).min(1.0);
+        let healed = d.altar.heal.min(1.0 - w.player.hp);
+        w.player.hp += healed;
+        w.stats.altars += 1;
+        w.stats.healed += healed;
         w.add_buff(BuffInst {
             key: ALTAR_BUFF_KEY,
             damage_mult: d.altar.buff_damage_mult,

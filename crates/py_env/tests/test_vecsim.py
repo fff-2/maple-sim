@@ -91,6 +91,17 @@ def test_late_start_can_change_between_battles():
     assert later and all(0.4 <= h <= 0.5 for h in later)
 
 
+def test_altar_start_is_seeded_and_only_changes_its_own_battles():
+    def battles(**kw):
+        _, episodes = play(maple_sim.VecSim(64, **kw), 2500)
+        return {e["seed"]: e["near_altar"] for e in episodes}
+
+    assert not any(battles().values())
+    near = battles(altar_start=0.5, late_start=(0.5, 0.2))
+    assert 0.3 < sum(near.values()) / len(near) < 0.7
+    assert near == battles(altar_start=0.5, late_start=(0.5, 0.2), threads=1)
+
+
 def test_skull_penalty_is_adjustable():
     def total(**kw):
         sim = maple_sim.VecSim(16, **kw)
@@ -122,6 +133,10 @@ def test_bad_arguments():
         maple_sim.VecSim(1, job="nobody")
     with pytest.raises(ValueError):
         maple_sim.VecSim(1, skull_lost=1.0)
+    with pytest.raises(ValueError):
+        maple_sim.VecSim(1, heal_bonus=-1.0)
+    with pytest.raises(ValueError):
+        maple_sim.VecSim(1, altar_start=1.5)
     with pytest.raises(ValueError):
         maple_sim.VecSim(1).set_late_start(0.5, 0.6, 0.4)
     sim = maple_sim.VecSim(2)

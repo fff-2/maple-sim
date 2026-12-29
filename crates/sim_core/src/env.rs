@@ -156,6 +156,12 @@ impl SimEnv {
         self.outcome = Outcome::Running;
     }
 
+    /// 방금 시작한 전투를 제단이 필요한 상태로 바꾼다 (제단 연습용).
+    pub fn start_near_altar(&mut self, start: AltarStart) {
+        self.gimmick
+            .start_near_altar(&self.cfg, &mut self.world, start);
+    }
+
     fn is_valid(&self, a: ActionId) -> bool {
         if a == ActionId::Interact {
             self.gimmick.can_interact(&self.cfg, &self.world)
@@ -275,6 +281,7 @@ impl SimEnv {
         s.damage / self.cfg.boss.hp * r.damage_total
             + r.time_per_step
             + s.lost as f64 * r.skull_lost
+            + s.healed as f64 * r.heal_bonus
             + r.shaping_gamma * after
             - before
             + terminal

@@ -831,6 +831,8 @@ pub struct RewardDef {
     /// 상태 점수: HP 100%의 가치와 빨간 해골 하나의 가치. 스텝마다 점수의 변화량을 보상에 더한다.
     pub hp_value: f64,
     pub red_skull: f64,
+    /// 제단으로 회복한 HP 100%마다 더하는 보상. 0이 아니면 최적 정책이 바뀔 수 있다 (학습 실험용).
+    pub heal_bonus: f64,
     /// 상태 점수의 할인율. 학습의 할인율과 같아야 최적 정책이 바뀌지 않는다.
     pub shaping_gamma: f64,
 }
@@ -847,6 +849,7 @@ impl Default for RewardDef {
             timeout: -40.0,
             hp_value: 8.0,
             red_skull: -3.0,
+            heal_bonus: 0.0,
             shaping_gamma: 0.999,
         }
     }
@@ -1183,6 +1186,20 @@ pub struct StepStats {
     pub reddened: u32,
     pub lost: u32,
     pub purified: u32,
+    /// 제단을 끝까지 해제한 횟수. 빨간 해골이 없어도 센다.
+    pub altars: u32,
+    /// 제단으로 실제로 회복한 HP (1.0 = 100%)
+    pub healed: f32,
+}
+
+/// 제단 연습: HP가 낮고 촛불이 켜진 상태에서 시작한다.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AltarStart {
+    pub player_hp: f32,
+    /// 남은 해골 수 (초록 + 빨강)
+    pub skulls: u32,
+    /// 아직 켜지지 않은 촛불 수. 0이면 곧 제단이 생긴다.
+    pub missing: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

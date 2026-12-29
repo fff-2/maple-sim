@@ -352,6 +352,58 @@ fn late_start_matches_time_and_scythe() {
     assert!(e == SimEnv::new(Arc::new(c), 3));
 }
 
+/// 연습 상태는 실제 규칙으로 나올 수 있어야 하고, 해제하면 가득 회복한다.
+#[test]
+fn altar_start_is_a_reachable_state() {
+    for skulls in 1..=5 {
+        for missing in 0..=3 {
+            let mut e = quiet();
+            e.start_near_altar(AltarStart {
+                player_hp: 0.3,
+                skulls,
+                missing,
+            });
+            assert_eq!(e.world.player.hp, 0.3);
+            let s = hilla(&mut e).clone();
+            assert_eq!(s.green + s.red, skulls);
+            assert_eq!(s.candles_needed, skulls.div_ceil(2));
+            let left = s.candles_needed - s.candles;
+            assert!(left <= missing && s.green > left, "{s:?}");
+            assert_eq!(s.altar_delay > 0, left == 0);
+        }
+    }
+}
+
+#[test]
+fn healing_at_the_altar_pays_the_bonus() {
+    let run = |bonus: f64| {
+        let mut e = quiet();
+        let mut cfg = e.config().clone();
+        cfg.env.reward.heal_bonus = bonus;
+        e = SimEnv::new(Arc::new(cfg), 1);
+        e.start_near_altar(AltarStart {
+            player_hp: 0.3,
+            skulls: 1,
+            missing: 0,
+        });
+        let mut total = 0.0;
+        for _ in 0..600 {
+            if let Some(a) = hilla(&mut e).altar {
+                e.world.player.x = a.x;
+                e.world.player.hp = 0.3;
+            }
+            total += e.step(ActionId::Interact).reward;
+            if e.world.stats.altars > 0 {
+                assert_eq!(e.world.stats.purified, 0, "빨간 해골이 없어도 회복한다");
+                assert!((e.world.stats.healed - 0.7).abs() < 1e-6);
+                return total;
+            }
+        }
+        panic!("제단을 해제하지 못했다");
+    };
+    assert!((run(8.0) - run(0.0) - 5.6).abs() < 1e-5);
+}
+
 #[test]
 fn obs_layout_covers_vector() {
     let cfg = Arc::new(Config::default_adele_hilla());

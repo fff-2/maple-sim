@@ -22,6 +22,7 @@ class Episode(TypedDict):
     seconds: float
     boss_hp: float
     start_hp: float
+    near_altar: bool
     thread_hits: int
     purifies: int
     healed: float
@@ -39,12 +40,16 @@ class VecSim:
         cooldown_cut: tuple[float, float] | None = None,
         gamma: float | None = None,
         skull_lost: float | None = None,
+        heal_bonus: float | None = None,
         late_start: tuple[float, float] = (0.0, 1.0),
+        altar_start: float = 0.0,
         threads: int | None = None,
     ) -> None:
         """`job`은 직업 id("basic", "adele"). `cooldown_cut`은 (퍼센트, 초). `gamma`는 학습의 할인율과 같아야 한다.
         `skull_lost`는 영구히 잃은 해골 하나의 보상(0 이하, 비우면 기본값).
         `late_start`는 (보스 HP가 줄어든 시점부터 시작할 비율, 그때의 가장 낮은 HP).
+        `heal_bonus`는 제단으로 회복한 HP 100%의 추가 보상(0 이상, 기본 0).
+        `altar_start`는 HP가 낮고 촛불이 거의 켜진 상태에서 시작할 비율 (제단 연습용).
         `threads`를 비우면 코어 수에 맞춘다."""
 
     def set_late_start(self, chance: float, min_hp: float, max_hp: float = 1.0) -> None:

@@ -22,6 +22,15 @@ impl GimmickState {
         }
     }
 
+    /// 제단 연습 상태로 바꾼다. 제단이 없는 보스에서는 아무 일도 하지 않는다.
+    pub fn start_near_altar(&mut self, cfg: &Config, w: &mut World, start: AltarStart) {
+        if let (GimmickState::VerusHilla(s), GimmickDef::VerusHilla(d)) = (self, &cfg.boss.gimmick)
+        {
+            s.start_near_altar(d, start);
+            w.player.hp = start.player_hp.clamp(0.01, 1.0);
+        }
+    }
+
     pub fn can_interact(&self, cfg: &Config, w: &World) -> bool {
         match (self, &cfg.boss.gimmick) {
             (GimmickState::VerusHilla(s), GimmickDef::VerusHilla(d)) => s.can_interact(d, w),
