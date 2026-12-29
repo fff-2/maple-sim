@@ -38,12 +38,17 @@ class VecSim:
         job: str = "basic",
         cooldown_cut: tuple[float, float] | None = None,
         gamma: float | None = None,
+        skull_lost: float | None = None,
         late_start: tuple[float, float] = (0.0, 1.0),
         threads: int | None = None,
     ) -> None:
         """`job`은 직업 id("basic", "adele"). `cooldown_cut`은 (퍼센트, 초). `gamma`는 학습의 할인율과 같아야 한다.
+        `skull_lost`는 영구히 잃은 해골 하나의 보상(0 이하, 비우면 기본값).
         `late_start`는 (보스 HP가 줄어든 시점부터 시작할 비율, 그때의 가장 낮은 HP).
         `threads`를 비우면 코어 수에 맞춘다."""
+
+    def set_late_start(self, chance: float, min_hp: float, max_hp: float = 1.0) -> None:
+        """후반 시작의 비율과 HP 범위를 바꾼다. 다음에 시작하는 전투부터 적용한다."""
 
     def reset_batch(self, seed: int | None = None) -> tuple[NDArray[np.float32], NDArray[np.bool_]]:
         """모든 전투를 새로 시작하고 (관측, 마스크)를 돌려준다."""

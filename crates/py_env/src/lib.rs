@@ -38,19 +38,33 @@ struct Tally {
     deaths: u32,
 }
 
-/// 보스 HP가 줄어든 시점부터 시작하는 전투의 비율과, 그때의 가장 낮은 HP.
+/// 보스 HP가 줄어든 시점부터 시작하는 전투의 비율과, 그때의 HP 범위.
 #[derive(Clone, Copy)]
 struct LateStart {
     chance: f64,
     min_hp: f64,
+    max_hp: f64,
 }
 
 impl LateStart {
+    fn new(chance: f64, min_hp: f64, max_hp: f64) -> PyResult<Self> {
+        if !(0.0..=1.0).contains(&chance) || !(0.0 < min_hp && min_hp <= max_hp && max_hp <= 1.0) {
+            return Err(PyValueError::new_err(
+                "late_start는 비율 0~1, HP는 0 < 최저 <= 최고 <= 1",
+            ));
+        }
+        Ok(Self {
+            chance,
+            min_hp,
+            max_hp,
+        })
+    }
+
     /// 시드만으로 정해지므로 같은 시드는 항상 같은 시점에서 시작한다.
     fn pick(&self, seed: u64) -> f64 {
         let mut rng = SimRng::new(seed ^ 0x6c61_7465);
         if (rng.unit() as f64) < self.chance {
-            rng.range(self.min_hp as f32, 1.0) as f64
+            rng.range(self.min_hp as f32, self.max_hp as f32) as f64
         } else {
             1.0
         }
@@ -175,7 +189,7 @@ impl VecSim {
 #[pymethods]
 impl VecSim {
     #[new]
-    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, job="basic", cooldown_cut=None, gamma=None, late_start=(0.0, 1.0), threads=None))]
+    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, job="basic", cooldown_cut=None, gamma=None, skull_lost=None, late_start=(0.0, 1.0), threads=None))]
     #[allow(clippy::too_many_arguments)] // Python에서는 이름으로 넘긴다
     fn new(
         num_envs: usize,
@@ -184,25 +198,26 @@ impl VecSim {
         job: &str,
         cooldown_cut: Option<(f64, f64)>,
         gamma: Option<f64>,
+        skull_lost: Option<f64>,
         late_start: (f64, f64),
         threads: Option<usize>,
     ) -> PyResult<Self> {
         if num_envs == 0 {
             return Err(PyValueError::new_err("num_envs는 1 이상"));
         }
-        let (chance, min_hp) = late_start;
-        if !(0.0..=1.0).contains(&chance) || !(min_hp > 0.0 && min_hp <= 1.0) {
-            return Err(PyValueError::new_err(
-                "late_start는 (0~1 비율, 0 초과 1 이하 HP)",
-            ));
-        }
-        let late = LateStart { chance, min_hp };
+        let late = LateStart::new(late_start.0, late_start.1, 1.0)?;
         let mut env = EnvDef {
             damage_mult,
             ..Config::default_adele_hilla().env
         };
         if let Some(g) = gamma {
             env.reward.shaping_gamma = g;
+        }
+        if let Some(v) = skull_lost {
+            if !(v.is_finite() && v <= 0.0) {
+                return Err(PyValueError::new_err("skull_lost는 0 이하"));
+            }
+            env.reward.skull_lost = v;
         }
         let cut = cooldown_cut.map(|(percent, seconds)| CooldownCut { percent, seconds });
         let cfg =
@@ -221,6 +236,13 @@ impl VecSim {
     #[getter]
     fn num_envs(&self) -> usize {
         self.slots.len()
+    }
+
+    /// 다음에 시작하는 전투부터 적용한다. 진행 중인 전투는 그대로 둔다.
+    #[pyo3(signature = (chance, min_hp, max_hp=1.0))]
+    fn set_late_start(&mut self, chance: f64, min_hp: f64, max_hp: f64) -> PyResult<()> {
+        self.late = LateStart::new(chance, min_hp, max_hp)?;
+        Ok(())
     }
 
     #[pyo3(signature = (seed=None))]
