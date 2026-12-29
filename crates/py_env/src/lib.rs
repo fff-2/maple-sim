@@ -12,6 +12,7 @@ use sim_core::{
     ActionId, AltarStart, Config, CooldownCut, EnvDef, Outcome, SimEnv, NUM_ACTIONS as N_ACT,
     OBS_DIM as N_OBS, TICK_HZ,
 };
+use std::collections::VecDeque;
 use std::sync::Arc;
 
 type Obs = [f32; N_OBS];
@@ -26,6 +27,10 @@ struct Finished {
     start_hp: f64,
     /// 제단 연습이면 시작할 때 모자랐던 촛불 수
     altar_missing: Option<u32>,
+    /// 다시 하기면 원래 죽기 몇 초 전에서 시작했는지
+    retry: Option<f64>,
+    /// 다시 하기의 결과가 정해져 중간에 끊었는지
+    truncated: bool,
     tally: Tally,
 }
 
@@ -121,6 +126,110 @@ impl AltarPractice {
 struct Starts {
     late: LateStart,
     altar: AltarPractice,
+    /// 전체 스텝에서 죽은 장면을 다시 하는 데 쓸 비율
+    retry: f64,
+}
+
+fn retry_share(share: f64) -> PyResult<f64> {
+    if !(0.0..1.0).contains(&share) {
+        return Err(PyValueError::new_err("retry_share는 0 이상 1 미만"));
+    }
+    Ok(share)
+}
+
+/// 죽은 장면 하나. 바로 앞에서 시작해도 살지 못하면 더 앞으로 간다.
+struct Failure {
+    /// 죽기 5, 10, 20, 40초 이상 전의 장면. 그만큼 살지 못했으면 비어 있다
+    scenes: [Option<SimEnv>; Failures::BACK.len()],
+    level: usize,
+    /// 원래 죽은 프레임
+    died_at: u32,
+}
+
+/// 다시 하기 중인 장면
+#[derive(Clone, Copy)]
+struct Retry {
+    failure: usize,
+    /// 몇 초 전 장면인지
+    back: f64,
+    /// 이때까지 살아 있으면 성공
+    until: u32,
+}
+
+/// 죽은 장면을 모아 다시 연습한다. 환경마다 따로 두어 스레드 수와 무관하게 같은 결과를 낸다.
+#[derive(Default)]
+struct Failures {
+    recent: VecDeque<SimEnv>,
+    deaths: Vec<Failure>,
+    steps: u64,
+    retry_steps: u64,
+}
+
+impl Failures {
+    /// 장면을 남기는 간격. 75스텝 = 5초
+    const EVERY: u64 = 75;
+    const RECENT: usize = 10;
+    const BACK: [u32; 4] = [5, 10, 20, 40];
+    const DEATHS: usize = 8;
+    /// 원래 죽은 시점보다 이만큼 더 살면 벗어난 것으로 본다
+    const GRACE: u32 = 5 * TICK_HZ;
+
+    fn watch(&mut self, env: &SimEnv) {
+        if !self.steps.is_multiple_of(Self::EVERY) || env.world.player.respawn > 0 {
+            return;
+        }
+        if self.recent.len() == Self::RECENT {
+            self.recent.pop_front();
+        }
+        self.recent.push_back(env.clone());
+    }
+
+    fn died(&mut self, frame: u32) {
+        let scenes = Self::BACK.map(|s| {
+            let old = |e: &&SimEnv| frame - e.world.frame >= s * TICK_HZ;
+            self.recent.iter().rev().find(old).cloned()
+        });
+        self.recent.clear();
+        if scenes[0].is_none() {
+            return;
+        }
+        if self.deaths.len() == Self::DEATHS {
+            self.deaths.remove(0);
+        }
+        self.deaths.push(Failure {
+            scenes,
+            level: 0,
+            died_at: frame,
+        });
+    }
+
+    /// 다시 하기에 쓴 스텝이 전체의 `share`보다 적으면 죽은 장면 하나를 고른다.
+    fn pick(&self, seed: u64, share: f64) -> Option<(SimEnv, Retry)> {
+        if self.deaths.is_empty() || self.retry_steps as f64 >= share * self.steps as f64 {
+            return None;
+        }
+        let mut rng = SimRng::new(seed ^ 0x7265_7472);
+        let i = rng.int(0, self.deaths.len() as u32 - 1) as usize;
+        let f = &self.deaths[i];
+        let mut env = f.scenes[f.level].clone()?;
+        let retry = Retry {
+            failure: i,
+            back: (f.died_at - env.world.frame) as f64 / TICK_HZ as f64,
+            until: f.died_at + Self::GRACE,
+        };
+        // 외워서 피하지 못하도록 그 뒤의 전개는 새로 뽑는다
+        env.world.rng = SimRng::new(seed);
+        Some((env, retry))
+    }
+
+    /// 살았으면 그 장면은 끝낸다. 죽었으면 더 앞에서 시작하고, 더 앞이 없으면 버린다.
+    fn tried(&mut self, retry: Retry, survived: bool) {
+        let f = &mut self.deaths[retry.failure];
+        f.level += 1;
+        if survived || f.scenes.get(f.level).is_none_or(Option::is_none) {
+            self.deaths.remove(retry.failure);
+        }
+    }
 }
 
 struct Slot {
@@ -129,6 +238,8 @@ struct Slot {
     start_hp: f64,
     /// 제단 연습이면 시작할 때 모자랐던 촛불 수
     altar_missing: Option<u32>,
+    retry: Option<Retry>,
+    failures: Failures,
     start_frame: u32,
     tally: Tally,
 }
@@ -140,6 +251,8 @@ impl Slot {
             seed,
             start_hp: 1.0,
             altar_missing: None,
+            retry: None,
+            failures: Failures::default(),
             start_frame: 0,
             tally: Tally::default(),
         };
@@ -149,12 +262,21 @@ impl Slot {
 
     fn reset(&mut self, seed: u64, starts: Starts) {
         self.seed = seed;
-        self.start_hp = starts.late.pick(seed);
-        self.env.reset_at(seed, self.start_hp);
-        let altar = starts.altar.pick(seed);
-        self.altar_missing = altar.map(|a| a.missing);
-        if let Some(a) = altar {
-            self.env.start_near_altar(a);
+        self.altar_missing = None;
+        self.failures.recent.clear();
+        let scene = self.failures.pick(seed, starts.retry);
+        self.retry = scene.as_ref().map(|s| s.1);
+        if let Some((env, _)) = scene {
+            self.env = env;
+            self.start_hp = self.env.world.boss_hp_ratio(self.env.config()) as f64;
+        } else {
+            self.start_hp = starts.late.pick(seed);
+            self.env.reset_at(seed, self.start_hp);
+            let altar = starts.altar.pick(seed);
+            self.altar_missing = altar.map(|a| a.missing);
+            if let Some(a) = altar {
+                self.env.start_near_altar(a);
+            }
         }
         self.start_frame = self.env.world.frame;
         self.tally = Tally::default();
@@ -175,7 +297,27 @@ impl Slot {
         let respawning = self.env.world.player.respawn > 0;
         let r = self.env.step(action);
         self.count(respawning);
-        if r.outcome == Outcome::Running {
+        let died = !respawning && self.env.world.player.respawn > 0
+            || matches!(r.outcome, Outcome::Dead | Outcome::DecaOut);
+        let running = r.outcome == Outcome::Running;
+        let mut decided = false;
+        // 비율을 0으로 낮춰도 하던 다시 하기는 끝까지 한다
+        if starts.retry > 0.0 || self.retry.is_some() {
+            let (frame, f) = (self.env.world.frame, &mut self.failures);
+            f.steps += 1;
+            if let Some(retry) = self.retry {
+                f.retry_steps += 1;
+                decided = died || !running || frame >= retry.until;
+                if decided {
+                    f.tried(retry, !died);
+                }
+            } else if died {
+                f.died(frame);
+            } else if running {
+                f.watch(&self.env);
+            }
+        }
+        if running && !decided {
             return (r.reward as f32, None);
         }
         let done = Finished {
@@ -186,6 +328,8 @@ impl Slot {
             boss_hp: self.env.world.boss_hp_ratio(self.env.config()),
             start_hp: self.start_hp,
             altar_missing: self.altar_missing,
+            retry: self.retry.map(|r| r.back),
+            truncated: running,
             tally: self.tally,
         };
         self.reset(self.seed.wrapping_add(stride), starts);
@@ -247,7 +391,7 @@ impl VecSim {
 #[pymethods]
 impl VecSim {
     #[new]
-    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, job="basic", cooldown_cut=None, gamma=None, skull_lost=None, defeat=None, hp_value=None, heal_bonus=None, late_start=(0.0, 1.0), altar_start=(0.0, 0), threads=None))]
+    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, job="basic", cooldown_cut=None, gamma=None, skull_lost=None, defeat=None, hp_value=None, heal_bonus=None, late_start=(0.0, 1.0), altar_start=(0.0, 0), retry_share=0.0, threads=None))]
     #[allow(clippy::too_many_arguments)] // Python에서는 이름으로 넘긴다
     fn new(
         num_envs: usize,
@@ -262,6 +406,7 @@ impl VecSim {
         heal_bonus: Option<f64>,
         late_start: (f64, f64),
         altar_start: (f64, u32),
+        retry_share: f64,
         threads: Option<usize>,
     ) -> PyResult<Self> {
         if num_envs == 0 {
@@ -270,6 +415,7 @@ impl VecSim {
         let starts = Starts {
             late: LateStart::new(late_start.0, late_start.1, 1.0)?,
             altar: AltarPractice::new(altar_start.0, altar_start.1)?,
+            retry: self::retry_share(retry_share)?,
         };
         let mut env = EnvDef {
             damage_mult,
@@ -339,6 +485,12 @@ impl VecSim {
         Ok(())
     }
 
+    /// 죽은 장면을 다시 하는 데 쓸 스텝의 비율을 바꾼다. 진행 중인 전투는 그대로 둔다.
+    fn set_retry_share(&mut self, share: f64) -> PyResult<()> {
+        self.starts.retry = retry_share(share)?;
+        Ok(())
+    }
+
     #[pyo3(signature = (seed=None))]
     fn reset_batch<'py>(
         &mut self,
@@ -352,6 +504,7 @@ impl VecSim {
                 Some(base) => base.wrapping_add(i as u64),
                 None => s.seed.wrapping_add(stride),
             };
+            s.failures = Failures::default();
             s.reset(seed, starts);
         }
         let (obs, mask) = py.detach(|| self.observe());
@@ -399,6 +552,8 @@ impl VecSim {
             d.set_item("boss_hp", f.boss_hp)?;
             d.set_item("start_hp", f.start_hp)?;
             d.set_item("altar_missing", f.altar_missing)?;
+            d.set_item("retry", f.retry)?;
+            d.set_item("truncated", f.truncated)?;
             d.set_item("thread_hits", f.tally.thread_hits)?;
             d.set_item("purifies", f.tally.purifies)?;
             d.set_item("healed", f.tally.healed)?;

@@ -23,6 +23,8 @@ class Episode(TypedDict):
     boss_hp: float
     start_hp: float
     altar_missing: int | None
+    retry: float | None
+    truncated: bool
     thread_hits: int
     purifies: int
     healed: float
@@ -45,6 +47,7 @@ class VecSim:
         heal_bonus: float | None = None,
         late_start: tuple[float, float] = (0.0, 1.0),
         altar_start: tuple[float, int] = (0.0, 0),
+        retry_share: float = 0.0,
         threads: int | None = None,
     ) -> None:
         """`job`은 직업 id("basic", "adele"). `cooldown_cut`은 (퍼센트, 초). `gamma`는 학습의 할인율과 같아야 한다.
@@ -54,6 +57,8 @@ class VecSim:
         `hp_value`는 HP 100%를 잃을 때 깎이는 점수(0 이상, 비우면 기본값). 회복하거나 부활하면 돌려받는다.
         `heal_bonus`는 제단으로 회복한 HP 100%의 추가 보상(0 이상, 기본 0).
         `altar_start`는 제단 연습으로 시작할 (비율, 단계). 단계는 더 켜야 하는 촛불 수 0~3이고, 절반은 더 쉬운 단계로 시작한다.
+        `retry_share`는 죽은 장면을 다시 하는 데 쓸 스텝의 비율(0 이상 1 미만). 죽기 5초 전에서 시작하고, 또 죽으면 10, 20, 40초 전으로 간다.
+        그 뒤의 전개는 새로 뽑고, 원래 죽은 시점보다 5초 더 살거나 죽으면 `truncated`로 끊는다. 이때 `outcome`은 "running"이다.
         `threads`를 비우면 코어 수에 맞춘다."""
 
     def set_late_start(self, chance: float, min_hp: float, max_hp: float = 1.0) -> None:
@@ -61,6 +66,9 @@ class VecSim:
 
     def set_altar_start(self, chance: float, level: int) -> None:
         """제단 연습의 비율과 단계를 바꾼다. 다음에 시작하는 전투부터 적용한다."""
+
+    def set_retry_share(self, share: float) -> None:
+        """죽은 장면을 다시 하는 데 쓸 스텝의 비율을 바꾼다. 진행 중인 전투는 그대로 둔다."""
 
     def reset_batch(self, seed: int | None = None) -> tuple[NDArray[np.float32], NDArray[np.bool_]]:
         """모든 전투를 새로 시작하고 (관측, 마스크)를 돌려준다."""

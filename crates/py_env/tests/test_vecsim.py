@@ -157,6 +157,54 @@ def test_hp_value_scales_the_penalty_when_hurt():
     assert np.median(np.abs(extra - 8.0 * lost)) < 0.02
 
 
+def test_retry_goes_further_back_until_it_survives():
+    sim = maple_sim.VecSim(16, retry_share=0.5)
+    _, ended = play(sim, 4000)
+    tries = [e for e in ended if e["retry"]]
+    assert len(tries) > 50
+    assert all(e["retry"] is None for e in ended if e["seed"] < 16), "첫 전투에는 되돌아갈 장면이 없다"
+    for e in tries:
+        assert 5.0 <= e["retry"] <= 46.0 and e["deaths"] <= 1
+        # 원래 죽은 시점에서 5초를 넘기면 끊는다
+        assert e["seconds"] <= e["retry"] + 5.1
+        assert e["truncated"] == (e["outcome"] == "running")
+        if e["truncated"] and not e["deaths"]:
+            assert e["seconds"] >= e["retry"] + 4.9
+    assert not any(e["truncated"] for e in ended if e["retry"] is None)
+    assert {e["deaths"] for e in tries} == {0, 1}, "살기도 하고 죽기도 한다"
+    assert max(e["retry"] for e in tries) > 15.0, "계속 죽으면 더 앞으로 간다"
+    # 다시 하기에 쓰는 시간은 정한 비율을 넘지 않는다
+    spent = sum(e["seconds"] for e in tries)
+    assert spent < 0.55 * 16 * 4000 / 15
+
+
+def test_retry_can_be_turned_off():
+    sim = maple_sim.VecSim(16, retry_share=0.5)
+    play(sim, 2000)
+    sim.set_retry_share(0.0)
+    late = []
+    for i in range(3000):
+        _, _, _, _, ended = sim.step_batch(sim.scripted_actions())
+        # 하던 다시 하기는 50초 안에 끝난다
+        late += ended if i > 800 else []
+    assert late and all(e["retry"] is None and not e["truncated"] for e in late)
+
+
+def test_retry_does_not_depend_on_threads():
+    a, ea = play(maple_sim.VecSim(48, retry_share=0.5, threads=1), 1500)
+    b, eb = play(maple_sim.VecSim(48, retry_share=0.5, threads=6), 1500)
+    assert np.array_equal(a, b)
+    assert [e["retry"] for e in ea] == [e["retry"] for e in eb]
+    assert any(e["retry"] for e in ea)
+
+
+def test_reset_with_a_seed_forgets_earlier_deaths():
+    sim = maple_sim.VecSim(8, retry_share=0.5)
+    a, _ = play(sim, 1500)
+    b, _ = play(sim, 1500)
+    assert np.array_equal(a, b)
+
+
 def test_bad_arguments():
     with pytest.raises(ValueError):
         maple_sim.VecSim(0)
@@ -174,6 +222,8 @@ def test_bad_arguments():
         maple_sim.VecSim(1, defeat=1.0)
     with pytest.raises(ValueError):
         maple_sim.VecSim(1, hp_value=-1.0)
+    with pytest.raises(ValueError):
+        maple_sim.VecSim(1, retry_share=1.5)
     with pytest.raises(ValueError):
         maple_sim.VecSim(1, heal_bonus=-1.0)
     with pytest.raises(ValueError):
