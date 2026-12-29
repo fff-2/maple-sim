@@ -660,9 +660,8 @@ impl VecSim {
         ))
     }
 
-    /// 고른 전투마다 행동별로 `depth`스텝 앞까지 미리 해 본 평균 보상. 쓸 수 없는 행동은 `-inf`다.
-    /// `policy`는 `export_actor.py`가 만드는 파일의 내용이다. 전투는 진행되지 않는다.
-    #[pyo3(signature = (policy, envs, depth, samples, seed=0))]
+    /// 고른 전투마다 행동별로 `depth`스텝 앞까지 미리 해 본 할인 보상 합의 평균.
+    #[pyo3(signature = (policy, envs, depth, samples, seed = 0))]
     fn look_ahead<'py>(
         &self,
         py: Python<'py>,
@@ -672,36 +671,37 @@ impl VecSim {
         samples: u32,
         seed: u64,
     ) -> PyResult<Bound<'py, PyArray2<f32>>> {
-        let policy = MlpPolicy::from_bytes(policy).map_err(PyValueError::new_err)?;
-        if depth == 0 || samples == 0 {
-            return Err(PyValueError::new_err("depth와 samples는 1 이상"));
-        }
-        let picked = envs
-            .as_array()
-            .iter()
-            .map(|&i| usize::try_from(i).ok().and_then(|i| self.slots.get(i)))
-            .collect::<Option<Vec<_>>>()
-            .ok_or_else(|| PyValueError::new_err("없는 전투 번호"))?;
         let plan = Lookahead { depth, samples };
-        let n = picked.len();
-        let mut out = vec![0.0f32; n * N_ACT];
-        py.detach(|| {
-            self.pool.install(|| {
-                picked
-                    .par_iter()
-                    .zip(out.par_chunks_mut(N_ACT))
-                    .enumerate()
-                    .for_each_init(
-                        || policy.clone(),
-                        |p, (i, (s, o))| {
-                            let seed = seed.wrapping_add((i as u64) << 20);
-                            o.copy_from_slice(&plan.scores(&s.env, p, seed));
-                        },
-                    );
-            });
-        });
-        let out = Array2::from_shape_vec((n, N_ACT), out).expect("점수 크기");
-        Ok(out.into_pyarray(py))
+        let (scores, _) = self.try_ahead(py, policy, &envs, plan, seed, false)?;
+        Ok(scores.into_pyarray(py))
+    }
+
+    /// `look_ahead`의 점수와, 끝나지 않고 멈춘 미래마다 (고른 전투의 순번, 행동)과 마지막 관측.
+    #[pyo3(signature = (policy, envs, depth, samples, seed = 0))]
+    fn look_ahead_ends<'py>(
+        &self,
+        py: Python<'py>,
+        policy: &[u8],
+        envs: PyReadonlyArray1<'py, i64>,
+        depth: u32,
+        samples: u32,
+        seed: u64,
+    ) -> PyResult<Ends<'py>> {
+        let plan = Lookahead { depth, samples };
+        let (scores, ends) = self.try_ahead(py, policy, &envs, plan, seed, true)?;
+        let n: usize = ends.iter().map(|e| e.0.len()).sum();
+        let (mut at, mut obs) = (Vec::with_capacity(2 * n), Vec::with_capacity(n * N_OBS));
+        for (i, (actions, seen)) in ends.into_iter().enumerate() {
+            at.extend(actions.iter().flat_map(|a| [i as i64, *a]));
+            obs.extend(seen);
+        }
+        let at = Array2::from_shape_vec((n, 2), at).expect("순번 크기");
+        let obs = Array2::from_shape_vec((n, N_OBS), obs).expect("관측 크기");
+        Ok((
+            scores.into_pyarray(py),
+            at.into_pyarray(py),
+            obs.into_pyarray(py),
+        ))
     }
 
     fn scripted_actions<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<i64>> {
@@ -711,6 +711,64 @@ impl VecSim {
             .map(|s| full_dps_action(&s.env) as i64)
             .collect();
         actions.into_pyarray(py)
+    }
+}
+
+/// 멈춘 미래들의 행동과 마지막 관측
+type Stopped = (Vec<i64>, Vec<f32>);
+type Ends<'py> = (
+    Bound<'py, PyArray2<f32>>,
+    Bound<'py, PyArray2<i64>>,
+    Bound<'py, PyArray2<f32>>,
+);
+
+impl VecSim {
+    fn try_ahead(
+        &self,
+        py: Python<'_>,
+        policy: &[u8],
+        envs: &PyReadonlyArray1<'_, i64>,
+        plan: Lookahead,
+        seed: u64,
+        keep_ends: bool,
+    ) -> PyResult<(Array2<f32>, Vec<Stopped>)> {
+        let policy = MlpPolicy::from_bytes(policy).map_err(PyValueError::new_err)?;
+        if plan.depth == 0 || plan.samples == 0 {
+            return Err(PyValueError::new_err("depth와 samples는 1 이상"));
+        }
+        let picked = envs
+            .as_array()
+            .iter()
+            .map(|&i| usize::try_from(i).ok().and_then(|i| self.slots.get(i)))
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| PyValueError::new_err("없는 전투 번호"))?;
+        let n = picked.len();
+        let mut out = vec![0.0f32; n * N_ACT];
+        let mut ends = vec![Stopped::default(); n];
+        py.detach(|| {
+            self.pool.install(|| {
+                picked
+                    .par_iter()
+                    .zip(out.par_chunks_mut(N_ACT))
+                    .zip(&mut ends)
+                    .enumerate()
+                    .for_each_init(
+                        || policy.clone(),
+                        |p, (i, ((s, o), kept))| {
+                            let seed = seed.wrapping_add((i as u64) << 20);
+                            let scores = plan.scores_with(&s.env, p, seed, |a, e| {
+                                if keep_ends {
+                                    kept.0.push(a as i64);
+                                    kept.1.extend(e.obs());
+                                }
+                            });
+                            o.copy_from_slice(&scores);
+                        },
+                    );
+            });
+        });
+        let out = Array2::from_shape_vec((n, N_ACT), out).expect("점수 크기");
+        Ok((out, ends))
     }
 }
 

@@ -92,9 +92,15 @@ class VecSim:
     def look_ahead(
         self, policy: bytes, envs: NDArray[np.int64], depth: int, samples: int, seed: int = 0
     ) -> NDArray[np.float32]:
-        """고른 전투마다 행동별로 `depth`스텝 앞까지 미리 해 본 평균 보상(전투 수 × 행동 수). 쓸 수 없는 행동은 -inf다.
+        """고른 전투마다 행동별로 `depth`스텝 앞까지 미리 해 본 할인 보상 합의 평균(전투 수 × 행동 수). 쓸 수 없는 행동은 -inf다.
         그 행동을 하고 나서는 `policy`(`export_actor.py`가 만드는 파일의 내용)대로 싸운다.
         표본마다 난수를 새로 뽑아 앞으로 나올 패턴은 모른다. 전투는 진행되지 않는다."""
+
+    def look_ahead_ends(
+        self, policy: bytes, envs: NDArray[np.int64], depth: int, samples: int, seed: int = 0
+    ) -> tuple[NDArray[np.float32], NDArray[np.int64], NDArray[np.float32]]:
+        """`look_ahead`의 점수, 끝나지 않고 멈춘 미래마다 (고른 전투의 순번, 행동), 그때의 관측.
+        멈춘 뒤의 가치를 `gamma ** depth / samples`를 곱해 더할 때 쓴다."""
 
     def scripted_actions(self) -> NDArray[np.int64]:
         """규칙 기반 풀딜 정책이 고른 행동 (비교 기준)."""

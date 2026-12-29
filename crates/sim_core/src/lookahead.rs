@@ -13,13 +13,24 @@ pub struct Lookahead {
 }
 
 impl Lookahead {
-    /// 행동마다, 그 행동을 하고 나서 `policy`대로 싸웠을 때의 평균 보상 합계. 쓸 수 없는 행동은 `-inf`다.
+    /// 행동마다, 그 행동을 하고 나서 `policy`대로 싸웠을 때의 할인한 보상 합계의 평균. 쓸 수 없는 행동은 `-inf`다.
     ///
     /// 행동마다 같은 수의 미래를 평균 낸다. 이어 하는 길이를 바꿔 가며 좋은 쪽을 고르면, 결과가 들쭉날쭉한 행동이
     /// 운 좋은 쪽으로 뽑혀 실제보다 좋아 보인다(걷기가 공격보다 나아 보였다).
     ///
     /// 표본마다 난수와 숨은 시각을 새로 뽑으므로 앞으로 나올 패턴을 미리 알지는 못한다. 행동끼리는 같은 미래로 비교한다.
     pub fn scores(&self, env: &SimEnv, policy: &mut MlpPolicy, seed: u64) -> [f32; NUM_ACTIONS] {
+        self.scores_with(env, policy, seed, |_, _| {})
+    }
+
+    /// `scores`와 같고, 전투가 끝나지 않은 채 멈춘 미래마다 `end(행동, 마지막 장면)`을 부른다. 그 뒤의 가치를 더할 때 쓴다.
+    pub fn scores_with(
+        &self,
+        env: &SimEnv,
+        policy: &mut MlpPolicy,
+        seed: u64,
+        mut end: impl FnMut(ActionId, &SimEnv),
+    ) -> [f32; NUM_ACTIONS] {
         let mask = env.action_mask();
         let mut out = [f32::NEG_INFINITY; NUM_ACTIONS];
         for a in ActionId::ALL.into_iter().filter(|a| mask[*a as usize]) {
@@ -27,7 +38,11 @@ impl Lookahead {
                 .map(|k| {
                     let mut e = env.clone();
                     e.imagine(seed.wrapping_add(k));
-                    self.play(&mut e, policy, a)
+                    let total = self.play(&mut e, policy, a);
+                    if e.outcome == Outcome::Running {
+                        end(a, &e);
+                    }
+                    total
                 })
                 .sum();
             out[a as usize] = (total / f64::from(self.samples)) as f32;
@@ -36,7 +51,8 @@ impl Lookahead {
     }
 
     fn play(&self, e: &mut SimEnv, policy: &mut MlpPolicy, first: ActionId) -> f64 {
-        let mut total = 0.0;
+        let gamma = e.config().env.reward.shaping_gamma;
+        let (mut total, mut weight) = (0.0, 1.0);
         for t in 0..self.depth {
             if e.outcome != Outcome::Running {
                 break;
@@ -47,7 +63,8 @@ impl Lookahead {
             } else {
                 policy.act(&e.obs(), &mask)
             };
-            total += e.step(action).reward;
+            total += weight * e.step(action).reward;
+            weight *= gamma;
         }
         total
     }
@@ -86,6 +103,13 @@ mod tests {
         assert_eq!(s, plan.scores(&env, &mut policy, 7));
         let mask = env.action_mask();
         assert!(s.iter().zip(&mask).all(|(v, ok)| v.is_finite() == *ok));
+        let mut ends = 0;
+        let same = plan.scores_with(&env, &mut policy, 7, |a, e| {
+            assert!(mask[a as usize] && e.world.frame > env.world.frame);
+            ends += 1;
+        });
+        assert_eq!(s, same);
+        assert_eq!(ends, 2 * mask.iter().filter(|ok| **ok).count());
         let attack = ActionId::MainAttack as usize;
         assert!((0..NUM_ACTIONS).all(|i| i == attack || s[i] < s[attack]));
     }
