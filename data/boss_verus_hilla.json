@@ -1,0 +1,398 @@
+{
+  "_notes": [
+    "출처 [V]: youtu.be/X5OlbA6znV4 (하드, 아델 솔로, 14분 14초 전체를 720p55로 프레임 측정). 거리는 1276px 화면을 1366으로 환산(x1.0705). [W]: maplestorywiki.net. [I]: inven.co.kr/board/maple/2304/32561, 25271, 2299/8515893. [P]: peak.nexon.com/en/post/985, 1012.",
+    "[V] 맵: 카메라가 멈추는 양 끝으로 잰 폭 약 1792, 손 6개, 간격 약 334.",
+    "[V] 실: 다발 114회 관찰. 순서표 9종이 반복되고 손 사이 0.255초. 예고 1.33초, 붉은 실 0.18초, 경직 약 1.63초(23회). 간격은 3.2초에 1.07초씩 늘어남(3.2/4.3/5.3초가 대부분). 순서표 2, 3, 5, 8, 9번째의 손 6 배치와, 관찰이 적은 자리의 차례는 추정.",
+    "[V] 패턴 시간(관찰 횟수): 전방 베기 7, 내려찍기 7, 속박 42, 초록 파동 10, 보라 파동 12, 회전 베기 46, 순간이동 47, 낫 베기 6. 속박 영혼에서 휘두르기까지 2.07초로 일정. 걷기는 매우 느리고(약 15/초) 순간이동으로 옮김.",
+    "[V] 패턴 쿨타임: 같은 패턴이 다시 시작되기까지 가장 짧았던 간격. 회전 베기 2.9초, 속박 4.6초, 순간이동 5.3초, 보라 파동 6.4초, 전방 베기 9.2초, 내려찍기 14.2초, 초록 파동 33.8초. 실제 쿨타임은 이보다 짧을 수 있고, 관찰이 7~12회인 전방 베기, 내려찍기, 두 파동은 오차가 크다.",
+    "행동 규칙(사용자 요청): 플레이어가 닿는 거리에 있는 공격만 쓴다. 순간이동은 거리와 상관없이 섞어 쓰며, 닿는 공격이 없으면 주로 순간이동하게 된다. 가중치는 영상의 횟수 비율(순간이동 47, 회전 베기 46, 속박 42, 보라 파동 12, 초록 파동 10)에 맞췄다. 소환수도 같은 규칙을 따른다.",
+    "[V] 바인드 중에는 실과 안개가 멈추고 이미 나온 것도 사라짐. 낫 타이머, 소환수, 잔영 부활은 계속됨. 낫 베기 때 보스가 약 4.8초 사라지고 돌아온 뒤 약 2.4초 피해를 받지 않음.",
+    "[V] 낫 주기: HP 77/62%에서 150초, 44%에서 125초, 30.5%와 18%에서 100초. 100초로 바뀌는 지점은 44~30.5% 사이라 35%로 추정.",
+    "[V] 잔영: 2마리씩, 쓰러지고 12초 뒤 부활 2회, 약 65초마다 다시 소환. 안개: 약 9.5초마다, 약 8초 유지, 반폭 118, 높이 20~350의 공중에도 생김. 스우 약 19초, 데미안 약 20초 머묾, 약 190초 간격.",
+    "[V]에서 확인한 피해: 속박 10%, 휘두르기 10%, 내려찍기 20%, 회전 베기 낫 10%/해골 30%, 잔영 20%, 안개 초당 10%, 영혼 조각 30%. 나머지 피해량은 [W].",
+    "추정: 속박에 걸렸을 때 묶이는 시간 4초([P], 영상에서는 맞지 않음), 파동의 화면 밖 범위, 공격 높이, 넉백, 스우와 데미안의 세부 동작, 안개가 캐릭터 위치에 생길 확률, 제단 위치와 수명, 패턴 가중치(관찰 횟수에 맞춤).",
+    "[V]에서 보스 몸에 닿아 10% 피해를 받는 것으로 보이는 장면이 있으나 원인이 확실하지 않아 넣지 않음.",
+    "hp는 데미지 배율 1.0의 허수아비 풀딜이 제한시간 10분 직전에 클리어하도록 측정해 정함."
+  ],
+  "id": "verus_hilla",
+  "name": "진 힐라",
+  "hp": 10000,
+  "time_limit_frames": 36000,
+  "body": {"width": 220, "height": 200},
+  "arena_width": 1792,
+  "spawn_x": 1200,
+  "player_spawn_x": 700,
+  "walk_speed": 15,
+  "approach_distance": 140,
+  "idle_frames": [12, 75],
+  "phase_thresholds": [0.75, 0.5, 0.25],
+  "bind_resist_frames": 5400,
+  "patterns": [
+    {
+      "id": "forward_slash",
+      "name": "전방 베기",
+      "telegraph": 74,
+      "active": 12,
+      "recovery": 48,
+      "weight": 6,
+      "cooldown": 552,
+      "max_phase": 0,
+      "zones": [{"min": 0, "max": 420, "height": 170}],
+      "damage": 0.1,
+      "knockback_vx": 300,
+      "knockback_vy": 250,
+      "stun": 18
+    },
+    {
+      "id": "downward_slash",
+      "name": "내려찍기",
+      "telegraph": 54,
+      "active": 8,
+      "recovery": 30,
+      "weight": 6,
+      "cooldown": 852,
+      "max_phase": 0,
+      "zones": [{"min": -110, "max": 290, "height": 260}],
+      "damage": 0.2,
+      "knockback_vx": 350,
+      "knockback_vy": 300,
+      "stun": 24
+    },
+    {
+      "id": "bind_volley",
+      "name": "속박",
+      "telegraph": 50,
+      "active": 30,
+      "recovery": 10,
+      "weight": 7,
+      "cooldown": 276,
+      "zones": [{"min": 0, "max": 600, "height": 130}],
+      "follow_up": "bind_swing",
+      "damage": 0.1,
+      "knockback_vx": 0,
+      "knockback_vy": 0,
+      "stun": 240
+    },
+    {
+      "id": "bind_swing",
+      "name": "속박 후 낫 휘두르기",
+      "telegraph": 94,
+      "active": 10,
+      "recovery": 32,
+      "weight": 0,
+      "zones": [{"min": 0, "max": 640, "height": 200}],
+      "damage": 0.1,
+      "knockback_vx": 1200,
+      "knockback_vy": 600,
+      "stun": 30
+    },
+    {
+      "id": "green_wave",
+      "name": "초록 뼈 파동",
+      "telegraph": 160,
+      "active": 24,
+      "recovery": 30,
+      "weight": 2,
+      "cooldown": 2028,
+      "min_phase": 1,
+      "zones": [
+        {"min": 260, "max": 900, "height": 140, "height_max": 480},
+        {"min": -900, "max": -190, "height": 480, "height_max": 140}
+      ],
+      "damage": 0.5,
+      "knockback_vx": 300,
+      "knockback_vy": 300,
+      "stun": 24
+    },
+    {
+      "id": "purple_wave",
+      "name": "보라 뼈 파동",
+      "telegraph": 147,
+      "active": 36,
+      "recovery": 14,
+      "weight": 1,
+      "cooldown": 384,
+      "min_phase": 1,
+      "zones": [
+        {"min": -50, "max": 900, "height": 480, "height_max": 90},
+        {"min": -900, "max": -250, "height": 90, "height_max": 400}
+      ],
+      "damage": 0.5,
+      "knockback_vx": 300,
+      "knockback_vy": 300,
+      "stun": 24
+    },
+    {
+      "id": "spinning_slash",
+      "name": "회전 베기",
+      "telegraph": 84,
+      "active": 24,
+      "recovery": 30,
+      "weight": 10,
+      "cooldown": 174,
+      "min_phase": 1,
+      "zones": [{"min": -412, "max": 412, "height": 150}],
+      "shots": [
+        {
+          "vx": 300,
+          "y": 56,
+          "half_width": 22,
+          "half_height": 14,
+          "damage": 0.3,
+          "stun": 18,
+          "after": 23,
+          "offset": 130
+        },
+        {
+          "vx": -300,
+          "y": 56,
+          "half_width": 22,
+          "half_height": 14,
+          "damage": 0.3,
+          "stun": 18,
+          "after": 23,
+          "offset": 130
+        }
+      ],
+      "damage": 0.1,
+      "knockback_vx": 300,
+      "knockback_vy": 250,
+      "stun": 18
+    },
+    {
+      "id": "teleport",
+      "name": "순간이동",
+      "telegraph": 66,
+      "active": 1,
+      "recovery": 33,
+      "weight": 4,
+      "cooldown": 318,
+      "teleport": "active"
+    },
+    {
+      "id": "summon_echo",
+      "name": "탐욕의 잔영 소환",
+      "telegraph": 90,
+      "active": 1,
+      "recovery": 20,
+      "weight": 30,
+      "cooldown": 3900,
+      "summon": "greed_echo",
+      "follow_up": "summon_echo_2"
+    },
+    {
+      "id": "summon_echo_2",
+      "name": "탐욕의 잔영 소환",
+      "telegraph": 120,
+      "active": 1,
+      "recovery": 20,
+      "weight": 0,
+      "summon": "greed_echo"
+    },
+    {
+      "id": "summon_lotus",
+      "name": "스우 소환",
+      "telegraph": 75,
+      "active": 1,
+      "recovery": 60,
+      "weight": 60,
+      "cooldown": 11400,
+      "min_phase": 2,
+      "summon": "necro_lotus"
+    },
+    {
+      "id": "summon_damien",
+      "name": "데미안 소환",
+      "telegraph": 75,
+      "active": 1,
+      "recovery": 60,
+      "weight": 60,
+      "cooldown": 11400,
+      "min_phase": 3,
+      "summon": "necro_damien"
+    }
+  ],
+  "minions": [
+    {
+      "id": "greed_echo",
+      "name": "탐욕의 잔영",
+      "body": {"width": 90, "height": 110},
+      "walk_speed": 80,
+      "approach_distance": 70,
+      "idle_frames": [45, 90],
+      "hp": 0.5,
+      "revives": 2,
+      "downed_frames": 720,
+      "downed_touch_damage": 0.1,
+      "max_alive": 2,
+      "patterns": [
+        {
+          "id": "echo_attack",
+          "name": "잔영 공격",
+          "telegraph": 42,
+          "active": 20,
+          "recovery": 30,
+          "weight": 1,
+          "zones": [{"min": -139, "max": 139, "height": 150}],
+          "damage": 0.2,
+          "knockback_vx": 250,
+          "knockback_vy": 250,
+          "stun": 18
+        }
+      ]
+    },
+    {
+      "id": "necro_lotus",
+      "name": "스우",
+      "body": {"width": 80, "height": 120},
+      "walk_speed": 90,
+      "approach_distance": 120,
+      "idle_frames": [200, 270],
+      "lifetime": 1140,
+      "max_alive": 1,
+      "patterns": [
+        {
+          "id": "super_knockback",
+          "name": "슈퍼 넉백",
+          "telegraph": 88,
+          "active": 12,
+          "recovery": 40,
+          "weight": 3,
+          "zones": [{"min": -240, "max": 240, "height": 170}],
+          "damage": 0.2,
+          "knockback_vx": 1000,
+          "knockback_vy": 500,
+          "stun": 30
+        },
+        {
+          "id": "lotus_beam",
+          "name": "스우 광선",
+          "telegraph": 42,
+          "active": 12,
+          "recovery": 40,
+          "weight": 4,
+          "zones": [{"min": 0, "max": 400, "height": 110}],
+          "damage": 0.2,
+          "knockback_vx": 400,
+          "knockback_vy": 300,
+          "stun": 24
+        },
+        {
+          "id": "lotus_teleport",
+          "name": "스우 순간이동",
+          "telegraph": 30,
+          "active": 1,
+          "recovery": 25,
+          "weight": 2,
+          "cooldown": 300,
+          "teleport": "active"
+        }
+      ]
+    },
+    {
+      "id": "necro_damien",
+      "name": "데미안",
+      "body": {"width": 80, "height": 120},
+      "walk_speed": 100,
+      "approach_distance": 150,
+      "idle_frames": [90, 180],
+      "lifetime": 1230,
+      "max_alive": 1,
+      "patterns": [
+        {
+          "id": "charge",
+          "name": "돌진",
+          "telegraph": 60,
+          "active": 18,
+          "recovery": 40,
+          "weight": 3,
+          "zones": [{"min": -30, "max": 90, "height": 130}],
+          "move_speed": 2200,
+          "damage": 0.2,
+          "knockback_vx": 600,
+          "knockback_vy": 350,
+          "stun": 24
+        },
+        {
+          "id": "dive",
+          "name": "낙하 공격",
+          "telegraph": 50,
+          "active": 8,
+          "recovery": 45,
+          "weight": 2,
+          "cooldown": 240,
+          "teleport": "telegraph",
+          "zones": [{"min": -110, "max": 110, "height": 140}],
+          "damage": 0.1,
+          "knockback_vx": 350,
+          "knockback_vy": 300,
+          "stun": 20
+        }
+      ]
+    }
+  ],
+  "mist": {
+    "interval": 570,
+    "telegraph": 20,
+    "duration": 460,
+    "half_width": 118,
+    "damage_per_second": 0.1,
+    "on_player_chance": 0.2,
+    "half_height": 110,
+    "y_range": [20, 350],
+    "bind_pauses": true
+  },
+  "respawn": {"frames": 120, "invincible_frames": 180},
+  "gimmick": {
+    "type": "verus_hilla",
+    "skulls": 5,
+    "candle_fraction": 0.5,
+    "threads": {
+      "volley_cooldown": 192,
+      "volley_roll": 64,
+      "volley_chance": 0.4,
+      "hand_gap": 15,
+      "telegraph": 79,
+      "active": 11,
+      "top": 600,
+      "half_thickness": 6,
+      "stun": 98,
+      "hit_immunity": 120,
+      "hands": [60, 394, 729, 1063, 1398, 1732],
+      "configs": [
+        [[-67, -27], [89, 152]],
+        [[-55, -77], [-29, -11], [140, 86], [130, 152]],
+        [[-74, -51], [79, 55], [39, 115], [134, 134]]
+      ],
+      "volleys": [
+        [[1, 0], [3, 1], [4, 2], [2, 0], [0, 1], [5, 2]],
+        [[2, 1], [1, 2], [3, 0], [4, 1], [0, 2], [5, 2]],
+        [[2, 0], [3, 1], [1, 2], [5, 2], [4, 2], [0, 2]],
+        [[2, 0], [4, 1], [1, 2], [3, 0], [0, 1], [5, 2]],
+        [[3, 0], [1, 1], [5, 2], [2, 1], [4, 2], [0, 2]],
+        [[3, 1], [1, 2], [4, 0], [2, 1], [0, 2], [5, 2]],
+        [[3, 0], [4, 1], [2, 2], [0, 1], [5, 2], [1, 2]],
+        [[4, 0], [1, 1], [0, 2], [2, 0], [3, 1], [5, 2]],
+        [[4, 0], [2, 1], [0, 2], [3, 1], [5, 2], [1, 2]]
+      ],
+      "fragments": {"count": 3, "fall_speed": 143, "spread": 130, "half_size": 16, "damage": 0.3, "stun": 15, "delay": 232}
+    },
+    "altar": {
+      "spawn_delay": 30,
+      "lifetime": 900,
+      "radius": 80,
+      "taps": 15,
+      "margin": 100,
+      "min_boss_distance": 150,
+      "boss_touch_destroys": true,
+      "heal": 1.0,
+      "buff_damage_mult": 1.15,
+      "buff_frames": 300
+    },
+    "scythe": [{"hp_above": 0.5, "frames": 9000}, {"hp_above": 0.35, "frames": 7500}, {"hp_above": 0.0, "frames": 6000}],
+    "bind_pauses_scythe": false,
+    "bind_pauses_threads": true,
+    "scythe_away": 290,
+    "scythe_guard": 144
+  }
+}

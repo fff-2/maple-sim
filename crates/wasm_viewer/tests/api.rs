@@ -1,0 +1,190 @@
+use serde_json::Value;
+use sim_core::{scripted::full_dps_action, Config, Outcome, SimEnv, MAX_SOURCES, NUM_ACTIONS};
+use std::sync::Arc;
+use wasm_viewer::Sim;
+
+fn parse(s: String) -> Value {
+    serde_json::from_str(&s).unwrap()
+}
+
+fn len(v: &Value) -> usize {
+    v.as_array().unwrap().len()
+}
+
+#[test]
+fn policy_ticks_match_env_steps() {
+    let cfg = Arc::new(Config::default_adele_hilla());
+    for seed in 0..4 {
+        let mut env = SimEnv::new(cfg.clone(), seed as u64);
+        let mut sim = Sim::new(seed);
+        while env.outcome == Outcome::Running {
+            env.step(full_dps_action(&env));
+            for _ in 0..cfg.env.frame_skip {
+                sim.tick_policy();
+            }
+            assert_eq!(
+                sim.snapshot(),
+                serde_json::to_string(&env.snapshot()).unwrap(),
+                "seed {seed}, frame {}",
+                env.world.frame
+            );
+        }
+        assert!(env.world.frame > 600, "너무 일찍 끝나 비교가 의미 없음");
+    }
+}
+
+#[test]
+fn reset_and_manual_tick_restart_the_policy_decision() {
+    let mut a = Sim::new(3);
+    for _ in 0..5 {
+        a.tick_policy();
+    }
+    a.reset(3);
+    let mut b = Sim::new(3);
+    for _ in 0..400 {
+        a.tick_policy();
+        b.tick_policy();
+    }
+    assert_eq!(a.snapshot(), b.snapshot());
+
+    let mut sim = Sim::new(3);
+    sim.tick_policy();
+    sim.tick(0, false, -1, -1, -1, false);
+    let mask = sim.mask();
+    sim.tick_policy();
+    assert_eq!(mask[1..3], [1, 1]);
+    // 다시 첫 프레임부터 판단하므로 이동이 바로 들어간다.
+    assert_ne!(parse(sim.snapshot())["player"]["vx"], 0.0);
+}
+
+#[test]
+fn json_has_the_documented_shape() {
+    let mut sim = Sim::new(1);
+    assert_eq!(sim.mask().len(), NUM_ACTIONS);
+    let skills = Config::default_adele_hilla().class.skills.len();
+    assert_eq!(sim.skill_cooldowns(), vec![0; skills]);
+    assert_eq!(sim.skill_mask().len(), skills);
+
+    // 디바이드를 눌러 시전 중 히트박스와 이벤트를 확인한다.
+    sim.tick(0, false, 5, -1, -1, false);
+    let started = parse(sim.events());
+    assert!(started
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|e| e["type"] == "skill_started"));
+    let boxes = parse(sim.debug_boxes());
+    for k in ["player", "boss", "skill"] {
+        for side in ["x0", "y0", "x1", "y1"] {
+            assert!(boxes[k][side].is_number(), "{k}.{side}");
+        }
+    }
+    assert_eq!(len(&boxes["minions"]), 0);
+
+    let snap = parse(sim.snapshot());
+    assert_eq!(snap["frame"], 1);
+    assert_eq!(len(&snap["damage_by_source"]), MAX_SOURCES);
+
+    let class = parse(Sim::class_json());
+    let actions = parse(Sim::actions_json());
+    assert_eq!(len(&actions), NUM_ACTIONS);
+    for (i, a) in actions.as_array().unwrap().iter().enumerate() {
+        assert_eq!(a["id"], i);
+        let key = a["key"].as_str().unwrap();
+        match a["skill"].as_u64() {
+            Some(s) => assert_eq!(
+                class["action_slots"][key],
+                class["skills"][s as usize]["id"]
+            ),
+            None => assert!(class["action_slots"][key].is_null()),
+        }
+    }
+    let cfg = Config::default_adele_hilla();
+    assert_eq!(len(&class["skills"]), cfg.class.skills.len());
+    assert_eq!(
+        len(&parse(Sim::boss_json())["patterns"]),
+        cfg.boss.patterns.len()
+    );
+    assert_eq!(len(&parse(Sim::sources_json())), cfg.sources.len());
+}
+
+#[test]
+fn cooldowns_include_required_skills() {
+    let cfg = Config::default_adele_hilla();
+    let mut sim = Sim::new(1);
+    for _ in 0..1500 {
+        sim.tick_policy();
+    }
+    let cds = parse(sim.snapshot())["player"]["cooldowns"].clone();
+    let ruin = cds[cfg.skill_index("ruin").unwrap()].as_u64().unwrap();
+    let semi = cfg.skill_index("semi_burst").unwrap();
+    assert!(ruin > 0);
+    assert!(sim.skill_cooldowns()[semi] as u64 >= ruin);
+}
+
+#[test]
+fn events_stop_after_the_fight_ends() {
+    let mut sim = Sim::new(0);
+    while parse(sim.snapshot())["outcome"] == "running" {
+        sim.tick_policy();
+    }
+    let end = sim.snapshot();
+    sim.tick(1, false, 5, -1, -1, false);
+    assert_eq!(sim.events(), "[]");
+    assert_eq!(sim.snapshot(), end);
+}
+
+#[test]
+fn damage_mult_applies_from_the_next_reset() {
+    let dealt = |sim: &mut Sim| {
+        for _ in 0..60 {
+            sim.tick_policy();
+        }
+        let s: serde_json::Value = serde_json::from_str(&sim.snapshot()).unwrap();
+        s["boss_max_hp"].as_f64().unwrap() - s["boss"]["hp"].as_f64().unwrap()
+    };
+    let mut sim = Sim::new(3);
+    let base = dealt(&mut Sim::new(3));
+    assert!(base > 0.0);
+    assert!(sim.set_damage_mult(2.0));
+    assert_eq!(sim.damage_mult(), 1.0);
+    assert!((dealt(&mut sim) - base).abs() < 1e-6);
+    sim.reset(3);
+    assert_eq!(sim.damage_mult(), 2.0);
+    assert!((dealt(&mut sim) - 2.0 * base).abs() < 1e-6);
+    assert!(!sim.set_damage_mult(0.0) && !sim.set_damage_mult(f64::NAN));
+}
+
+#[test]
+fn cooldown_cut_applies_from_next_reset_and_keeps_the_multiplier() {
+    let mut sim = Sim::new(1);
+    let storm = Config::default_adele_hilla().skill_index("storm").unwrap();
+    assert!(sim.set_damage_mult(2.0));
+    let before = sim.full_cooldowns()[storm];
+    assert!(sim.set_cooldown_cut(0.0, 0.0));
+    assert_eq!(sim.full_cooldowns()[storm], before);
+    sim.reset(1);
+    assert_eq!(sim.full_cooldowns()[storm], 3600);
+    assert_eq!(sim.damage_mult(), 2.0);
+    assert!(sim.set_cooldown_cut(5.0, 2.0) && sim.set_damage_mult(1.0));
+    sim.reset(1);
+    assert_eq!(sim.full_cooldowns()[storm], 3300);
+    for (p, s) in [(-1.0, 0.0), (100.0, 0.0), (0.0, 20.0), (f64::NAN, 0.0)] {
+        assert!(!sim.set_cooldown_cut(p, s), "{p} {s}");
+    }
+}
+
+#[test]
+fn order_is_manual_unless_auto_is_on() {
+    for (auto, resource) in [(false, "400.0"), (true, "300.0")] {
+        let mut sim = Sim::new(1);
+        sim.set_auto_order(auto);
+        for _ in 0..10 {
+            sim.tick(0, false, -1, -1, -1, false);
+        }
+        assert!(
+            sim.snapshot().contains(&format!("\"resource\":{resource}")),
+            "{auto}"
+        );
+    }
+}

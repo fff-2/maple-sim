@@ -1,0 +1,468 @@
+//! RL과 뷰어가 쓰는 환경: reset, step, 마스크, 관측, 보상, 스냅샷.
+
+use crate::boss;
+use crate::config::Config;
+use crate::gimmicks::verus_hilla::THREAD_SLOTS;
+use crate::physics::{self, Aabb};
+use crate::skills;
+use crate::types::*;
+use crate::world::{minion_box, World};
+use serde::Serialize;
+use std::sync::Arc;
+
+/// 관측 칸 수. 보스나 직업이 바뀌어도 같다.
+pub const OBS_DIM: usize = 31
+    + 11
+    + MAX_PATTERNS
+    + 7
+    + THREAD_SLOTS * 4
+    + ZONE_SLOTS * 6
+    + MINION_SLOTS * 4
+    + SHOT_SLOTS * 5
+    + MIST_SLOTS * 4;
+const ZONE_SLOTS: usize = 4;
+const MINION_SLOTS: usize = 2;
+const SHOT_SLOTS: usize = 4;
+const MIST_SLOTS: usize = 2;
+
+/// 거리 절댓값이 작은 순서로 K개를 고른다 (힙 할당 없음).
+pub fn nearest<T: Copy, const K: usize>(
+    items: impl Iterator<Item = (f32, T)>,
+) -> [Option<(f32, T)>; K] {
+    let mut out: [Option<(f32, T)>; K] = [None; K];
+    for item in items {
+        let mut cur = Some(item);
+        for slot in &mut out {
+            let closer = match (&cur, &*slot) {
+                (Some((a, _)), Some((b, _))) => a.abs() < b.abs(),
+                (Some(_), None) => true,
+                (None, _) => false,
+            };
+            if closer {
+                std::mem::swap(&mut cur, slot);
+            }
+        }
+    }
+    out
+}
+
+/// 관측을 배열에 쓰거나 이름 목록으로 모으는 대상.
+pub trait ObsSink {
+    fn put(&mut self, name: &'static str, v: f32);
+    fn put_all(&mut self, name: &'static str, vs: &[f32]) {
+        for v in vs {
+            self.put(name, *v);
+        }
+    }
+    fn one_hot(&mut self, name: &'static str, n: usize, hot: Option<usize>) {
+        for i in 0..n {
+            self.put(name, (hot == Some(i)) as u8 as f32);
+        }
+    }
+}
+
+struct ArraySink<'a> {
+    out: &'a mut [f32; OBS_DIM],
+    len: usize,
+}
+
+impl ObsSink for ArraySink<'_> {
+    fn put(&mut self, _: &'static str, v: f32) {
+        self.out[self.len] = v.clamp(-1.0, 1.0);
+        self.len += 1;
+    }
+}
+
+/// 관측 벡터에서 한 항목이 차지하는 구간.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ObsField {
+    pub name: &'static str,
+    pub start: usize,
+    pub len: usize,
+}
+
+#[derive(Default)]
+struct LayoutSink {
+    fields: Vec<ObsField>,
+    len: usize,
+}
+
+impl ObsSink for LayoutSink {
+    fn put(&mut self, name: &'static str, _: f32) {
+        match self.fields.last_mut() {
+            Some(f) if f.name == name => f.len += 1,
+            _ => self.fields.push(ObsField {
+                name,
+                start: self.len,
+                len: 1,
+            }),
+        }
+        self.len += 1;
+    }
+}
+
+/// 관측 벡터의 이름과 위치. 관측을 쓰는 코드에서 그대로 뽑으므로 어긋나지 않는다.
+pub fn obs_layout(cfg: &Arc<Config>) -> Vec<ObsField> {
+    let mut sink = LayoutSink::default();
+    SimEnv::new(cfg.clone(), 0).write_obs(&mut sink);
+    sink.fields
+}
+
+/// 뷰어 디버그용 히트박스 (월드 좌표).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct DebugBoxes {
+    pub player: Aabb,
+    pub boss: Aabb,
+    /// 시전 중인 스킬의 히트박스
+    pub skill: Option<Aabb>,
+    pub minions: Vec<Aabb>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SimEnv {
+    cfg: Arc<Config>,
+    pub world: World,
+    pub gimmick: GimmickState,
+    pub outcome: Outcome,
+}
+
+impl SimEnv {
+    pub fn new(cfg: Arc<Config>, seed: u64) -> Self {
+        let mut world = World::new(&cfg, seed);
+        let gimmick = GimmickState::new(&cfg, &mut world);
+        Self {
+            cfg,
+            world,
+            gimmick,
+            outcome: Outcome::Running,
+        }
+    }
+
+    pub fn config(&self) -> &Config {
+        &self.cfg
+    }
+
+    pub fn reset(&mut self, seed: u64) {
+        self.world = World::new(&self.cfg, seed);
+        self.gimmick = GimmickState::new(&self.cfg, &mut self.world);
+        self.outcome = Outcome::Running;
+    }
+
+    fn is_valid(&self, a: ActionId) -> bool {
+        if a == ActionId::Interact {
+            self.gimmick.can_interact(&self.cfg, &self.world)
+        } else {
+            skills::is_action_valid(&self.cfg, &self.world, a)
+        }
+    }
+
+    pub fn action_mask(&self) -> ActionMask {
+        ActionId::ALL.map(|a| self.is_valid(a))
+    }
+
+    /// 지금 쓸 수 없는 액션은 `Idle`로 바꾼다.
+    pub fn masked(&self, action: ActionId) -> ActionId {
+        if self.is_valid(action) {
+            action
+        } else {
+            ActionId::Idle
+        }
+    }
+
+    /// RL 스텝: `frame_skip` 프레임 진행. 마스크된 액션은 `Idle`로 처리한다.
+    pub fn step(&mut self, action: ActionId) -> StepResult {
+        if self.outcome != Outcome::Running {
+            return self.result(0.0);
+        }
+        let action = self.masked(action);
+        self.world.stats = StepStats::default();
+        self.world.events.clear();
+        for k in 0..self.cfg.env.frame_skip {
+            self.advance(InputFrame::from_action(action, k == 0));
+            if self.outcome != Outcome::Running {
+                break;
+            }
+        }
+        let r = self.reward();
+        self.result(r)
+    }
+
+    /// 직접 플레이용: 정확히 1프레임 진행. 이벤트와 집계도 프레임마다 초기화된다.
+    pub fn tick(&mut self, input: InputFrame) -> Outcome {
+        if self.outcome == Outcome::Running {
+            self.world.stats = StepStats::default();
+            self.world.events.clear();
+            self.advance(input);
+        }
+        self.outcome
+    }
+
+    fn advance(&mut self, input: InputFrame) {
+        let cfg = &*self.cfg;
+        let w = &mut self.world;
+        w.frame += 1;
+
+        // 입력을 가장 먼저 처리해야 직전에 계산한 마스크와 판정이 정확히 일치한다.
+        match input.trigger {
+            Some(ActionId::Interact) => self.gimmick.interact(cfg, w),
+            Some(a) => skills::handle_trigger(cfg, w, a, input.move_dir),
+            None => {}
+        }
+        if let Some(i) = input.skill {
+            skills::cast(cfg, w, i);
+        }
+        w.player.holding = skills::is_holding(cfg, w, input.hold);
+        // 이번 틱에 후딜이 끝나더라도 이동은 마스크와 같이 다음 틱부터 가능하다.
+        let free = physics::is_free(w);
+        skills::tick_fsm(cfg, w);
+        physics::tick(cfg, w, &input, free);
+        skills::tick_auto(cfg, w, input.skip_optional_rules);
+        skills::tick_swords(cfg, w);
+        skills::tick_fields(cfg, w);
+        if !cfg.env.dummy_boss {
+            boss::tick(cfg, w);
+            self.gimmick.tick(cfg, w);
+        } else {
+            w.boss.mark_left = w.boss.mark_left.saturating_sub(1);
+        }
+
+        skills::tick_timers(cfg, w);
+
+        if w.player.hp <= 0.0 && w.boss.hp > 0.0 && self.gimmick.lose_life(w) {
+            w.respawn_player(cfg);
+        }
+
+        self.outcome = if w.boss.hp <= 0.0 {
+            Outcome::Clear
+        } else if self.gimmick.is_defeat() {
+            Outcome::DecaOut
+        } else if w.player.hp <= 0.0 {
+            Outcome::Dead
+        } else if w.frame >= cfg.boss.time_limit_frames {
+            Outcome::Timeout
+        } else {
+            Outcome::Running
+        };
+    }
+
+    fn time_left_ratio(&self) -> f64 {
+        1.0 - self.world.frame as f64 / self.cfg.boss.time_limit_frames as f64
+    }
+
+    fn reward(&self) -> f64 {
+        let r = &self.cfg.env.reward;
+        let s = &self.world.stats;
+        let terminal = match self.outcome {
+            Outcome::Clear => r.clear + r.clear_time_bonus * self.time_left_ratio(),
+            Outcome::Dead | Outcome::DecaOut => r.death,
+            Outcome::Running | Outcome::Timeout => 0.0,
+        };
+        s.damage / self.cfg.boss.hp * r.damage_total
+            + r.time_per_step
+            + s.reddened as f64 * r.skull_reddened
+            + s.lost as f64 * r.skull_lost
+            + s.purified as f64 * r.skull_purified
+            + terminal
+    }
+
+    fn result(&self, reward: f64) -> StepResult {
+        StepResult {
+            reward,
+            terminated: matches!(
+                self.outcome,
+                Outcome::Clear | Outcome::Dead | Outcome::DecaOut
+            ),
+            truncated: self.outcome == Outcome::Timeout,
+            outcome: self.outcome,
+        }
+    }
+
+    pub fn obs(&self) -> [f32; OBS_DIM] {
+        let mut out = [0.0; OBS_DIM];
+        self.write_obs_into(&mut out);
+        out
+    }
+
+    pub fn write_obs_into(&self, out: &mut [f32; OBS_DIM]) {
+        let mut sink = ArraySink { out, len: 0 };
+        self.write_obs(&mut sink);
+        debug_assert_eq!(sink.len, OBS_DIM);
+    }
+
+    fn write_obs<S: ObsSink>(&self, out: &mut S) {
+        let (cfg, w) = (&*self.cfg, &self.world);
+        let (p, b) = (&w.player, &w.boss);
+        let class = &cfg.class;
+        let arena = cfg.boss.arena_width;
+
+        // ── 플레이어 (31) ──
+        out.put("player_x", p.x / arena * 2.0 - 1.0);
+        out.put("player_y", p.y / 600.0);
+        out.put("player_vx", p.vx / 1300.0);
+        out.put("player_vy", p.vy / 1300.0);
+        out.put("player_facing", p.facing);
+        out.put("is_grounded", p.grounded as u8 as f32);
+        out.put("is_crouching", p.crouching as u8 as f32);
+        out.put("hp_ratio", p.hp);
+        let state = match &p.act {
+            _ if p.stun > 0 => 5,
+            None => 0,
+            Some(a) if a.step.is_some() => 4,
+            Some(a) => match a.phase {
+                SkillPhase::Startup => 1,
+                SkillPhase::Active => 2,
+                SkillPhase::Recovery => 3,
+            },
+        };
+        out.one_hot("action_state", 6, Some(state));
+        let lock = p.act.map_or(p.stun, |a| a.left);
+        out.put("lock_frames", lock as f32 / 60.0);
+        out.put("resource", p.resource / class.resource.max);
+        out.put("flash_jump_ready", !p.air_jump_used as u8 as f32);
+        out.put("up_jump_ready", !p.up_jump_used as u8 as f32);
+        out.put("swords", skills::sword_count(w) as f32 / MAX_SWORDS as f32);
+        let cd = |a: ActionId| {
+            cfg.slots[a as usize].map_or(1.0, |i| {
+                let max = class.skills[i as usize].cooldown.max(1);
+                skills::cooldown_left(cfg, w, i) as f32 / max as f32
+            })
+        };
+        out.put("dash_cd", cd(ActionId::Dash));
+        out.put("guard_cd", cd(ActionId::Guard));
+        out.put("burst_cd", cd(ActionId::Burst));
+        out.put("combo_cd", cd(ActionId::Combo));
+        out.put("semi_burst_cd", cd(ActionId::SemiBurst));
+        out.put("marker_cd", cd(ActionId::Marker));
+
+        out.put("sub_attack_cd", cd(ActionId::SubAttack));
+        out.put("burst_ready", (cd(ActionId::Burst) == 0.0) as u8 as f32);
+        out.put("is_iframe", skills::is_invincible(cfg, w) as u8 as f32);
+        let buff: f64 = p.buffs.iter().flatten().map(|b| b.damage_mult).product();
+        out.put("buff_bonus", (buff - 1.0) as f32 * 2.0);
+        out.put("mark_left", b.mark_left as f32 / 1500.0);
+        out.put("time_left", self.time_left_ratio() as f32);
+
+        // ── 보스 (10 + 패턴 수) ──
+        out.put("boss_rel_x", (b.actor.x - p.x) / arena);
+        out.put("boss_hp_ratio", w.boss_hp_ratio(cfg));
+        out.put("boss_facing", b.actor.facing);
+        let acting = b.actor.phase != BossPhase::Idle;
+        out.one_hot(
+            "boss_pattern",
+            MAX_PATTERNS,
+            acting.then_some(b.actor.pattern as usize),
+        );
+        out.one_hot("boss_phase", 4, Some(b.actor.phase as usize));
+        out.put("boss_pattern_timer", b.actor.left as f32 / 120.0);
+        out.put("boss_bound", b.bound as f32 / 600.0);
+        out.put("boss_guard", b.guard as f32 / 600.0);
+        out.put(
+            "bind_resist",
+            b.bind_resist as f32 / cfg.boss.bind_resist_frames.max(1) as f32,
+        );
+
+        // ── 기믹 (7 + 실 4×4) ──
+        self.gimmick.write_obs(cfg, w, out);
+
+        // ── 공격 범위: 판정이 빠른 순. 존재, 양 끝 위치, 양 끝 높이, 남은 시간 ──
+        let zones = boss::active_zones(cfg, w);
+        let zones =
+            nearest::<_, ZONE_SLOTS>(zones.iter().flatten().map(|z| (z.frames_to_hit as f32, *z)));
+        for z in &zones {
+            let v = z.map_or([0.0; 6], |(t, z)| {
+                [
+                    1.0,
+                    (z.x_min - p.x) / arena,
+                    (z.x_max - p.x) / arena,
+                    z.height_left / 600.0,
+                    z.height_right / 600.0,
+                    t / 120.0,
+                ]
+            });
+            out.put_all("zones", &v);
+        }
+
+        // ── 소환수: 존재, 위치, 쓰러짐, 남은 수명 ──
+        let minions =
+            nearest::<_, MINION_SLOTS>(w.minions.iter().flatten().map(|m| (m.actor.x - p.x, *m)));
+        for m in &minions {
+            let v = m.map_or([0.0; 4], |(rel, m)| {
+                let life = if m.life == u32::MAX {
+                    1.0
+                } else {
+                    m.life as f32 / 1800.0
+                };
+                [1.0, rel / arena, m.downed as f32 / 720.0, life]
+            });
+            out.put_all("minions", &v);
+        }
+
+        // ── 투사체: 존재, 상대 위치, 속도 ──
+        let shots =
+            nearest::<_, SHOT_SLOTS>(w.projectiles.iter().flatten().map(|s| (s.x - p.x, *s)));
+        for s in &shots {
+            let v = s.map_or([0.0; 5], |(rel, s)| {
+                [
+                    1.0,
+                    rel / arena,
+                    (s.y - p.y) / 600.0,
+                    s.vx / 1300.0,
+                    s.vy / 1300.0,
+                ]
+            });
+            out.put_all("projectiles", &v);
+        }
+
+        // ── 독 안개: 존재, 위치, 높이, 피해 시작까지 남은 시간 ──
+        let mists = nearest::<_, MIST_SLOTS>(w.mists.iter().flatten().map(|m| (m.x - p.x, *m)));
+        for m in &mists {
+            let v = m.map_or([0.0; 4], |(rel, m)| {
+                [
+                    1.0,
+                    rel / arena,
+                    (m.y - p.y) / 600.0,
+                    m.delay as f32 / 120.0,
+                ]
+            });
+            out.put_all("mists", &v);
+        }
+    }
+
+    pub fn debug_boxes(&self) -> DebugBoxes {
+        let (cfg, w) = (&*self.cfg, &self.world);
+        DebugBoxes {
+            player: w.player_box(cfg),
+            boss: w.boss_box(cfg),
+            skill: w
+                .player
+                .act
+                .and_then(|a| skills::skill_box(cfg, w, a.skill)),
+            minions: w
+                .minions
+                .iter()
+                .flatten()
+                .map(|m| minion_box(cfg, m))
+                .collect(),
+        }
+    }
+
+    pub fn snapshot(&self) -> Snapshot {
+        let w = &self.world;
+        Snapshot {
+            frame: w.frame,
+            outcome: self.outcome,
+            player: w.player.clone(),
+            boss: w.boss.clone(),
+            boss_max_hp: self.cfg.boss.hp,
+            swords: w.swords,
+            bloom: w.bloom,
+            fields: w.fields,
+            zones: boss::active_zones(&self.cfg, w),
+            minions: w.minions,
+            projectiles: w.projectiles,
+            mists: w.mists,
+            gimmick: self.gimmick.clone(),
+            damage_by_source: w.damage_by_source,
+        }
+    }
+}

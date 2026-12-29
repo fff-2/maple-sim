@@ -1,0 +1,740 @@
+mod common;
+use common::*;
+use sim_core::*;
+
+#[test]
+fn thread_turns_one_green_skull_red() {
+    let mut e = quiet();
+    drop_thread(&mut e, 3);
+    wait(&mut e, 3);
+    assert_eq!(hilla(&mut e).red, 0, "예고 중에는 맞지 않는다");
+    wait(&mut e, 1);
+    let s = hilla(&mut e);
+    assert_eq!((s.green, s.red, s.candles), (4, 1, 1));
+    assert_eq!(e.world.stats.reddened, 1);
+    assert!(e.world.player.stun > 0);
+    wait(&mut e, 17);
+    assert_eq!(hilla(&mut e).red, 1, "같은 다발에 두 번 맞지 않는다");
+}
+
+#[test]
+fn thread_misses_when_invincible_or_away() {
+    let mut e = quiet();
+    drop_thread(&mut e, 0);
+    e.world.player.iframe = 60;
+    wait(&mut e, 20);
+    assert_eq!(hilla(&mut e).red, 0);
+
+    drop_thread(&mut e, 0);
+    e.world.player.x += 60.0;
+    wait(&mut e, 20);
+    assert_eq!(hilla(&mut e).red, 0);
+}
+
+#[test]
+fn thread_stun_locks_everything() {
+    let mut e = quiet();
+    drop_thread(&mut e, 0);
+    wait(&mut e, 1);
+    let m = e.action_mask();
+    assert!(m[0] && m[1..].iter().all(|b| !b));
+}
+
+#[test]
+fn burst_super_armor_keeps_cast_but_skull_reddens() {
+    let mut e = quiet();
+    press(&mut e, ActionId::Burst);
+    drop_thread(&mut e, 0);
+    wait(&mut e, 1);
+    assert_eq!(hilla(&mut e).red, 1);
+    assert_eq!(e.world.player.stun, 0);
+    assert!(e.world.player.act.is_some());
+}
+
+#[test]
+fn normal_cast_is_interrupted_by_thread() {
+    let mut e = quiet();
+    press(&mut e, ActionId::MainAttack);
+    drop_thread(&mut e, 0);
+    wait(&mut e, 1);
+    assert!(e.world.player.act.is_none());
+}
+
+/// 실에 `n`번 맞은 상태.
+fn hit_n(n: u32) -> SimEnv {
+    let mut e = quiet();
+    e.world.boss.actor.x = 1200.0;
+    for _ in 0..n {
+        drop_thread(&mut e, 0);
+        wait(&mut e, 160); // 연속 피격 무적이 끝날 때까지
+        e.world.projectiles = Default::default();
+    }
+    e
+}
+
+#[test]
+fn altar_appears_after_three_candles_and_purifies_all() {
+    let mut e = hit_n(2);
+    wait(&mut e, 400);
+    assert!(hilla(&mut e).altar.is_none(), "촛불 2개로는 부족하다");
+    drop_thread(&mut e, 0);
+    wait_until(
+        &mut e,
+        300,
+        |e| matches!(&e.gimmick, GimmickState::VerusHilla(s) if s.altar.is_some()),
+    );
+    let ax = hilla(&mut e).altar.unwrap().x;
+    wait(&mut e, 100); // 실 경직이 풀릴 때까지
+
+    e.world.player.x = if ax > 700.0 { ax - 200.0 } else { ax + 200.0 };
+    assert!(!can(&e, ActionId::Interact), "반경 밖");
+    press(&mut e, ActionId::Interact);
+    assert_eq!(hilla(&mut e).altar.unwrap().taps, 0);
+
+    e.world.player.x = ax;
+    assert!(can(&e, ActionId::Interact));
+    e.world.player.hp = 0.4;
+    for _ in 0..14 {
+        press(&mut e, ActionId::Interact);
+    }
+    assert_eq!(hilla(&mut e).red, 3);
+    press(&mut e, ActionId::Interact);
+    let s = hilla(&mut e).clone();
+    assert_eq!((s.green, s.red, s.candles), (5, 0, 0));
+    assert!(s.altar.is_none());
+    assert_eq!(e.world.stats.purified, 3);
+    assert_eq!(e.world.player.hp, 1.0);
+}
+
+#[test]
+fn altar_expires_and_respawns() {
+    let mut e = hit_n(3);
+    let is_up = |e: &SimEnv| matches!(&e.gimmick, GimmickState::VerusHilla(s) if s.altar.is_some());
+    wait_until(&mut e, 300, is_up);
+    wait_until(&mut e, 1000, |e| !is_up(e));
+    wait_until(&mut e, 200, is_up);
+}
+
+#[test]
+fn boss_touching_altar_destroys_it() {
+    let mut e = hit_n(3);
+    let bx = e.world.boss.actor.x;
+    hilla(&mut e).altar = Some(Altar {
+        x: bx,
+        taps: 0,
+        life: 500,
+    });
+    wait(&mut e, 1);
+    assert!(hilla(&mut e).altar.is_none());
+}
+
+#[test]
+fn scythe_removes_only_red_skulls() {
+    let mut e = hit_n(2);
+    hilla(&mut e).scythe_left = 1;
+    wait(&mut e, 1);
+    let s = hilla(&mut e).clone();
+    assert_eq!((s.green, s.red, s.candles), (3, 0, 0));
+    assert_eq!(s.scythe_left, 9000);
+    assert_eq!(e.world.stats.lost, 2);
+    assert_eq!(e.outcome, Outcome::Running);
+    assert_eq!(s.candles_needed, 2, "해골 3개면 촛불 2개");
+}
+
+#[test]
+fn scythe_with_no_green_is_deca_out() {
+    let mut e = quiet();
+    let s = hilla(&mut e);
+    s.green = 0;
+    s.red = 2;
+    s.scythe_left = 1;
+    let r = e.step(ActionId::Idle);
+    assert_eq!(r.outcome, Outcome::DecaOut);
+    assert!(r.terminated && !r.truncated);
+    assert!(r.reward < -50.0, "{}", r.reward);
+}
+
+#[test]
+fn scythe_period_follows_boss_hp() {
+    for (hp, want) in [
+        (0.9, 9000),
+        (0.51, 9000),
+        (0.5, 7500),
+        (0.36, 7500),
+        (0.3, 6000),
+        (0.05, 6000),
+    ] {
+        let mut e = quiet();
+        e.world.boss.hp = e.config().boss.hp * hp;
+        assert_eq!(hilla(&mut e).scythe_left, 9000, "진행 중인 주기는 그대로");
+        hilla(&mut e).scythe_left = 1;
+        wait(&mut e, 1);
+        assert_eq!(hilla(&mut e).scythe_left, want, "hp {hp}");
+    }
+}
+
+#[test]
+fn first_scythe_happens_at_150_seconds() {
+    let mut e = quiet();
+    let mut cut = 0;
+    for f in 1..=9000 {
+        wait(&mut e, 1);
+        if e.world
+            .events
+            .iter()
+            .any(|v| matches!(v, Event::ScytheCut { .. }))
+        {
+            cut = f;
+        }
+    }
+    assert_eq!(cut, 9000);
+}
+
+#[test]
+fn bind_stops_patterns_for_ten_seconds() {
+    let mut e = quiet();
+    e.world.boss.actor.phase = BossPhase::Telegraph;
+    e.world.boss.actor.left = 1;
+    let x = e.world.boss.actor.x;
+    let cfg = e.config().clone();
+    assert!(boss::try_bind(&cfg, &mut e.world, 600));
+    let scythe = hilla(&mut e).scythe_left;
+    for _ in 0..600 {
+        wait(&mut e, 1);
+        assert_eq!(e.world.boss.actor.phase, BossPhase::Idle);
+        assert_eq!(e.world.boss.actor.x, x);
+    }
+    assert_eq!(e.world.boss.bound, 0);
+    assert_eq!(
+        hilla(&mut e).scythe_left,
+        scythe - 600,
+        "낫 타이머는 계속 흐른다"
+    );
+    wait_until(&mut e, 120, |e| {
+        e.world.boss.actor.phase == BossPhase::Telegraph
+    });
+}
+
+#[test]
+fn bind_resist_lasts_90_seconds() {
+    let mut e = quiet();
+    let cfg = e.config().clone();
+    assert!(boss::try_bind(&cfg, &mut e.world, 600));
+    e.world.boss.bind_resist = 1;
+    assert!(!boss::try_bind(&cfg, &mut e.world, 600));
+    let mut e = quiet();
+    boss::try_bind(&cfg, &mut e.world, 600);
+    mute(&mut e);
+    wait(&mut e, 5399);
+    assert!(!boss::try_bind(&cfg, &mut e.world, 600));
+    wait(&mut e, 1);
+    assert!(boss::try_bind(&cfg, &mut e.world, 600));
+}
+
+#[test]
+fn burst_binds_boss() {
+    let mut e = quiet();
+    e.world.player.x = e.world.boss.actor.x - 100.0;
+    press(&mut e, ActionId::Burst);
+    // 스틱스가 먼저 4초 묶고, 스콜이 10초 바인드를 건다
+    wait_until(&mut e, 120, |e| e.world.boss.bound > 0);
+    assert_eq!(e.world.boss.bind_resist, 0);
+    wait_until(&mut e, 200, |e| e.world.boss.bind_resist > 0);
+    // 마에스트로는 저항 중에도 묶는다
+    wait_until(&mut e, 900, |e| current(e) == Some("maestro"));
+    wait(&mut e, 1);
+    assert!(e.world.boss.bind_resist > 0 && e.world.boss.bound >= 598);
+}
+
+/// 패턴의 판정 순간에 거리 `dist`(양수면 보스 앞), 높이 `y`에서 맞는지.
+fn pattern_hits(id: &str, dist: f32, y: f32) -> bool {
+    let mut e = quiet();
+    e.world.boss.actor.x = 700.0;
+    arm(&mut e, id, 1.0);
+    wait(&mut e, 1);
+    e.world.player.x = 700.0 + dist;
+    e.world.player.y = y;
+    e.world.player.grounded = y == 0.0;
+    wait(&mut e, 1);
+    e.world.player.hp < 1.0
+}
+
+#[test]
+fn pattern_safe_zones() {
+    // 전방 베기: 뒤와 위는 안전
+    assert!(pattern_hits("forward_slash", 100.0, 0.0));
+    assert!(!pattern_hits("forward_slash", -100.0, 0.0));
+    assert!(!pattern_hits("forward_slash", 100.0, 200.0));
+    // 초록: 앞에 붙으면 안전, 뒤는 위험
+    assert!(!pattern_hits("green_wave", 80.0, 0.0));
+    assert!(!pattern_hits("green_wave", -150.0, 0.0));
+    assert!(pattern_hits("green_wave", -250.0, 0.0));
+    assert!(pattern_hits("green_wave", 400.0, 0.0));
+    // 보라: 뒤에 붙으면 안전, 앞은 위험
+    assert!(!pattern_hits("purple_wave", -80.0, 0.0));
+    assert!(pattern_hits("purple_wave", 80.0, 0.0));
+    assert!(pattern_hits("purple_wave", -400.0, 0.0));
+}
+
+/// 초록 기둥은 멀수록 높고 보라 기둥은 멀수록 낮다.
+#[test]
+fn wave_height_changes_with_distance() {
+    assert!(!pattern_hits("green_wave", 300.0, 250.0));
+    assert!(pattern_hits("green_wave", 600.0, 250.0));
+    assert!(pattern_hits("purple_wave", 200.0, 200.0));
+    assert!(!pattern_hits("purple_wave", 750.0, 200.0));
+}
+
+#[test]
+fn waves_start_at_phase_two_and_slashes_end() {
+    for (hp, on, off) in [
+        (0.9, "forward_slash", "green_wave"),
+        (0.7, "green_wave", "forward_slash"),
+        (0.7, "spinning_slash", "summon_lotus"),
+        (0.4, "summon_lotus", "summon_damien"),
+        (0.2, "summon_damien", "downward_slash"),
+    ] {
+        let mut e = env_with(|_| {});
+        let mut seen = std::collections::BTreeSet::new();
+        for _ in 0..12_000 {
+            e.world.boss.hp = e.config().boss.hp * hp;
+            e.world.player.hp = 1.0;
+            hilla(&mut e).volley_left = 9999;
+            hilla(&mut e).scythe_left = 9999;
+            wait(&mut e, 1);
+            for v in e.world.events.iter() {
+                if let Event::PatternStarted { pattern } = v {
+                    seen.insert(e.config().boss.patterns[*pattern as usize].id.clone());
+                }
+            }
+        }
+        assert!(seen.contains(on), "hp {hp}: {on} 없음 {seen:?}");
+        assert!(!seen.contains(off), "hp {hp}: {off} 나옴");
+    }
+}
+
+#[test]
+fn bind_volley_stuns_then_swing_launches() {
+    let mut e = quiet();
+    e.world.player.x = e.world.boss.actor.x - 200.0;
+    arm(&mut e, "bind_volley", -1.0);
+    wait(&mut e, 2);
+    assert!(e.world.player.stun > 200, "약 4초 속박");
+    assert!((e.world.player.hp - 0.9).abs() < 1e-6);
+    wait(&mut e, 30);
+    let a = e.world.boss.actor;
+    assert_eq!(
+        e.config().boss.patterns[a.pattern as usize].id,
+        "bind_swing"
+    );
+    let x = e.world.player.x;
+    wait(&mut e, 200);
+    assert!(
+        (e.world.player.hp - 0.8).abs() < 1e-6,
+        "{}",
+        e.world.player.hp
+    );
+    assert!(x - e.world.player.x > 400.0, "맵을 가로질러 날아간다");
+}
+
+#[test]
+fn spinning_slash_skulls_are_dodged_by_crouching() {
+    let run = |crouch: bool| {
+        let mut e = quiet();
+        e.world.player.x = e.world.boss.actor.x - 450.0;
+        arm(&mut e, "spinning_slash", -1.0);
+        wait(&mut e, 25);
+        assert_eq!(
+            e.world.projectiles.iter().flatten().count(),
+            2,
+            "양쪽으로 하나씩"
+        );
+        for _ in 0..90 {
+            e.tick(InputFrame {
+                crouch,
+                ..InputFrame::default()
+            });
+        }
+        e.world.player.hp
+    };
+    assert_eq!(run(true), 1.0);
+    assert!((run(false) - 0.7).abs() < 1e-6);
+}
+
+#[test]
+fn teleport_moves_boss_to_player() {
+    let mut e = quiet();
+    arm(&mut e, "teleport", -1.0);
+    wait(&mut e, 1);
+    assert_eq!(e.world.boss.actor.x, e.world.player.x);
+}
+
+/// 플레이어를 계속 `dist`만큼 떼어 놓고 보스가 고른 패턴과 시작 프레임을 모은다.
+fn choices(hp: f64, dist: f32, frames: u32) -> Vec<(String, u32)> {
+    let mut e = env_with(|_| {});
+    let mut out = vec![];
+    for f in 0..frames {
+        e.world.boss.hp = e.config().boss.hp * hp;
+        e.world.player.hp = 1.0;
+        let x = e.world.boss.actor.x;
+        // 벽에 막히지 않는 쪽에 세운다
+        e.world.player.x = if x > 896.0 { x - dist } else { x + dist };
+        hilla(&mut e).volley_left = 9999;
+        hilla(&mut e).scythe_left = 9999;
+        wait(&mut e, 1);
+        for v in e.world.events.iter() {
+            if let Event::PatternStarted { pattern } = v {
+                out.push((e.config().boss.patterns[*pattern as usize].id.clone(), f));
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn boss_attacks_only_in_range_and_teleports_more_when_far() {
+    let seen = |hp, dist| -> std::collections::BTreeSet<String> {
+        choices(hp, dist, 7200).into_iter().map(|c| c.0).collect()
+    };
+    let near = seen(0.9, 100.0);
+    assert!(near.contains("forward_slash") && near.contains("downward_slash"));
+    let teleports = |dist| {
+        let log = choices(0.9, dist, 7200);
+        log.iter().filter(|c| c.0 == "teleport").count()
+    };
+    let (close, away) = (teleports(100.0), teleports(700.0));
+    assert!(close > 0 && close < away, "{close} {away}");
+    // 내려찍기 290, 전방 베기 420, 속박 600
+    let mid = seen(0.9, 350.0);
+    assert!(mid.contains("forward_slash") && !mid.contains("downward_slash"));
+    let far = seen(0.9, 700.0);
+    assert!(far.contains("teleport"));
+    for id in ["forward_slash", "downward_slash", "bind_volley"] {
+        assert!(!far.contains(id), "{id}");
+    }
+    assert!(!seen(0.6, 500.0).contains("spinning_slash"));
+}
+
+#[test]
+fn every_boss_pattern_respects_its_cooldown() {
+    let cfg = Config::default_adele_hilla();
+    for (hp, dist) in [(0.9, 100.0), (0.6, 100.0), (0.6, 700.0)] {
+        let log = choices(hp, dist, 12_000);
+        for p in cfg.boss.patterns.iter().filter(|p| p.weight > 0) {
+            assert!(p.cooldown > 0, "{}", p.id);
+            let at: Vec<u32> = log.iter().filter(|c| c.0 == p.id).map(|c| c.1).collect();
+            assert!(
+                at.windows(2).all(|t| t[1] - t[0] >= p.cooldown),
+                "{} {at:?}",
+                p.id
+            );
+        }
+    }
+}
+
+fn with_minion(id: &str) -> SimEnv {
+    let mut e = quiet();
+    e.world.player.x = e.world.boss.actor.x - 300.0;
+    arm(&mut e, id, -1.0);
+    wait(&mut e, 1);
+    mute(&mut e);
+    assert!(e.world.minions[0].is_some());
+    e
+}
+
+#[test]
+fn echo_is_downed_revives_twice_then_dies() {
+    let mut e = with_minion("summon_echo");
+    for left in [1, 0] {
+        press(&mut e, ActionId::MainAttack);
+        wait(&mut e, 40);
+        let m = e.world.minions[0].unwrap();
+        assert!(m.downed > 0);
+        assert_eq!(m.revives, left);
+        // 쓰러진 잔영에 닿으면 10%
+        e.world.player.hp = 1.0;
+        let x = e.world.player.x;
+        e.world.player.x = m.actor.x;
+        wait(&mut e, 1);
+        assert!((e.world.player.hp - 0.9).abs() < 1e-6);
+        e.world.player.x = x;
+        wait(&mut e, 725);
+        assert_eq!(e.world.minions[0].unwrap().downed, 0, "12초 뒤 부활");
+        e.world.player.x = e.world.minions[0].unwrap().actor.x - 150.0;
+        e.world.player.facing = 1.0;
+        wait(&mut e, 60);
+        e.world.player.stun = 0;
+    }
+    e.world.player.hurt_iframe = 100;
+    press(&mut e, ActionId::MainAttack);
+    wait(&mut e, 40);
+    assert!(e.world.minions[0].is_none());
+}
+
+#[test]
+fn lotus_and_damien_expire_and_hurt() {
+    for id in ["summon_lotus", "summon_damien"] {
+        let mut e = with_minion(id);
+        let mut hurt = false;
+        for _ in 0..1240 {
+            hurt |= e.world.player.hp < 1.0;
+            e.world.player.hp = 1.0;
+            wait(&mut e, 1);
+        }
+        assert!(hurt, "{id}");
+        assert!(e.world.minions[0].is_none(), "{id}");
+    }
+}
+
+#[test]
+fn mist_deals_ten_percent_per_second() {
+    let mut e = quiet();
+    let x = e.world.player.x;
+    e.world.mists[0] = Some(Mist {
+        x,
+        y: 60.0,
+        delay: 30,
+        left: 480,
+    });
+    wait(&mut e, 30);
+    assert_eq!(e.world.player.hp, 1.0, "예고 중");
+    wait(&mut e, 60);
+    assert!((e.world.player.hp - 0.9).abs() < 1e-4);
+    assert_eq!(e.world.player.stun, 0);
+}
+
+#[test]
+fn thread_hit_drops_three_fragments() {
+    let mut e = quiet();
+    drop_thread(&mut e, 0);
+    wait(&mut e, 1);
+    assert_eq!(e.world.player.hp, 1.0, "실 자체는 피해가 없다");
+    assert_eq!(e.world.projectiles.iter().flatten().count(), 0);
+    wait(&mut e, 231);
+    assert_eq!(e.world.projectiles.iter().flatten().count(), 3);
+    wait(&mut e, 245);
+    assert!((e.world.player.hp - 0.7).abs() < 1e-6, "가운데 조각에 맞음");
+}
+
+/// 다음 틱에 HP가 0이 되게 한다.
+fn kill(e: &mut SimEnv) {
+    e.world.player.hp = 0.0005;
+    e.world.player.iframe = 0;
+    let x = e.world.player.x;
+    e.world.mists[0] = Some(Mist {
+        x,
+        y: 60.0,
+        delay: 0,
+        left: 1,
+    });
+    wait(e, 1);
+}
+
+#[test]
+fn death_costs_one_skull_and_respawns() {
+    let mut e = hit_n(1);
+    wait(&mut e, 200);
+    kill(&mut e);
+    assert_eq!(e.outcome, Outcome::Running);
+    let s = hilla(&mut e).clone();
+    assert_eq!((s.green, s.red), (4, 0), "빨간 해골부터 잃는다");
+    assert_eq!(s.candles_needed, 3, "사망해도 필요한 촛불 수는 그대로");
+    assert_eq!(e.world.stats.lost, 1);
+    assert_eq!(e.world.player.hp, 1.0);
+    assert!(!can(&e, ActionId::MoveLeft) && !can(&e, ActionId::Guard));
+    wait(&mut e, 120);
+    assert_eq!(e.world.player.respawn, 0);
+    assert!(can(&e, ActionId::MoveLeft));
+    drop_thread(&mut e, 0);
+    wait(&mut e, 1);
+    assert_eq!(hilla(&mut e).green, 4, "일어난 직후에는 무적");
+}
+
+#[test]
+fn last_skull_death_is_deca_out() {
+    let mut e = quiet();
+    hilla(&mut e).green = 2;
+    kill(&mut e);
+    assert_eq!(e.outcome, Outcome::Running);
+    kill(&mut e);
+    assert_eq!(e.outcome, Outcome::DecaOut);
+    let again = e.step(ActionId::MainAttack);
+    assert_eq!(again.reward, 0.0, "끝난 뒤에는 진행되지 않는다");
+}
+
+#[test]
+fn boss_without_lives_ends_on_death() {
+    let mut c = Config::default_adele_hilla();
+    c.boss.gimmick = GimmickDef::None;
+    let mut e = SimEnv::new(std::sync::Arc::new(c), 1);
+    e.world.boss.actor.left = 1_000_000;
+    kill(&mut e);
+    assert_eq!(e.outcome, Outcome::Dead);
+}
+
+/// 낫 베기 동안 보스는 사라져 공격하지도 맞지도 않고, 돌아온 뒤 잠시 더 맞지 않는다.
+#[test]
+fn scythe_makes_boss_leave() {
+    let mut e = quiet();
+    hilla(&mut e).scythe_left = 1;
+    wait(&mut e, 1);
+    let cfg = e.config().clone();
+    assert!(!boss::try_bind(&cfg, &mut e.world, 600));
+    for f in 0..433 {
+        wait(&mut e, 1);
+        e.world.deal_damage(1.0, 0);
+        assert_eq!(e.world.boss.hp, cfg.boss.hp, "{f}");
+        if e.world.boss.away > 0 {
+            assert_eq!(e.world.boss.actor.phase, BossPhase::Idle);
+        }
+    }
+    assert_eq!(e.world.boss.away, 0);
+    wait(&mut e, 1);
+    e.world.deal_damage(1.0, 0);
+    assert!(e.world.boss.hp < cfg.boss.hp);
+}
+
+#[test]
+fn bind_clears_threads_and_mist() {
+    let mut e = quiet();
+    let x = e.world.player.x;
+    e.world.mists[0] = Some(Mist {
+        x,
+        y: 60.0,
+        delay: 0,
+        left: 400,
+    });
+    drop_thread(&mut e, 5);
+    let cfg = e.config().clone();
+    boss::try_bind(&cfg, &mut e.world, 600);
+    e.world.mist_left = 5;
+    hilla(&mut e).volley_left = 5;
+    for _ in 0..590 {
+        wait(&mut e, 1);
+        assert!(e.world.mists.iter().all(Option::is_none));
+        assert!(hilla(&mut e).threads.iter().all(Option::is_none));
+    }
+    assert_eq!(hilla(&mut e).red, 0);
+}
+
+/// 다발은 순서표대로 손을 차례로 쓰고, 간격은 3.2초에 약 1.07초씩 늘어난다.
+#[test]
+fn volleys_follow_presets() {
+    let mut e = quiet();
+    let cfg = e.config().clone();
+    let GimmickDef::VerusHilla(d) = &cfg.boss.gimmick else {
+        unreachable!()
+    };
+    let t = &d.threads;
+    let mut seen = std::collections::BTreeSet::new();
+    for _ in 0..200 {
+        hilla(&mut e).threads = Default::default();
+        hilla(&mut e).volley_left = 1;
+        wait(&mut e, 1);
+        let s = hilla(&mut e);
+        let gap = s.volley_left - t.volley_cooldown;
+        assert_eq!(gap % t.volley_roll, 0);
+        let got: Vec<(u32, f32)> = s
+            .threads
+            .iter()
+            .flatten()
+            .map(|h| (h.delay, h.x_bottom))
+            .collect();
+        let n = t.volleys.iter().position(|v| {
+            let want: Vec<(u32, f32)> = v
+                .iter()
+                .enumerate()
+                .flat_map(|(i, &[h, c])| {
+                    let delay = t.telegraph + i as u32 * t.hand_gap;
+                    t.configs[c].iter().map(move |o| (delay, t.hands[h] + o[1]))
+                })
+                .collect();
+            want == got
+        });
+        seen.insert(n.expect("순서표에 없는 다발"));
+    }
+    assert_eq!(seen.len(), t.volleys.len());
+}
+
+/// 실에 맞아 해골이 모두 빨간색이 되면 낫 베기를 기다리지 않고 바로 패배한다.
+#[test]
+fn all_red_skulls_is_instant_defeat() {
+    let mut e = quiet();
+    let s = hilla(&mut e);
+    (s.green, s.red) = (2, 3);
+    drop_thread(&mut e, 0);
+    wait(&mut e, 1);
+    assert_eq!(e.outcome, Outcome::Running, "초록이 남아 있으면 계속한다");
+    hilla(&mut e).thread_immunity = 0;
+    drop_thread(&mut e, 0);
+    wait(&mut e, 1);
+    assert_eq!(e.outcome, Outcome::DecaOut);
+}
+
+fn stunned_by(e: &mut SimEnv, seal: bool) -> u32 {
+    let cfg = e.config().clone();
+    e.world.hit_player(
+        &cfg,
+        &world::Hit {
+            damage: 0.1,
+            vx: 0.0,
+            vy: 0.0,
+            stun: 100,
+            seal,
+        },
+    );
+    e.world.player.stun
+}
+
+/// 속박은 의지로 풀 수 있지만 실은 풀 수 없다.
+#[test]
+fn will_cleanses_binds_but_not_threads() {
+    for (seal, after) in [(false, 0), (true, 99)] {
+        let mut e = quiet();
+        assert_eq!(stunned_by(&mut e, seal), 100);
+        cast(&mut e, "will_of_erda");
+        assert_eq!(e.world.player.stun, after);
+    }
+}
+
+#[test]
+fn body_of_steel_blocks_stun_but_not_damage() {
+    let mut e = quiet();
+    cast(&mut e, "body_of_steel");
+    wait(&mut e, 40);
+    assert_eq!(stunned_by(&mut e, false), 0);
+    assert!(e.world.player.hp < 1.0);
+    assert_eq!(stunned_by(&mut e, true), 100, "실은 막지 못한다");
+}
+
+/// 노빌리티는 받은 피해의 일부를 보호막으로 돌려준다.
+#[test]
+fn nobility_builds_a_shield_from_damage() {
+    let mut e = quiet();
+    cast(&mut e, "nobility");
+    wait(&mut e, 30);
+    stunned_by(&mut e, false);
+    assert!((e.world.player.hp - 0.9).abs() < 1e-6);
+    assert!((e.world.player.shield - 0.024).abs() < 1e-6);
+    stunned_by(&mut e, false);
+    assert!((e.world.player.hp - 0.824).abs() < 1e-6);
+    wait(&mut e, 1200);
+    assert_eq!(e.world.player.shield, 0.0);
+}
+
+#[test]
+fn minions_attack_only_in_range() {
+    let mut e = with_minion("summon_echo");
+    let start = |e: &SimEnv| e.world.minions.iter().flatten().next().unwrap().actor;
+    let mut attacked = false;
+    for _ in 0..1200 {
+        let before = start(&e);
+        wait(&mut e, 1);
+        let now = start(&e);
+        if before.phase == BossPhase::Idle && now.phase == BossPhase::Telegraph {
+            attacked = true;
+            assert!((now.x - e.world.player.x).abs() <= 141.0);
+        }
+    }
+    assert!(attacked, "걸어와서 공격해야 한다");
+}

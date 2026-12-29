@@ -1,0 +1,325 @@
+//! 진 힐라: 해골, 붉은 실, 촛불, 제단, 낫 베기.
+
+use crate::boss;
+use crate::config::Config;
+use crate::env::{nearest, ObsSink};
+use crate::physics;
+use crate::skills;
+use crate::types::*;
+use crate::world::{Hit, World};
+
+/// 관측에 넣는 가장 가까운 실의 개수
+pub const THREAD_SLOTS: usize = 4;
+/// 정화 버프 키. 스킬 인덱스와 겹치지 않는다.
+const ALTAR_BUFF_KEY: u8 = u8::MAX;
+
+fn scythe_period(d: &VerusHillaDef, hp_ratio: f32) -> u32 {
+    d.scythe
+        .iter()
+        .find(|s| hp_ratio > s.hp_above)
+        .or(d.scythe.last())
+        .map_or(u32::MAX, |s| s.frames)
+}
+
+fn next_volley(t: &ThreadDef, w: &mut World) -> u32 {
+    let mut left = t.volley_cooldown;
+    while w.rng.range(0.0, 1.0) >= t.volley_chance {
+        left += t.volley_roll;
+    }
+    left
+}
+
+impl VerusHillaState {
+    pub fn new(d: &VerusHillaDef, w: &mut World) -> Self {
+        let period = scythe_period(d, 1.0);
+        let mut s = Self {
+            green: d.skulls,
+            red: 0,
+            candles: 0,
+            candles_needed: 0,
+            scythe_left: period,
+            scythe_period: period,
+            volley_left: next_volley(&d.threads, w),
+            thread_immunity: 0,
+            fragments_left: 0,
+            threads: [None; MAX_THREADS],
+            altar: None,
+            altar_delay: 0,
+        };
+        s.reset_candles(d);
+        s
+    }
+
+    /// 사망: 해골 1개를 잃는다. 빨간 해골이 있으면 그것부터 쓴다.
+    pub fn lose_life(&mut self, w: &mut World) {
+        if self.red > 0 {
+            self.red -= 1;
+        } else {
+            self.green = self.green.saturating_sub(1);
+        }
+        w.stats.lost += 1;
+    }
+
+    pub fn tick(&mut self, d: &VerusHillaDef, cfg: &Config, w: &mut World) {
+        let bound = w.boss.bound > 0;
+        self.thread_immunity = self.thread_immunity.saturating_sub(1);
+        if !(bound && d.bind_pauses_threads) {
+            self.tick_threads(d, cfg, w);
+        } else {
+            self.threads = [None; MAX_THREADS];
+        }
+        self.tick_fragments(&d.threads, w);
+        self.tick_altar(d, cfg, w);
+        if !(bound && d.bind_pauses_scythe) {
+            self.tick_scythe(d, cfg, w);
+        }
+    }
+
+    /// 순서표 하나를 골라 천장의 손들이 차례로 실을 내린다.
+    fn spawn_volley(&mut self, t: &ThreadDef, w: &mut World) {
+        let pick = w.rng.int(0, t.volleys.len() as u32 - 1) as usize;
+        for (n, &[hand, c]) in t.volleys[pick].iter().enumerate() {
+            let hand = t.hands[hand];
+            for [top, bottom] in &t.configs[c] {
+                let thread = Thread {
+                    x_top: hand + top,
+                    x_bottom: hand + bottom,
+                    top: t.top,
+                    delay: t.telegraph + n as u32 * t.hand_gap,
+                    active: t.active,
+                };
+                if let Some(slot) = self.threads.iter_mut().find(|s| s.is_none()) {
+                    *slot = Some(thread);
+                }
+            }
+        }
+    }
+
+    fn tick_threads(&mut self, d: &VerusHillaDef, cfg: &Config, w: &mut World) {
+        let t = &d.threads;
+        for k in 0..MAX_THREADS {
+            let Some(mut th) = self.threads[k] else {
+                continue;
+            };
+            if th.delay > 0 {
+                th.delay -= 1;
+            } else {
+                if self.thread_immunity == 0
+                    && !skills::is_invincible(cfg, w)
+                    && w.player_box(cfg).hits_segment(
+                        th.x_top,
+                        th.top,
+                        th.x_bottom,
+                        0.0,
+                        t.half_thickness,
+                    )
+                {
+                    self.on_thread_hit(d, cfg, w);
+                }
+                th.active -= 1;
+            }
+            self.threads[k] = (th.active > 0).then_some(th);
+        }
+        self.volley_left -= 1;
+        if self.volley_left == 0 {
+            self.volley_left = next_volley(t, w);
+            self.spawn_volley(t, w);
+        }
+    }
+
+    fn on_thread_hit(&mut self, d: &VerusHillaDef, cfg: &Config, w: &mut World) {
+        self.thread_immunity = d.threads.hit_immunity;
+        if self.green > 0 {
+            self.green -= 1;
+            self.red += 1;
+            self.candles = (self.candles + 1).min(self.candles_needed);
+            w.stats.reddened += 1;
+            w.events.push(Event::SkullReddened);
+            if self.candles == self.candles_needed && self.altar.is_none() && self.altar_delay == 0
+            {
+                self.altar_delay = d.altar.spawn_delay.max(1);
+            }
+        }
+        self.fragments_left = d.threads.fragments.delay.max(1);
+        w.hit_player(
+            cfg,
+            &Hit {
+                damage: 0.0,
+                vx: 0.0,
+                vy: 0.0,
+                stun: d.threads.stun,
+                seal: true,
+            },
+        );
+    }
+
+    /// 잡힌 영혼의 조각이 천장에서 플레이어 주변으로 천천히 떨어진다.
+    fn tick_fragments(&mut self, t: &ThreadDef, w: &mut World) {
+        if self.fragments_left == 0 {
+            return;
+        }
+        self.fragments_left -= 1;
+        if self.fragments_left > 0 {
+            return;
+        }
+        let f = &t.fragments;
+        let mid = f.count.saturating_sub(1) as f32 * 0.5;
+        for k in 0..f.count {
+            w.spawn_projectile(Projectile {
+                x: w.player.x,
+                y: t.top,
+                vx: (k as f32 - mid) * f.spread * f.fall_speed / t.top,
+                vy: -f.fall_speed,
+                half_width: f.half_size,
+                half_height: f.half_size,
+                damage: f.damage,
+                stun: f.stun,
+            });
+        }
+    }
+
+    fn tick_altar(&mut self, d: &VerusHillaDef, cfg: &Config, w: &mut World) {
+        let a = &d.altar;
+        if let Some(altar) = &mut self.altar {
+            altar.life -= 1;
+            let touched = a.boss_touch_destroys
+                && w.boss.away == 0
+                && (w.boss.actor.x - altar.x).abs() <= cfg.boss.body.width * 0.5;
+            if altar.life == 0 || touched {
+                self.altar = None;
+                self.altar_delay = a.spawn_delay.max(1);
+            }
+        } else if self.altar_delay > 0 {
+            self.altar_delay -= 1;
+            if self.altar_delay == 0 {
+                let mut x = 0.0;
+                // 보스와 겹치지 않는 자리를 몇 번만 시도한다 (틱 시간을 고정하기 위해).
+                for _ in 0..8 {
+                    x = w.rng.range(a.margin, cfg.boss.arena_width - a.margin);
+                    if (x - w.boss.actor.x).abs() >= a.min_boss_distance {
+                        break;
+                    }
+                }
+                self.altar = Some(Altar {
+                    x,
+                    taps: 0,
+                    life: a.lifetime,
+                });
+                w.events.push(Event::AltarSpawned { x });
+            }
+        }
+    }
+
+    fn reset_candles(&mut self, d: &VerusHillaDef) {
+        self.candles = 0;
+        self.candles_needed = ((self.green + self.red) as f32 * d.candle_fraction).ceil() as u32;
+        self.altar = None;
+        self.altar_delay = 0;
+    }
+
+    fn tick_scythe(&mut self, d: &VerusHillaDef, cfg: &Config, w: &mut World) {
+        self.scythe_left -= 1;
+        if self.scythe_left > 0 {
+            return;
+        }
+        w.stats.lost += self.red;
+        w.events.push(Event::ScytheCut { lost: self.red });
+        self.red = 0;
+        self.reset_candles(d);
+        self.scythe_period = scythe_period(d, w.boss_hp_ratio(cfg));
+        self.scythe_left = self.scythe_period;
+        boss::leave(cfg, w, d.scythe_away, d.scythe_guard);
+    }
+
+    pub fn can_interact(&self, d: &VerusHillaDef, w: &World) -> bool {
+        physics::is_free(w)
+            && w.player.grounded
+            && self
+                .altar
+                .is_some_and(|a| (a.x - w.player.x).abs() <= d.altar.radius)
+    }
+
+    pub fn interact(&mut self, d: &VerusHillaDef, w: &mut World) {
+        if !self.can_interact(d, w) {
+            return;
+        }
+        let Some(altar) = &mut self.altar else { return };
+        altar.taps += 1;
+        if altar.taps < d.altar.taps {
+            return;
+        }
+        let purified = self.red;
+        self.green += self.red;
+        self.red = 0;
+        self.reset_candles(d);
+        w.stats.purified += purified;
+        w.player.hp = (w.player.hp + d.altar.heal).min(1.0);
+        w.add_buff(BuffInst {
+            key: ALTAR_BUFF_KEY,
+            damage_mult: d.altar.buff_damage_mult,
+            resource_gain_mult: 1.0,
+            extra_swords: 0,
+            left: d.altar.buff_frames,
+        });
+        w.events.push(Event::AltarCleared { purified });
+    }
+}
+
+pub fn write_obs<S: ObsSink>(
+    pair: Option<(&VerusHillaState, &VerusHillaDef)>,
+    cfg: &Config,
+    w: &World,
+    out: &mut S,
+) {
+    let Some((s, d)) = pair else {
+        out.put_all("green_skulls", &[0.0]);
+        out.put_all("red_skulls", &[0.0]);
+        out.put_all("candle_ratio", &[0.0]);
+        out.put_all("scythe_timer", &[0.0]);
+        out.put_all("altar_active", &[0.0]);
+        out.put_all("altar_rel_x", &[0.0]);
+        out.put_all("altar_progress", &[0.0]);
+        out.put_all("threads", &[0.0; THREAD_SLOTS * 4]);
+        return;
+    };
+    let max = d.skulls as f32;
+    let px = w.player.x;
+    out.put("green_skulls", s.green as f32 / max);
+    out.put("red_skulls", s.red as f32 / max);
+    out.put(
+        "candle_ratio",
+        s.candles as f32 / s.candles_needed.max(1) as f32,
+    );
+    let longest = d.scythe.iter().map(|p| p.frames).max().unwrap_or(1);
+    out.put("scythe_timer", s.scythe_left as f32 / longest as f32);
+    out.put("altar_active", s.altar.is_some() as u8 as f32);
+    out.put(
+        "altar_rel_x",
+        s.altar.map_or(0.0, |a| (a.x - px) / cfg.boss.arena_width),
+    );
+    out.put(
+        "altar_progress",
+        s.altar.map_or(0.0, |a| a.taps as f32 / d.altar.taps as f32),
+    );
+
+    // 플레이어 발 높이에서의 수평 거리로 가까운 순서를 정한다.
+    // 아직 궤적이 보이지 않는 실은 관측에도 넣지 않는다.
+    let visible = s.threads.iter().flatten();
+    let visible = visible.filter(|th| th.delay <= d.threads.telegraph);
+    let near = nearest::<Thread, THREAD_SLOTS>(visible.map(|th| {
+        let t = (w.player.y / th.top).min(1.0);
+        (th.x_bottom + (th.x_top - th.x_bottom) * t - px, *th)
+    }));
+    let max_delay = d.threads.telegraph as f32;
+    for slot in &near {
+        let v = slot.map_or([0.0; 4], |(rel, th)| {
+            [
+                1.0,
+                rel / cfg.boss.arena_width,
+                (th.x_top - th.x_bottom) / cfg.boss.arena_width,
+                th.delay as f32 / max_delay,
+            ]
+        });
+        out.put_all("threads", &v);
+    }
+}

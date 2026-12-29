@@ -1,0 +1,12 @@
+[workspace]
+resolver = "2"
+members = ["crates/sim_core", "crates/wasm_viewer"]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+
+# 테스트가 긴 시뮬레이션을 돌리므로 최적화를 켠다 (debug assertion은 유지).
+[profile.test]
+opt-level = 2

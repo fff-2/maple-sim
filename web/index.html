@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>진 힐라 × 아델 시뮬레이터</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+    <symbol id="skull" viewBox="0 0 24 24">
+      <path fill="currentColor" d="M12 2C6.5 2 3 5.8 3 10.6c0 3 1.5 5 3.5 6.2V20c0 1.1.9 2 2 2h7c1.1 0 2-.9 2-2v-3.2c2-1.2 3.5-3.2 3.5-6.2C21 5.8 17.5 2 12 2z"/>
+      <g fill="#07100c"><circle cx="8.5" cy="11" r="2.3"/><circle cx="15.5" cy="11" r="2.3"/><path d="M12 13.5l1.3 2.5h-2.6zM9.6 18.5h1.2V22H9.6zM13.2 18.5h1.2V22h-1.2z"/></g>
+    </symbol>
+    <symbol id="skull-red" viewBox="0 0 24 24">
+      <path fill="currentColor" d="M12 2C6.5 2 3 5.8 3 10.6c0 3 1.5 5 3.5 6.2V20c0 1.1.9 2 2 2h7c1.1 0 2-.9 2-2v-3.2c2-1.2 3.5-3.2 3.5-6.2C21 5.8 17.5 2 12 2z"/>
+      <path stroke="#1a0508" stroke-width="1.8" stroke-linecap="round" fill="none" d="M6.8 9.3l3.4 3.4m0-3.4l-3.4 3.4M13.8 9.3l3.4 3.4m0-3.4l-3.4 3.4M9 18.5h6"/>
+    </symbol>
+  </svg>
+
+  <header class="toolbar">
+    <h1>진 힐라 × 아델</h1>
+    <div class="group" role="group" aria-label="조작 모드">
+      <button id="mode-manual" aria-pressed="true">직접 플레이</button>
+      <button id="mode-bot" aria-pressed="false" title="규칙 기반 봇 (학습 모델은 Phase 4)">AI 관전</button>
+    </div>
+    <span id="mode-note" class="note" hidden>규칙 기반 봇 (학습 모델은 Phase 4)</span>
+    <span class="spacer"></span>
+    <label class="mult" title="플레이어 데미지 배율. 1은 풀딜을 해야 제한시간 안에 겨우 잡는 기준이고, 높을수록 빨리 잡힙니다.">데미지
+      <input id="mult" class="mult-input" type="number" min="0.1" max="10" step="0.1" list="mult-list" aria-describedby="mult-note">배</label>
+    <datalist id="mult-list"><option value="1"><option value="1.1"><option value="1.2"><option value="1.5"><option value="2"><option value="3"></datalist>
+    <span id="mult-note" class="note" role="status" hidden></span>
+    <span id="cut-note" class="note" role="status" hidden></span>
+    <div class="group" role="group" aria-label="속도" id="speeds"></div>
+    <div class="group">
+      <button id="pause" aria-pressed="false">일시정지</button>
+      <button id="step" disabled>1프레임</button>
+    </div>
+    <button id="restart">다시 시작</button>
+    <button id="debug" aria-pressed="false">디버그</button>
+    <button id="open-keys">키 설정</button>
+  </header>
+
+  <main class="stage">
+    <div class="frame">
+      <canvas id="game" aria-label="전투 화면"></canvas>
+
+      <div class="boss-hud" id="boss-hud">
+        <div class="boss-bar">
+          <div class="fill" id="boss-fill"></div>
+          <div id="phase-marks"></div>
+          <span class="boss-name"><b id="boss-name"></b> <span id="boss-state"></span></span>
+          <span class="boss-hp" id="boss-hp"></span>
+        </div>
+        <div class="fight">
+          <div class="time" id="time-left" title="남은 시간"></div>
+          <div class="skulls" id="skulls" role="img"></div>
+          <div class="scythe" id="scythe" title="낫 베기까지">낫 <b id="scythe-left"></b></div>
+          <div class="candles"><span id="candles"></span><span id="altar" hidden></span></div>
+        </div>
+      </div>
+
+      <pre id="debug-panel" hidden></pre>
+      <div id="paused-badge" hidden>일시정지</div>
+      <div id="restart-badge" role="status" hidden>한 번 더 누르면 다시 시작</div>
+      <div id="cast" hidden></div>
+
+      <div class="overlay" id="ready" hidden>
+        <div class="card">
+          <h2>전투 준비</h2>
+          <p>실에 맞으면 초록 해골이 빨갛게 변하고, 낫 베기 때 빨간 해골이 사라집니다. 촛불이 다 켜지면 제단에서 정화하세요.</p>
+          <p><b>점프</b> Space 또는 Alt · <b>볼트</b> 공중에서 점프 · <b>윗볼트</b> 공중에서 ↑ + 점프 · <b>공격</b> R 또는 Ctrl · 누르고 있으면 반복</p>
+          <div class="mult-setup">
+            <h3>데미지 배율</h3>
+            <div class="group" id="mult-presets"></div>
+            <label class="mult"><input id="ready-mult" class="mult-input" type="number" min="0.1" max="10" step="0.1" aria-label="데미지 배율">배</label>
+            <span class="muted">1배는 풀딜을 해야 겨우 잡는 기준, 높을수록 빨리 잡힘</span>
+          </div>
+          <div class="mult-setup">
+            <h3>쿨타임 감소</h3>
+            <div class="group" id="cut-presets"></div>
+            <label class="mult">-<input id="cut-percent" type="number" min="0" max="20" step="1" aria-label="쿨타임 감소 퍼센트">%</label>
+            <label class="mult">-<input id="cut-seconds" type="number" min="0" max="10" step="1" aria-label="쿨타임 감소 초">초</label>
+            <label><input id="auto-order" type="checkbox"> 오더 자동 사용 (에테르 400일 때)</label>
+          </div>
+          <h3>키 설정</h3>
+          <p class="muted">바꿀 키를 누른 뒤 새 키를 입력하세요. 이미 쓰는 키를 고르면 서로 바뀌고, 설정은 저장됩니다.</p>
+          <div class="keys-list"></div>
+          <p class="keys-message" role="status"></p>
+          <div class="actions">
+            <button class="keys-reset">기본값으로</button>
+            <button id="start" class="primary">시작</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="overlay" id="result" hidden>
+        <div class="card">
+          <h2 id="result-title"></h2>
+          <p id="result-reason"></p>
+          <dl id="result-stats"></dl>
+          <h3>피해 비중</h3>
+          <ol id="result-sources"></ol>
+          <button id="result-restart" class="primary">다시 시작</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="bottom" id="bottom">
+    <dl class="stats">
+      <div><dt>최근 5초 DPS</dt><dd id="dps-recent"></dd></div>
+      <div><dt>평균 DPS</dt><dd id="dps-average"></dd></div>
+      <div><dt>경과 시간</dt><dd id="elapsed"></dd></div>
+      <div><dt title="지금까지의 평균 DPS가 이어질 때">예상 클리어</dt><dd id="projected"></dd></div>
+    </dl>
+    <div class="vitals">
+      <div class="buffs" id="buffs"></div>
+      <div class="bar hp" id="hp-bar"><div class="fill" id="hp-fill"></div><span>HP</span><b id="hp-text"></b></div>
+      <div class="bar resource"><div class="fill" id="resource-fill"></div><span id="resource-name"></span><b id="resource-text"></b></div>
+    </div>
+    <div class="slots" id="slots"></div>
+  </footer>
+
+  <dialog id="keys-dialog" aria-labelledby="keys-title">
+    <h2 id="keys-title">키 설정</h2>
+    <p class="muted">바꿀 키를 누른 뒤 새 키를 입력하세요. 이미 쓰는 키를 고르면 서로 바뀝니다. Alt(점프)와 Ctrl(공격)은 항상 함께 쓸 수 있고 바꿀 수 없습니다. Ctrl을 누른 채 W를 누르면 탭이 닫힐 수 있습니다. Tab, F1~F12는 쓸 수 없습니다. Windows에서 Shift를 연타하면 고정 키 창이 뜰 수 있으니 끄거나 다른 키로 바꾸세요.</p>
+    <div class="keys-list"></div>
+    <p class="keys-message" role="status"></p>
+    <div class="actions">
+      <button class="keys-reset">기본값으로</button>
+      <button id="keys-close" class="primary">닫기</button>
+    </div>
+  </dialog>
+
+  <div id="fatal" role="alert" hidden>
+    <h2>실행할 수 없습니다</h2>
+    <pre id="fatal-text"></pre>
+  </div>
+  <script>
+    // 모듈이 아예 로드되지 않는 경우까지 화면에 알린다.
+    window.showFatal = (text) => {
+      document.getElementById('fatal-text').textContent = text;
+      document.getElementById('fatal').hidden = false;
+    };
+    if (location.protocol === 'file:') {
+      showFatal('파일을 직접 열면 동작하지 않습니다.\npython3 scripts/serve_web.py 를 실행한 뒤 표시되는 주소로 접속하세요.');
+    }
+  </script>
+  <script type="module" src="main.js" onerror="showFatal('main.js를 불러오지 못했습니다.')"></script>
+</body>
+</html>

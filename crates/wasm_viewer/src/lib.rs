@@ -1,0 +1,190 @@
+//! 브라우저용 래퍼. 게임 규칙은 전부 `sim_core`에 있고, 여기서는 입력을 넘기고 상태를 JSON으로 꺼내기만 한다.
+
+use serde_json::json;
+use sim_core::{
+    scripted::full_dps_action,
+    skills::{can_cast, cooldown_left},
+    ActionId, Config, CooldownCut, EnvDef, HoldKey, InputFrame, Outcome, SimEnv,
+};
+use std::sync::Arc;
+use wasm_bindgen::prelude::*;
+
+fn to_json(v: &impl serde::Serialize) -> String {
+    serde_json::to_string(v).expect("상태는 항상 직렬화된다")
+}
+
+#[wasm_bindgen]
+pub struct Sim {
+    /// 다음 전투에 쓸 설정
+    cfg: Arc<Config>,
+    env: SimEnv,
+    /// 정책이 고른 액션과, 그 액션으로 진행한 프레임 수
+    policy_action: ActionId,
+    policy_frame: u32,
+    /// `None`이면 직업 JSON의 기본값
+    cut: Option<CooldownCut>,
+    auto_order: bool,
+}
+
+#[wasm_bindgen]
+impl Sim {
+    #[wasm_bindgen(constructor)]
+    pub fn new(seed: u32) -> Sim {
+        let cfg = Arc::new(Config::default_adele_hilla());
+        Sim {
+            env: SimEnv::new(cfg.clone(), seed as u64),
+            cfg,
+            policy_action: ActionId::Idle,
+            policy_frame: 0,
+            cut: None,
+            auto_order: false,
+        }
+    }
+
+    pub fn reset(&mut self, seed: u32) {
+        self.env = SimEnv::new(self.cfg.clone(), seed as u64);
+        self.policy_frame = 0;
+    }
+
+    /// 플레이어 데미지 배율. 다음 `reset`부터 적용된다. 쓸 수 없는 값이면 `false`.
+    pub fn set_damage_mult(&mut self, mult: f64) -> bool {
+        self.rebuild(mult, self.cut.clone())
+    }
+
+    /// 재사용 대기시간 감소(퍼센트, 초). 다음 `reset`부터 적용된다. 쓸 수 없는 값이면 `false`.
+    pub fn set_cooldown_cut(&mut self, percent: f64, seconds: f64) -> bool {
+        let cut = CooldownCut { percent, seconds };
+        self.rebuild(self.cfg.env.damage_mult, Some(cut))
+    }
+
+    /// 직접 플레이에서 오더를 자동으로 쓸지. 끄면 키로 써야 한다. 관전에서는 항상 자동이다.
+    pub fn set_auto_order(&mut self, on: bool) {
+        self.auto_order = on;
+    }
+
+    /// 진행 중인 전투의 스킬별 쿨타임(감소를 적용한 값).
+    pub fn full_cooldowns(&self) -> Vec<u32> {
+        self.per_skill(|cfg, i| {
+            let s = &cfg.class.skills[i as usize];
+            s.cooldown.max(s.charges.as_ref().map_or(0, |c| c.recharge))
+        })
+    }
+
+    /// 진행 중인 전투의 데미지 배율.
+    pub fn damage_mult(&self) -> f64 {
+        self.env.config().env.damage_mult
+    }
+
+    /// 직접 플레이 1프레임. `trigger`는 액션 번호, `skill`은 직접 시전할 스킬 번호,
+    /// `hold`는 키를 계속 누르고 있는 스킬 번호. 없으면 -1. `float`는 체공하는 스킬의 키를 누르고 있는지.
+    pub fn tick(
+        &mut self,
+        move_dir: i32,
+        crouch: bool,
+        trigger: i32,
+        skill: i32,
+        hold: i32,
+        float: bool,
+    ) {
+        // 관전으로 돌아가면 정책이 바로 다시 판단한다.
+        self.policy_frame = 0;
+        self.advance(InputFrame {
+            move_dir: move_dir.signum() as i8,
+            crouch,
+            trigger: usize::try_from(trigger).ok().and_then(ActionId::from_index),
+            skill: u8::try_from(skill).ok(),
+            hold: u8::try_from(hold).ok().map(HoldKey::Skill),
+            float,
+            skip_optional_rules: !self.auto_order,
+        });
+    }
+
+    /// 규칙 기반 정책으로 1프레임. `frame_skip`번 부르면 `SimEnv::step` 한 번과 같다.
+    pub fn tick_policy(&mut self) {
+        let first = self.policy_frame == 0;
+        if first {
+            self.policy_action = self.env.masked(full_dps_action(&self.env));
+        }
+        self.policy_frame = (self.policy_frame + 1) % self.env.config().env.frame_skip;
+        self.advance(InputFrame::from_action(self.policy_action, first));
+    }
+
+    pub fn snapshot(&self) -> String {
+        to_json(&self.env.snapshot())
+    }
+
+    /// 마지막 틱에서 일어난 일.
+    pub fn events(&self) -> String {
+        to_json(&self.env.world.events.iter().collect::<Vec<_>>())
+    }
+
+    pub fn mask(&self) -> Vec<u8> {
+        self.env.action_mask().map(u8::from).to_vec()
+    }
+
+    pub fn debug_boxes(&self) -> String {
+        to_json(&self.env.debug_boxes())
+    }
+
+    /// 스킬별로 지금 직접 시전할 수 있는지.
+    pub fn skill_mask(&self) -> Vec<u8> {
+        self.per_skill(|cfg, i| can_cast(cfg, &self.env.world, i) as u8)
+    }
+
+    /// 스킬별 남은 쿨타임. 함께 필요한 스킬(`requires`)의 쿨타임을 포함한다.
+    pub fn skill_cooldowns(&self) -> Vec<u32> {
+        self.per_skill(|cfg, i| cooldown_left(cfg, &self.env.world, i))
+    }
+
+    pub fn class_json() -> String {
+        to_json(&Config::default_adele_hilla().class)
+    }
+
+    pub fn boss_json() -> String {
+        to_json(&Config::default_adele_hilla().boss)
+    }
+
+    pub fn sources_json() -> String {
+        to_json(&Config::default_adele_hilla().sources)
+    }
+
+    pub fn actions_json() -> String {
+        let slots = Config::default_adele_hilla().slots;
+        let actions: Vec<_> = ActionId::ALL
+            .iter()
+            .map(|&a| json!({"id": a as u8, "key": a, "skill": slots[a as usize]}))
+            .collect();
+        to_json(&actions)
+    }
+}
+
+impl Sim {
+    fn rebuild(&mut self, damage_mult: f64, cut: Option<CooldownCut>) -> bool {
+        let env = EnvDef {
+            damage_mult,
+            ..self.cfg.env.clone()
+        };
+        let Ok(cfg) = Config::adele_hilla(cut.clone(), env) else {
+            return false;
+        };
+        self.cfg = Arc::new(cfg);
+        self.cut = cut;
+        true
+    }
+
+    fn per_skill<T>(&self, f: impl Fn(&Config, u8) -> T) -> Vec<T> {
+        let cfg = self.env.config();
+        (0..cfg.class.skills.len() as u8)
+            .map(|i| f(cfg, i))
+            .collect()
+    }
+
+    fn advance(&mut self, input: InputFrame) {
+        if self.env.outcome == Outcome::Running {
+            self.env.tick(input);
+        } else {
+            // 끝난 뒤에는 코어가 멈추므로, 마지막 이벤트가 매 프레임 반복되지 않게 비운다.
+            self.env.world.events.clear();
+        }
+    }
+}

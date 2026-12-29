@@ -1,0 +1,10 @@
+[package]
+name = "sim_core"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# SmallRng는 32/64비트에서 알고리즘이 달라 WASM과 네이티브 결과가 갈린다. ChaCha8은 이식성이 보장된다.
+rand_chacha = { version = "0.9", default-features = false }
