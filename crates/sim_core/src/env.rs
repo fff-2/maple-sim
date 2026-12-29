@@ -2,7 +2,7 @@
 
 use crate::boss;
 use crate::config::Config;
-use crate::gimmicks::verus_hilla::{DANGER_CELLS, DANGER_GAP, THREAD_SLOTS};
+use crate::gimmicks::verus_hilla::{DANGER_CELLS, DANGER_GAP, NEAR_CELLS, THREAD_SLOTS};
 use crate::physics::{self, Aabb};
 use crate::skills;
 use crate::types::*;
@@ -33,7 +33,8 @@ pub const OBS_DIM: usize = 31
     + 2
     + 1
     + MAX_MINIONS
-    + 2 * DANGER_CELLS;
+    + 2 * DANGER_CELLS
+    + NEAR_CELLS;
 const ZONE_SLOTS: usize = 4;
 const MINION_SLOTS: usize = 2;
 const SHOT_SLOTS: usize = 4;
@@ -606,6 +607,9 @@ impl SimEnv {
             };
             out.put("attack_danger", v);
         }
+
+        // ── 몸 둘레의 실을 지금 높이에서 촘촘히 ──
+        self.gimmick.write_near_obs(cfg, w, out);
     }
 
     pub fn debug_boxes(&self) -> DebugBoxes {

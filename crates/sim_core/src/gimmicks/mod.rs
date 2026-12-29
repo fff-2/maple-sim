@@ -105,6 +105,10 @@ impl GimmickState {
         verus_hilla::write_last_obs(self.verus_hilla(cfg), out);
     }
 
+    pub fn write_near_obs<S: ObsSink>(&self, cfg: &Config, w: &World, out: &mut S) {
+        verus_hilla::write_near_obs(self.verus_hilla(cfg), cfg, w, out);
+    }
+
     fn verus_hilla<'a>(
         &'a self,
         cfg: &'a Config,

@@ -613,6 +613,43 @@ fn attack_cells_match_the_hits() {
     assert!(cells > 10_000 && hits > 5, "{cells} {hits}");
 }
 
+/// 몸 둘레의 실은 공중에서도 실제 판정과 같다.
+#[test]
+fn near_threads_match_the_hits_in_the_air() {
+    let cfg = Arc::new(Config::builtin("basic", None, EnvDef::default()).unwrap());
+    let reddened = |e: &SimEnv| match &e.gimmick {
+        GimmickState::VerusHilla(g) => g.thread_immunity,
+        _ => unreachable!(),
+    };
+    let (mut hits, mut safe) = (0, 0);
+    for seed in 0..60 {
+        let mut e = SimEnv::new(cfg.clone(), seed);
+        for i in 0..1500 {
+            let jump = InputFrame {
+                trigger: (i % 50 == 0).then_some(ActionId::Jump),
+                ..Default::default()
+            };
+            e.tick(jump);
+            let p = &e.world.player;
+            if p.y < 20.0 || p.vx != 0.0 || p.iframe > 0 || p.respawn > 0 || reddened(&e) > 0 {
+                continue;
+            }
+            let near = field(&e, "thread_near");
+            // 한 틱에 조금 떨어지므로 바로 옆 칸까지 뚜렷할 때만 견준다
+            let around = &near[6..=10];
+            let sure = around.iter().all(|v| *v == 1.0) || around.iter().all(|v| *v < 0.9);
+            if !sure {
+                continue;
+            }
+            e.tick(InputFrame::default());
+            assert_eq!(reddened(&e) > 0, near[8] == 1.0, "seed {seed}");
+            hits += (near[8] == 1.0) as u32;
+            safe += (near[8] < 0.9) as u32;
+        }
+    }
+    assert!(hits > 0 && safe > 1000, "{hits} {safe}");
+}
+
 /// 보스가 기술을 쓰면 0이 되고, 시간이 지나면 1에 가까워진다.
 #[test]
 fn past_events_are_remembered() {

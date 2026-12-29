@@ -13,6 +13,9 @@ pub const THREAD_SLOTS: usize = 4;
 /// 좌우 자리마다 실이 닿을 때를 적는 칸의 수와 간격. 가운데가 지금 서 있는 자리다.
 pub const DANGER_CELLS: usize = 33;
 pub const DANGER_GAP: f32 = 28.0;
+/// 몸 둘레를 촘촘히 본 칸 수와 간격
+pub const NEAR_CELLS: usize = 17;
+pub const NEAR_GAP: f32 = 8.0;
 /// 정화 버프 키. 스킬 인덱스와 겹치지 않는다.
 const ALTAR_BUFF_KEY: u8 = u8::MAX;
 
@@ -431,14 +434,44 @@ pub fn write_more_obs<S: ObsSink>(
                 y0: 0.0,
                 y1: body.height,
             };
-            let pad = d.threads.half_thickness;
-            // 막 보이기 시작하면 0.2, 판정이 시작되면 1. 닿는 실이 없으면 0
-            visible_threads(s, d)
-                .filter(|t| there.hits_segment(t.x_top, t.top, t.x_bottom, 0.0, pad))
-                .map(|t| 1.0 - 0.8 * t.delay as f32 / d.threads.telegraph as f32)
-                .fold(0.0, f32::max)
+            thread_danger(s, d, &there)
         };
         out.put("thread_danger", v);
+    }
+}
+
+/// 몸이 `there`에 있으면 실에 닿는가. 막 보이기 시작하면 0.2, 판정이 시작되면 1. 닿는 실이 없으면 0
+fn thread_danger(s: &VerusHillaState, d: &VerusHillaDef, there: &Aabb) -> f32 {
+    let pad = d.threads.half_thickness;
+    visible_threads(s, d)
+        .filter(|t| there.hits_segment(t.x_top, t.top, t.x_bottom, 0.0, pad))
+        .map(|t| 1.0 - 0.8 * t.delay as f32 / d.threads.telegraph as f32)
+        .fold(0.0, f32::max)
+}
+
+/// 지금 높이와 자세 그대로 조금씩 옆에 있으면 실에 닿는가. `thread_danger`는 땅에 서 있을 때만 본다.
+pub fn write_near_obs<S: ObsSink>(
+    pair: Option<(&VerusHillaState, &VerusHillaDef)>,
+    cfg: &Config,
+    w: &World,
+    out: &mut S,
+) {
+    let body = w.player_box(cfg);
+    let half = cfg.class.body.width * 0.5;
+    for k in 0..NEAR_CELLS {
+        let by = (k as f32 - (NEAR_CELLS / 2) as f32) * NEAR_GAP;
+        let x = w.player.x + by;
+        let there = Aabb {
+            x0: body.x0 + by,
+            x1: body.x1 + by,
+            ..body
+        };
+        let v = match pair {
+            _ if x < half || x > cfg.boss.arena_width - half => -1.0,
+            Some((s, d)) => thread_danger(s, d, &there),
+            None => 0.0,
+        };
+        out.put("thread_near", v);
     }
 }
 
