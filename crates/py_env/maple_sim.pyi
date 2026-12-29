@@ -89,5 +89,12 @@ class VecSim:
     ]:
         """(관측, 보상, 끝남, 마스크, 끝난 전투들). 끝난 전투는 다음 시드로 바로 다시 시작한다."""
 
+    def look_ahead(
+        self, policy: bytes, envs: NDArray[np.int64], depth: int, samples: int, seed: int = 0
+    ) -> NDArray[np.float32]:
+        """고른 전투마다 행동별로 `depth`스텝 앞까지 미리 해 본 평균 보상(전투 수 × 행동 수). 쓸 수 없는 행동은 -inf다.
+        그 행동을 하고 나서는 `policy`(`export_actor.py`가 만드는 파일의 내용)대로 싸운다.
+        표본마다 난수를 새로 뽑아 앞으로 나올 패턴은 모른다. 전투는 진행되지 않는다."""
+
     def scripted_actions(self) -> NDArray[np.int64]:
         """규칙 기반 풀딜 정책이 고른 행동 (비교 기준)."""

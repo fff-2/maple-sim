@@ -22,6 +22,7 @@ pub struct PolicyInfo {
     pub nets: Vec<Vec<usize>>,
 }
 
+#[derive(Clone)]
 struct Layer {
     inputs: usize,
     /// 출력마다 입력 수만큼
@@ -29,6 +30,7 @@ struct Layer {
     bias: Vec<f32>,
 }
 
+#[derive(Clone)]
 pub struct MlpPolicy {
     info: PolicyInfo,
     nets: Vec<Vec<Layer>>,

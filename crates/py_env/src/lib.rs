@@ -6,6 +6,8 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 use rayon::prelude::*;
+use sim_core::lookahead::Lookahead;
+use sim_core::policy_mlp::MlpPolicy;
 use sim_core::scripted::full_dps_action;
 use sim_core::world::SimRng;
 use sim_core::{
@@ -656,6 +658,50 @@ impl VecSim {
             mask.into_pyarray(py),
             episodes,
         ))
+    }
+
+    /// 고른 전투마다 행동별로 `depth`스텝 앞까지 미리 해 본 평균 보상. 쓸 수 없는 행동은 `-inf`다.
+    /// `policy`는 `export_actor.py`가 만드는 파일의 내용이다. 전투는 진행되지 않는다.
+    #[pyo3(signature = (policy, envs, depth, samples, seed=0))]
+    fn look_ahead<'py>(
+        &self,
+        py: Python<'py>,
+        policy: &[u8],
+        envs: PyReadonlyArray1<'py, i64>,
+        depth: u32,
+        samples: u32,
+        seed: u64,
+    ) -> PyResult<Bound<'py, PyArray2<f32>>> {
+        let policy = MlpPolicy::from_bytes(policy).map_err(PyValueError::new_err)?;
+        if depth == 0 || samples == 0 {
+            return Err(PyValueError::new_err("depth와 samples는 1 이상"));
+        }
+        let picked = envs
+            .as_array()
+            .iter()
+            .map(|&i| usize::try_from(i).ok().and_then(|i| self.slots.get(i)))
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| PyValueError::new_err("없는 전투 번호"))?;
+        let plan = Lookahead { depth, samples };
+        let n = picked.len();
+        let mut out = vec![0.0f32; n * N_ACT];
+        py.detach(|| {
+            self.pool.install(|| {
+                picked
+                    .par_iter()
+                    .zip(out.par_chunks_mut(N_ACT))
+                    .enumerate()
+                    .for_each_init(
+                        || policy.clone(),
+                        |p, (i, (s, o))| {
+                            let seed = seed.wrapping_add((i as u64) << 20);
+                            o.copy_from_slice(&plan.scores(&s.env, p, seed));
+                        },
+                    );
+            });
+        });
+        let out = Array2::from_shape_vec((n, N_ACT), out).expect("점수 크기");
+        Ok(out.into_pyarray(py))
     }
 
     fn scripted_actions<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<i64>> {

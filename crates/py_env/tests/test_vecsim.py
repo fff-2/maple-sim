@@ -328,3 +328,23 @@ def test_worn_starts_can_bring_an_altar():
     # 보스가 닿아 바로 사라지는 경우가 드물게 있다
     assert obs[ready, at["altar_active"]].mean() > 0.95
     assert not obs[~ready, at["altar_active"]].any()
+
+
+def test_look_ahead_does_not_advance_the_battle():
+    head = b'{"class":"basic","damage_mult":3.0,"nets":[[1,15]]}'
+    policy = b"MLP1" + len(head).to_bytes(4, "little") + head + bytes(2 * 30)
+    sims = [maple_sim.VecSim(8, seed=3, threads=t) for t in (1, 3)]
+    mask = [s.reset_batch(3)[1] for s in sims][0]
+    envs = np.array([6, 1, 1])
+    a, b = (s.look_ahead(policy, envs, 20, 2, seed=5) for s in sims)
+    assert a.shape == (3, 15)
+    assert np.array_equal(a, b)
+    assert np.array_equal(np.isfinite(a), mask[envs])
+    idle = np.zeros(8, dtype=np.int64)
+    fresh = maple_sim.VecSim(8, seed=3)
+    fresh.reset_batch(3)
+    assert np.array_equal(sims[0].step_batch(idle)[0], fresh.step_batch(idle)[0])
+    with pytest.raises(ValueError):
+        sims[0].look_ahead(policy, np.array([8]), 20, 2)
+    with pytest.raises(ValueError):
+        sims[0].look_ahead(b"no", envs, 20, 2)
