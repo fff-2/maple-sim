@@ -5,7 +5,7 @@ build-backend = "maturin"
 [project]
 name = "maple-sim"
 version = "0.1.0"
-description = "2D boss fight simulator (vectorized environment)"
+description = "메이플 보스 시뮬레이터 (Maple boss simulator, vectorized environment)"
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.26"]
 

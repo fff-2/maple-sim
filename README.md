@@ -1,6 +1,11 @@
 # maple-sim
 
-진 힐라 × 아델을 추상화한 2D 보스전 시뮬레이터. 순수 Rust 코어(60Hz, 결정론)와 브라우저 뷰어로 되어 있다.
+**메이플 보스 시뮬레이터.** 메이플스토리의 보스전을 2D로 옮겨 직접 플레이하거나 AI를 학습시킬 수 있다.
+
+- 보스: [진 힐라](docs/bosses/verus_hilla.md)
+- 직업: [기본 캐릭터](docs/jobs/basic.md)(기본공격, 대시, 무적기), [아델](docs/jobs/adele.md)
+- 구성: 순수 Rust 코어(60Hz, 결정론), 브라우저 뷰어, Python 바인딩
+
 학습 코드는 이 저장소를 submodule로 쓰는 [maple-rl](https://github.com/fff-2/maple-rl)에 있다.
 
 ```bash
@@ -10,4 +15,4 @@ cargo test --release --workspace
 bash scripts/test_py_env.sh      # Python 바인딩 검사 (uv 필요)
 ```
 
-규칙과 수치의 출처는 `CLAUDE.md`와 `data/*.json`의 `_notes`에 있다. 게임의 이미지와 음원은 쓰지 않는다.
+직업과 보스의 상세 내용은 [docs](docs/README.md)에, 수치는 `data/*.json`에 있다. 게임의 이미지와 음원은 쓰지 않는다.

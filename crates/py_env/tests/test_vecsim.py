@@ -30,9 +30,10 @@ def test_shapes_and_ranges():
     assert sum(n for _, _, n in maple_sim.obs_layout()) == maple_sim.OBS_DIM
 
 
-def test_result_does_not_depend_on_threads():
-    a, ea = play(maple_sim.VecSim(48, threads=1), 1500)
-    b, eb = play(maple_sim.VecSim(48, threads=6), 1500)
+@pytest.mark.parametrize("job", ["basic", "adele"])
+def test_result_does_not_depend_on_threads(job):
+    a, ea = play(maple_sim.VecSim(48, job=job, threads=1), 1500)
+    b, eb = play(maple_sim.VecSim(48, job=job, threads=6), 1500)
     assert np.array_equal(a, b)
     assert len(ea) == len(eb) > 0
 
@@ -55,7 +56,7 @@ def test_finished_env_restarts_with_a_new_seed():
 
 def test_damage_mult_and_cooldown_cut_are_applied():
     def boss_hp(**kw):
-        sim = maple_sim.VecSim(1, **kw)
+        sim = maple_sim.VecSim(1, job="adele", **kw)
         sim.reset_batch(3)
         for _ in range(300):
             obs, *_ = sim.step_batch(sim.scripted_actions())
@@ -88,6 +89,8 @@ def test_bad_arguments():
         maple_sim.VecSim(1, gamma=1.5)
     with pytest.raises(ValueError):
         maple_sim.VecSim(1, late_start=(0.5, 0.0))
+    with pytest.raises(ValueError):
+        maple_sim.VecSim(1, job="nobody")
     sim = maple_sim.VecSim(2)
     for bad in ([0], [0, 99], [0, -1]):
         with pytest.raises(ValueError):

@@ -3,6 +3,10 @@ use sim_core::{scripted::full_dps_action, Config, Outcome, SimEnv, MAX_SOURCES, 
 use std::sync::Arc;
 use wasm_viewer::Sim;
 
+fn new_sim(seed: u32) -> Sim {
+    Sim::new(seed, "adele").unwrap()
+}
+
 fn parse(s: String) -> Value {
     serde_json::from_str(&s).unwrap()
 }
@@ -16,7 +20,7 @@ fn policy_ticks_match_env_steps() {
     let cfg = Arc::new(Config::default_adele_hilla());
     for seed in 0..4 {
         let mut env = SimEnv::new(cfg.clone(), seed as u64);
-        let mut sim = Sim::new(seed);
+        let mut sim = new_sim(seed);
         while env.outcome == Outcome::Running {
             env.step(full_dps_action(&env));
             for _ in 0..cfg.env.frame_skip {
@@ -35,19 +39,19 @@ fn policy_ticks_match_env_steps() {
 
 #[test]
 fn reset_and_manual_tick_restart_the_policy_decision() {
-    let mut a = Sim::new(3);
+    let mut a = new_sim(3);
     for _ in 0..5 {
         a.tick_policy();
     }
     a.reset(3);
-    let mut b = Sim::new(3);
+    let mut b = new_sim(3);
     for _ in 0..400 {
         a.tick_policy();
         b.tick_policy();
     }
     assert_eq!(a.snapshot(), b.snapshot());
 
-    let mut sim = Sim::new(3);
+    let mut sim = new_sim(3);
     sim.tick_policy();
     sim.tick(0, false, -1, -1, -1, false);
     let mask = sim.mask();
@@ -59,7 +63,7 @@ fn reset_and_manual_tick_restart_the_policy_decision() {
 
 #[test]
 fn json_has_the_documented_shape() {
-    let mut sim = Sim::new(1);
+    let mut sim = new_sim(1);
     assert_eq!(sim.mask().len(), NUM_ACTIONS);
     let skills = Config::default_adele_hilla().class.skills.len();
     assert_eq!(sim.skill_cooldowns(), vec![0; skills]);
@@ -85,8 +89,8 @@ fn json_has_the_documented_shape() {
     assert_eq!(snap["frame"], 1);
     assert_eq!(len(&snap["damage_by_source"]), MAX_SOURCES);
 
-    let class = parse(Sim::class_json());
-    let actions = parse(Sim::actions_json());
+    let class = parse(sim.class_json());
+    let actions = parse(sim.actions_json());
     assert_eq!(len(&actions), NUM_ACTIONS);
     for (i, a) in actions.as_array().unwrap().iter().enumerate() {
         assert_eq!(a["id"], i);
@@ -102,16 +106,16 @@ fn json_has_the_documented_shape() {
     let cfg = Config::default_adele_hilla();
     assert_eq!(len(&class["skills"]), cfg.class.skills.len());
     assert_eq!(
-        len(&parse(Sim::boss_json())["patterns"]),
+        len(&parse(sim.boss_json())["patterns"]),
         cfg.boss.patterns.len()
     );
-    assert_eq!(len(&parse(Sim::sources_json())), cfg.sources.len());
+    assert_eq!(len(&parse(sim.sources_json())), cfg.sources.len());
 }
 
 #[test]
 fn cooldowns_include_required_skills() {
     let cfg = Config::default_adele_hilla();
-    let mut sim = Sim::new(1);
+    let mut sim = new_sim(1);
     for _ in 0..1500 {
         sim.tick_policy();
     }
@@ -124,7 +128,7 @@ fn cooldowns_include_required_skills() {
 
 #[test]
 fn events_stop_after_the_fight_ends() {
-    let mut sim = Sim::new(0);
+    let mut sim = new_sim(0);
     while parse(sim.snapshot())["outcome"] == "running" {
         sim.tick_policy();
     }
@@ -143,8 +147,8 @@ fn damage_mult_applies_from_the_next_reset() {
         let s: serde_json::Value = serde_json::from_str(&sim.snapshot()).unwrap();
         s["boss_max_hp"].as_f64().unwrap() - s["boss"]["hp"].as_f64().unwrap()
     };
-    let mut sim = Sim::new(3);
-    let base = dealt(&mut Sim::new(3));
+    let mut sim = new_sim(3);
+    let base = dealt(&mut new_sim(3));
     assert!(base > 0.0);
     assert!(sim.set_damage_mult(2.0));
     assert_eq!(sim.damage_mult(), 1.0);
@@ -157,7 +161,7 @@ fn damage_mult_applies_from_the_next_reset() {
 
 #[test]
 fn cooldown_cut_applies_from_next_reset_and_keeps_the_multiplier() {
-    let mut sim = Sim::new(1);
+    let mut sim = new_sim(1);
     let storm = Config::default_adele_hilla().skill_index("storm").unwrap();
     assert!(sim.set_damage_mult(2.0));
     let before = sim.full_cooldowns()[storm];
@@ -177,7 +181,7 @@ fn cooldown_cut_applies_from_next_reset_and_keeps_the_multiplier() {
 #[test]
 fn order_is_manual_unless_auto_is_on() {
     for (auto, resource) in [(false, "400.0"), (true, "300.0")] {
-        let mut sim = Sim::new(1);
+        let mut sim = new_sim(1);
         sim.set_auto_order(auto);
         for _ in 0..10 {
             sim.tick(0, false, -1, -1, -1, false);
@@ -187,4 +191,23 @@ fn order_is_manual_unless_auto_is_on() {
             "{auto}"
         );
     }
+}
+
+#[test]
+fn class_can_be_chosen() {
+    let ids: Vec<_> = parse(Sim::classes_json())
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["id"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(ids, ["basic", "adele"]);
+    let mut s = new_sim(1);
+    assert!(!s.set_class("nobody"));
+    assert!(s.set_class("basic"));
+    assert_eq!(parse(s.class_json())["id"], "adele", "다음 전투부터");
+    s.reset(1);
+    assert_eq!(parse(s.class_json())["id"], "basic");
+    assert_eq!(s.skill_mask().len(), 3);
+    assert!(Sim::new(1, "nobody").is_err());
 }

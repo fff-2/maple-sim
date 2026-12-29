@@ -3,7 +3,11 @@
 use crate::types::*;
 use std::fmt;
 
-const DEFAULT_CLASS: &str = include_str!("../../../data/actions.json");
+/// 내장 직업의 JSON. 새 직업은 여기에 한 줄 더한다. 첫 번째가 기본 직업이다.
+const CLASSES: [&str; 2] = [
+    include_str!("../../../data/class_basic.json"),
+    include_str!("../../../data/actions.json"),
+];
 const DEFAULT_BOSS: &str = include_str!("../../../data/boss_verus_hilla.json");
 
 #[derive(Debug)]
@@ -78,12 +82,26 @@ fn unit(v: f32) -> bool {
 impl Config {
     /// 기본 구성: 아델 × 진 힐라
     pub fn default_adele_hilla() -> Self {
-        Self::adele_hilla(None, EnvDef::default()).expect("내장 설정은 테스트로 검증된다")
+        Self::builtin("adele", None, EnvDef::default()).expect("내장 설정은 테스트로 검증된다")
     }
 
-    /// 내장 직업과 보스에 쿨타임 감소와 환경 설정만 바꾼 것. `cut`이 없으면 JSON의 기본값을 쓴다.
-    pub fn adele_hilla(cut: Option<CooldownCut>, env: EnvDef) -> Result<Self, ConfigError> {
-        let mut class: ClassDef = serde_json::from_str(DEFAULT_CLASS)?;
+    /// 고를 수 있는 직업
+    pub fn classes() -> Vec<ClassDef> {
+        CLASSES
+            .iter()
+            .map(|json| serde_json::from_str(json).expect("내장 설정은 테스트로 검증된다"))
+            .collect()
+    }
+
+    /// 내장 직업 × 진 힐라. `cut`이 없으면 직업 JSON의 쿨타임 감소를 쓴다.
+    pub fn builtin(
+        class_id: &str,
+        cut: Option<CooldownCut>,
+        env: EnvDef,
+    ) -> Result<Self, ConfigError> {
+        let Some(mut class) = Self::classes().into_iter().find(|c| c.id == class_id) else {
+            return bad(format!("없는 직업 '{class_id}'"));
+        };
         if cut.is_some() {
             class.cooldown_cut = cut;
         }
@@ -251,7 +269,7 @@ impl Config {
     }
 }
 
-/// 메애기와 같은 계산. 5초 이하가 된 쿨타임은 초 감소를 받지 않고,
+/// 5초 이하가 된 쿨타임은 초 감소를 받지 않고,
 /// 10초 아래로는 1초당 5%씩만 줄며 5초 밑으로 내려가지 않는다.
 fn reduced_cooldown(frames: u32, cut: &CooldownCut) -> u32 {
     const FLOOR: f64 = 5.0;
@@ -315,12 +333,13 @@ fn validate_class(c: &ClassDef) -> Result<(), ConfigError> {
         || "crouch_height 범위 오류".into(),
     )?;
     ensure(
-        pos(c.resource.max as f64) && (0.0..=c.resource.max).contains(&c.resource.start),
+        c.resource.max.is_finite() && (0.0..=c.resource.max).contains(&c.resource.start),
         || "resource 범위 오류".into(),
     )?;
-    ensure(c.resource.regen_interval > 0, || {
-        "regen_interval은 1 이상".into()
-    })?;
+    ensure(
+        c.resource.max == 0.0 || c.resource.regen_interval > 0,
+        || "regen_interval은 1 이상".into(),
+    )?;
     ensure(c.max_swords as usize <= MAX_SWORDS, || {
         format!("max_swords는 최대 {MAX_SWORDS}")
     })?;

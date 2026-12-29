@@ -89,6 +89,79 @@ fn bad_boss_json_is_rejected() {
 }
 
 /// 새 직업은 코드 수정 없이 JSON만으로 추가할 수 있다.
+/// 데미지 배율 1.0의 뜻은 직업과 상관없이 같다: 풀딜이면 제한시간 직전에 클리어한다.
+#[test]
+fn full_dps_of_every_class_matches_the_boss_hp() {
+    for class in Config::classes() {
+        let cfg = Config::builtin(&class.id, None, EnvDef::default()).unwrap();
+        let hp = cfg.boss.hp;
+        let env = sim_core::scripted::full_dps_run(cfg, 585);
+        let ratio = env.world.damage_by_source.iter().sum::<f64>() / hp;
+        assert!((1.0..1.01).contains(&ratio), "{}: {ratio}", class.id);
+    }
+}
+
+#[test]
+fn basic_class_has_only_the_simple_actions() {
+    let cfg = Config::builtin("basic", None, EnvDef::default()).unwrap();
+    let mut e = SimEnv::new(std::sync::Arc::new(cfg), 0);
+    let mut used = [false; NUM_ACTIONS];
+    let mut rng = sim_core::world::SimRng::new(1);
+    while e.outcome == Outcome::Running {
+        let mask = e.action_mask();
+        for (u, m) in used.iter_mut().zip(mask) {
+            *u |= m;
+        }
+        let mut obs = [0.0; OBS_DIM];
+        obs.copy_from_slice(&e.obs());
+        assert!(obs.iter().all(|v| v.is_finite()));
+        let ok: Vec<_> = (0..NUM_ACTIONS).filter(|&i| mask[i]).collect();
+        let pick = ok[rng.int(0, ok.len() as u32 - 1) as usize];
+        e.step(ActionId::from_index(pick).unwrap());
+    }
+    let used: Vec<_> = ActionId::ALL
+        .into_iter()
+        .filter(|&a| used[a as usize] && a != ActionId::Interact)
+        .collect();
+    assert_eq!(
+        used,
+        [
+            ActionId::Idle,
+            ActionId::MoveLeft,
+            ActionId::MoveRight,
+            ActionId::Jump,
+            ActionId::MainAttack,
+            ActionId::Dash,
+            ActionId::Guard,
+            ActionId::Crouch
+        ]
+    );
+    assert!(Config::builtin("nobody", None, EnvDef::default()).is_err());
+}
+
+#[test]
+fn basic_dash_moves_and_guard_blocks_damage() {
+    let cfg = Config::builtin("basic", None, EnvDef::default()).unwrap();
+    let mut e = SimEnv::new(std::sync::Arc::new(cfg), 0);
+    let x = e.world.player.x;
+    for _ in 0..5 {
+        e.step(ActionId::Dash);
+    }
+    assert!((e.world.player.x - x).abs() > 200.0);
+    assert!(!e.action_mask()[ActionId::Dash as usize]);
+
+    // 공격 도중에도 바로 켜지고, 켜져 있는 동안 HP가 줄지 않는다
+    e.step(ActionId::MainAttack);
+    e.step(ActionId::Guard);
+    assert!(e.world.player.iframe > 100);
+    let hp = e.world.player.hp;
+    while e.world.player.iframe > 0 {
+        e.step(ActionId::Idle);
+        assert_eq!(e.world.player.hp, hp);
+    }
+    assert!(!e.action_mask()[ActionId::Guard as usize]);
+}
+
 #[test]
 fn new_class_and_boss_need_only_json() {
     let mut class: serde_json::Value = serde_json::from_str(CLASS).unwrap();

@@ -61,17 +61,20 @@ fn can_air_move(w: &World) -> bool {
         && w.player.act.is_none_or(|a| a.step.is_none())
 }
 
-pub fn can_jump(w: &World) -> bool {
+pub fn can_jump(cfg: &Config, w: &World) -> bool {
     if w.player.grounded {
         is_free(w)
     } else {
-        can_air_move(w) && !w.player.air_jump_used
+        cfg.class.physics.flash_jump_vy > 0.0 && can_air_move(w) && !w.player.air_jump_used
     }
 }
 
 /// 윗볼트는 공중에서만 나간다 (점프한 뒤 위 + 점프).
-pub fn can_up_jump(w: &World) -> bool {
-    !w.player.grounded && can_air_move(w) && !w.player.up_jump_used
+pub fn can_up_jump(cfg: &Config, w: &World) -> bool {
+    cfg.class.physics.up_jump_velocity > 0.0
+        && !w.player.grounded
+        && can_air_move(w)
+        && !w.player.up_jump_used
 }
 
 /// 새 속도를 합친다. 같은 방향으로 이미 더 빠르면 유지, 반대 방향이면 더한다.

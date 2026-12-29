@@ -8,8 +8,8 @@ const { initSync, Sim } = await import(new URL('wasm_viewer.js', pkg));
 initSync({ module: readFileSync(new URL('wasm_viewer_bg.wasm', pkg)) });
 
 let bad = 0;
-for (const { seed, inputs, checks } of JSON.parse(readFileSync(process.argv[2], 'utf8'))) {
-  const sim = new Sim(seed);
+for (const { class: job, seed, inputs, checks } of JSON.parse(readFileSync(process.argv[2], 'utf8'))) {
+  const sim = new Sim(seed, job);
   const mode = inputs.length ? 'manual' : 'policy';
   let frame = 0;
   let mismatch = null;
@@ -24,7 +24,7 @@ for (const { seed, inputs, checks } of JSON.parse(readFileSync(process.argv[2], 
     }
   }
   const { outcome } = JSON.parse(sim.snapshot());
-  console.log(`seed ${seed} ${mode}: ${mismatch ? 'MISMATCH' : 'same'} (${frame} frames, ${checks.length} checks, ${outcome})`);
+  console.log(`${job} seed ${seed} ${mode}: ${mismatch ? 'MISMATCH' : 'same'} (${frame} frames, ${checks.length} checks, ${outcome})`);
   if (mismatch) {
     console.log(mismatch);
     bad++;

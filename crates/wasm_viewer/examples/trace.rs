@@ -7,8 +7,8 @@ const FRAMES: u32 = 36_000;
 const EVERY: u32 = 300;
 
 /// `inputs`가 비어 있으면 정책이 플레이한 기록이다.
-fn run(seed: u32, manual: bool) -> Value {
-    let mut sim = Sim::new(seed);
+fn run(class: &str, seed: u32, manual: bool) -> Value {
+    let mut sim = Sim::new(seed, class).unwrap();
     let mut rng = SimRng::new(seed as u64 + 1000);
     let (mut inputs, mut checks) = (Vec::new(), Vec::new());
     let (mut dir, mut crouch, mut hold) = (0, false, -1);
@@ -45,10 +45,13 @@ fn run(seed: u32, manual: bool) -> Value {
             break;
         }
     }
-    json!({"seed": seed, "inputs": inputs, "checks": checks})
+    json!({"class": class, "seed": seed, "inputs": inputs, "checks": checks})
 }
 
 fn main() {
-    let runs: Vec<Value> = (0..5).flat_map(|s| [run(s, true), run(s, false)]).collect();
+    let runs: Vec<Value> = ["adele", "basic"]
+        .iter()
+        .flat_map(|c| (0..5).flat_map(move |s| [run(c, s, true), run(c, s, false)]))
+        .collect();
     println!("{}", json!(runs));
 }

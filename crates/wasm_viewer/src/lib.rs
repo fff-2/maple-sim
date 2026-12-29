@@ -21,6 +21,7 @@ pub struct Sim {
     /// 정책이 고른 액션과, 그 액션으로 진행한 프레임 수
     policy_action: ActionId,
     policy_frame: u32,
+    class: String,
     /// `None`이면 직업 JSON의 기본값
     cut: Option<CooldownCut>,
     auto_order: bool,
@@ -29,16 +30,18 @@ pub struct Sim {
 #[wasm_bindgen]
 impl Sim {
     #[wasm_bindgen(constructor)]
-    pub fn new(seed: u32) -> Sim {
-        let cfg = Arc::new(Config::default_adele_hilla());
-        Sim {
+    pub fn new(seed: u32, class: &str) -> Result<Sim, String> {
+        let cfg = Config::builtin(class, None, EnvDef::default()).map_err(|e| e.to_string())?;
+        let cfg = Arc::new(cfg);
+        Ok(Sim {
             env: SimEnv::new(cfg.clone(), seed as u64),
             cfg,
             policy_action: ActionId::Idle,
             policy_frame: 0,
+            class: class.into(),
             cut: None,
             auto_order: false,
-        }
+        })
     }
 
     pub fn reset(&mut self, seed: u32) {
@@ -48,13 +51,18 @@ impl Sim {
 
     /// 플레이어 데미지 배율. 다음 `reset`부터 적용된다. 쓸 수 없는 값이면 `false`.
     pub fn set_damage_mult(&mut self, mult: f64) -> bool {
-        self.rebuild(mult, self.cut.clone())
+        self.rebuild(&self.class.clone(), mult, self.cut.clone())
+    }
+
+    /// 직업. 다음 `reset`부터 적용된다. 없는 직업이면 `false`.
+    pub fn set_class(&mut self, id: &str) -> bool {
+        self.rebuild(id, self.cfg.env.damage_mult, self.cut.clone())
     }
 
     /// 재사용 대기시간 감소(퍼센트, 초). 다음 `reset`부터 적용된다. 쓸 수 없는 값이면 `false`.
     pub fn set_cooldown_cut(&mut self, percent: f64, seconds: f64) -> bool {
         let cut = CooldownCut { percent, seconds };
-        self.rebuild(self.cfg.env.damage_mult, Some(cut))
+        self.rebuild(&self.class.clone(), self.cfg.env.damage_mult, Some(cut))
     }
 
     /// 직접 플레이에서 오더를 자동으로 쓸지. 끄면 키로 써야 한다. 관전에서는 항상 자동이다.
@@ -136,20 +144,31 @@ impl Sim {
         self.per_skill(|cfg, i| cooldown_left(cfg, &self.env.world, i))
     }
 
-    pub fn class_json() -> String {
-        to_json(&Config::default_adele_hilla().class)
+    /// 고를 수 있는 직업: `[{id, name, description}]`. 첫 번째가 기본 직업이다.
+    pub fn classes_json() -> String {
+        let list: Vec<_> = Config::classes()
+            .into_iter()
+            .map(|c| json!({"id": c.id, "name": c.name, "description": c.description}))
+            .collect();
+        to_json(&list)
     }
 
-    pub fn boss_json() -> String {
-        to_json(&Config::default_adele_hilla().boss)
+    // 아래 네 가지는 진행 중인 전투의 설정이다.
+
+    pub fn class_json(&self) -> String {
+        to_json(&self.env.config().class)
     }
 
-    pub fn sources_json() -> String {
-        to_json(&Config::default_adele_hilla().sources)
+    pub fn boss_json(&self) -> String {
+        to_json(&self.env.config().boss)
     }
 
-    pub fn actions_json() -> String {
-        let slots = Config::default_adele_hilla().slots;
+    pub fn sources_json(&self) -> String {
+        to_json(&self.env.config().sources)
+    }
+
+    pub fn actions_json(&self) -> String {
+        let slots = self.env.config().slots;
         let actions: Vec<_> = ActionId::ALL
             .iter()
             .map(|&a| json!({"id": a as u8, "key": a, "skill": slots[a as usize]}))
@@ -159,15 +178,16 @@ impl Sim {
 }
 
 impl Sim {
-    fn rebuild(&mut self, damage_mult: f64, cut: Option<CooldownCut>) -> bool {
+    fn rebuild(&mut self, class: &str, damage_mult: f64, cut: Option<CooldownCut>) -> bool {
         let env = EnvDef {
             damage_mult,
             ..self.cfg.env.clone()
         };
-        let Ok(cfg) = Config::adele_hilla(cut.clone(), env) else {
+        let Ok(cfg) = Config::builtin(class, cut.clone(), env) else {
             return false;
         };
         self.cfg = Arc::new(cfg);
+        self.class = class.into();
         self.cut = cut;
         true
     }

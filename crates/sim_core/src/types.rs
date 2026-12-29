@@ -179,12 +179,14 @@ pub struct PhysicsDef {
     pub jump_velocity: f32,
     /// 방향키를 누르고 점프할 때 더해지는 속도 (걷기 속도 대비)
     pub jump_boost: f32,
+    /// 공중 점프. `flash_jump_vy`가 0이면 쓸 수 없다
     pub flash_jump_vx: f32,
     pub flash_jump_vy: f32,
+    /// 0이면 쓸 수 없다
     pub up_jump_velocity: f32,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ResourceDef {
     pub name: String,
@@ -515,6 +517,9 @@ pub struct ClassDef {
     pub notes: Vec<String>,
     pub id: String,
     pub name: String,
+    /// 직업 선택 화면의 한 줄 설명
+    #[serde(default)]
+    pub description: String,
     /// 데미지 1.0에 해당하는 총 퍼센트 (주력기 1회)
     pub unit_percent: f64,
     pub input_buffer_frames: u32,
@@ -526,6 +531,8 @@ pub struct ClassDef {
     pub crouch_height: f32,
     pub hurt_iframe_frames: u32,
     pub physics: PhysicsDef,
+    /// 없으면 자원을 쓰지 않는 직업
+    #[serde(default)]
     pub resource: ResourceDef,
     pub action_slots: BTreeMap<ActionId, String>,
     pub skills: Vec<SkillDef>,

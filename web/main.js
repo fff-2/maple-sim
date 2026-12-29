@@ -1,20 +1,30 @@
 // 실행 루프와 화면 전환. 게임 규칙은 모두 WASM(sim_core)에 있다.
-import { Hud, KeyEditor, KeysDialog } from './hud.js';
+import { Hud, KeyEditor } from './hud.js';
 import { Input } from './input.js';
 
 const TICK = 1 / 60;
 const MAX_TICKS_PER_DRAW = 5;
 const RESTART_CONFIRM_MS = 2000;
 const MULT_KEY = 'damage-mult';
-const MULT_PRESETS = [1, 1.1, 1.2, 1.5, 2, 3];
+const MULT_PRESETS = [1, 1.5, 2, 3];
+const CLASS_KEY = 'class';
 const CUT_KEY = 'cooldown-cut';
 /** 쿨타임 감소 [퍼센트, 초] */
-const CUT_PRESETS = [['없음', 0, 0], ['영상 플레이어', 5, 2], ['메애기 기본', 6, 5]];
+const CUT_PRESETS = [[0, 0], [5, 2], [6, 5]];
 const DEFAULT_CUT = [6, 5];
 const AUTO_ORDER_KEY = 'auto-order';
+const MODE_NAMES = { manual: '직접 플레이', bot: '규칙 기반 봇' };
 const SPEEDS = [0.25, 0.5, 1, 2];
 
 const $ = (id) => document.getElementById(id);
+
+/** 브라우저에 남기는 설정. 저장이 막혀 있으면 이번 접속 동안만 적용된다. */
+function save(key, value) {
+  try { localStorage.setItem(key, value); } catch { /* 저장이 막힌 브라우저 */ }
+}
+function saved(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
 
 function fatal(message, error) {
   console.error(error);
@@ -40,26 +50,23 @@ async function load() {
 }
 
 function start(Sim, Renderer) {
-  const data = {
-    classDef: JSON.parse(Sim.class_json()),
-    bossDef: JSON.parse(Sim.boss_json()),
-    sources: JSON.parse(Sim.sources_json()),
-    actions: JSON.parse(Sim.actions_json()),
-  };
-  const actionIds = Object.fromEntries(data.actions.map((a) => [a.key, a.id]));
+  const classes = JSON.parse(Sim.classes_json());
+  const savedClass = saved(CLASS_KEY);
+  /** 고른 직업 */
+  let classId = classes.some((c) => c.id === savedClass) ? savedClass : classes[0].id;
 
   // ?seed=7 로 같은 전투를 다시 볼 수 있다
   const seedParam = new URLSearchParams(location.search).get('seed');
   const firstSeed = seedParam === null ? Math.floor(Math.random() * 2 ** 31) : Number(seedParam) >>> 0;
 
-  const sim = new Sim(firstSeed);
+  const sim = new Sim(firstSeed, classId);
   const state = {
     mode: 'manual', // 'manual' | 'bot'
     seed: firstSeed,
     speed: 1,
     started: false,
     paused: false,
-    dialogOpen: false,
+    settingsOpen: false,
     debug: false,
     usedModes: new Set(),
     snap: null,
@@ -69,52 +76,58 @@ function start(Sim, Renderer) {
     skillMask: null,
     cooldowns: null,
   };
-  const renderer = new Renderer($('game'), data);
-  const input = new Input(actionIds, data.classDef.skills, command);
-  const hud = new Hud(data, input);
-  const readyKeys = new KeyEditor($('ready'), input, hud);
-  const keysDialog = new KeysDialog(input, hud, {
-    onOpen: () => {
-      state.dialogOpen = true;
-      input.clear();
-      input.enabled = false;
-    },
-    onClose: () => {
-      state.dialogOpen = false;
-      readyKeys.show();
-      input.enabled = true;
-      // 창이 닫히면 브라우저가 포커스를 이 버튼으로 되돌린다 (아래 click 처리와 같은 이유)
-      if (keysOpenedByMouse) $('open-keys').blur();
-    },
-  });
+  const input = new Input(command);
+  /** 직업마다 다시 만드는 것 */
+  let view = null;
 
-  let keysOpenedByMouse = false;
   let restartTimer = null;
   let accumulator = 0;
-  /** 마지막으로 받아들인 배율 */
-  let appliedMult = 1;
-  const multFields = document.querySelectorAll('.mult-input');
-  const multButtons = MULT_PRESETS.map((mult) => {
+  let chosenMult = 1;
+  let chosenCut = DEFAULT_CUT;
+  const presets = (list, onPick) => list.map(([value, text]) => {
     const button = document.createElement('button');
-    button.value = mult;
-    button.textContent = `${mult}배`;
-    button.addEventListener('click', () => setMult(mult));
+    button.value = value;
+    button.textContent = text;
+    button.addEventListener('click', () => onPick(value));
     return button;
   });
-  /** 고른 쿨감과, 진행 중인 전투의 쿨감 */
-  let chosenCut = DEFAULT_CUT;
-  let appliedCut = DEFAULT_CUT;
-  const cutButtons = CUT_PRESETS.map(([name, percent, sec]) => {
+  const multButtons = presets(MULT_PRESETS.map((m) => [m, `${m}배`]), setMult);
+  const cutButtons = presets(
+    CUT_PRESETS.map(([percent, sec]) => [[percent, sec], percent ? `-${percent}%, -${sec}초` : '없음']),
+    (cut) => setCut(...cut),
+  );
+  const classButtons = classes.map(({ id, name, description }) => {
     const button = document.createElement('button');
-    button.value = `${percent},${sec}`;
-    button.textContent = `${name} ${percent ? `-${percent}%, -${sec}초` : ''}`.trim();
-    button.addEventListener('click', () => setCut(percent, sec));
+    button.value = id;
+    const title = document.createElement('b');
+    const text = document.createElement('span');
+    title.textContent = name;
+    text.textContent = description;
+    button.append(title, text);
+    button.addEventListener('click', () => setClass(id));
     return button;
   });
   let lastTime = null;
   let dirty = true;
   /** 마지막으로 그린 뒤 생긴 이벤트 */
   let events = [];
+
+  /** 진행 중인 전투의 직업에 맞춰 화면과 키를 바꾼다. */
+  function syncView() {
+    const classDef = JSON.parse(sim.class_json());
+    if (view?.id === classDef.id) return;
+    const data = {
+      classDef,
+      bossDef: JSON.parse(sim.boss_json()),
+      sources: JSON.parse(sim.sources_json()),
+      actions: JSON.parse(sim.actions_json()),
+    };
+    input.setClass(classDef, Object.fromEntries(data.actions.map((a) => [a.key, a.id])));
+    view = { id: classDef.id, data, renderer: new Renderer($('game'), data), hud: new Hud(data, input) };
+    keyEditor.show();
+    $('cut-setting').hidden = !classDef.skills.some((s) => s.cooldown > 0 && !s.no_cooldown_cut);
+    $('auto-order-setting').hidden = !classDef.auto_rules.some((r) => r.optional);
+  }
 
   function readState() {
     state.snap = JSON.parse(sim.snapshot());
@@ -136,20 +149,20 @@ function start(Sim, Renderer) {
     state.usedModes.add(state.mode);
     events.push(...JSON.parse(sim.events()));
     readState();
-    hud.record(state.snap);
+    view.hud.record(state.snap);
     if (isOver()) {
       syncInput();
-      const names = { manual: '직접 플레이', bot: '규칙 기반 봇' };
-      hud.showResult(state.snap, [...state.usedModes].map((m) => names[m]).join(' + '), sim.damage_mult());
+      const playedBy = [...state.usedModes].map((m) => MODE_NAMES[m]).join(' + ');
+      view.hud.showResult(state.snap, `${view.data.classDef.name}, ${playedBy}`, sim.damage_mult());
     }
   }
 
   function draw() {
     const boxes = state.debug ? JSON.parse(sim.debug_boxes()) : null;
-    renderer.draw(state.snap, { debug: state.debug, boxes, events });
+    view.renderer.draw(state.snap, { debug: state.debug, boxes, events });
     events = [];
-    hud.update(state.snap, state);
-    hud.updateDebug(state.snap, state);
+    view.hud.update(state.snap, state);
+    view.hud.updateDebug(state.snap, state);
     dirty = false;
   }
 
@@ -165,7 +178,7 @@ function start(Sim, Renderer) {
       // 60Hz 화면의 작은 시간 오차 때문에 0틱과 2틱이 번갈아 나오지 않게 한다
       if (Math.abs(dt - TICK) < 0.0015) dt = TICK;
 
-      if (state.started && !state.paused && !state.dialogOpen && !isOver()) {
+      if (state.started && !state.paused && !state.settingsOpen && !isOver()) {
         accumulator += dt * state.speed;
         let ticks = 0;
         while (accumulator >= TICK - 1e-9 && ticks < MAX_TICKS_PER_DRAW && !isOver()) {
@@ -185,15 +198,37 @@ function start(Sim, Renderer) {
 
   function begin() {
     state.started = true;
-    syncInput();
-    input.captureNext(null);
-    $('ready').hidden = true;
+    closeSettings();
+  }
+
+  function openSettings() {
+    if (state.settingsOpen) return;
+    state.settingsOpen = true;
+    input.clear();
+    showSettings();
+    $('settings').hidden = false;
+  }
+
+  function closeSettings() {
+    state.settingsOpen = false;
+    keyEditor.show();
+    input.clear();
+    $('settings').hidden = true;
     accumulator = 0;
+    syncInput();
+  }
+
+  const canResume = () => state.started && !isOver();
+
+  function showSettings() {
+    syncInput();
+    $('resume').hidden = !canResume();
+    $('start').textContent = canResume() ? '새로 시작' : '시작';
   }
 
   /** 싸우는 동안에만 Ctrl·Alt 조합까지 게임 키로 받는다. 그 밖에는 브라우저 단축키로 남긴다. */
   function syncInput() {
-    input.fighting = state.started && !state.paused && !isOver();
+    input.fighting = canResume() && !state.paused && !state.settingsOpen;
   }
 
   function setPaused(paused) {
@@ -210,35 +245,38 @@ function start(Sim, Renderer) {
     input.clear();
     $('mode-manual').setAttribute('aria-pressed', mode === 'manual');
     $('mode-bot').setAttribute('aria-pressed', mode === 'bot');
-    $('mode-note').hidden = mode !== 'bot';
   }
 
   function reset(seed) {
     state.seed = seed;
     sim.reset(seed);
+    syncView();
     state.usedModes.clear();
     events = [];
     readState();
     syncInput();
-    hud.reset(state.snap, sim.full_cooldowns());
-    appliedCut = chosenCut;
-    showNextNotes();
+    view.hud.reset(state.snap, sim.full_cooldowns());
   }
 
-  /** 전투 도중에 바꾼 배율과 쿨감은 다음 전투부터 적용된다. */
-  function showNextNotes() {
-    const pending = appliedMult !== sim.damage_mult();
-    $('mult-note').hidden = !pending;
-    $('mult-note').textContent = pending ? `다음 전투부터 (지금 ${sim.damage_mult()}배)` : '';
-    const cutPending = String(chosenCut) !== String(appliedCut);
-    $('cut-note').hidden = !cutPending;
-    $('cut-note').textContent = cutPending ? `다음 전투부터 (지금 -${appliedCut[0]}%, -${appliedCut[1]}초)` : '';
-  }
-
-  /** 새 설정을 반영한다. 아직 시작하지 않았으면 전투를 새로 만들고, 아니면 다음 전투로 미룬다. */
+  /** 설정을 바꾸면 전투를 처음부터 다시 준비한다. */
   function settingChanged() {
-    if (state.snap && !state.started) reset(state.seed);
-    else if (state.snap) showNextNotes();
+    for (const b of classButtons) b.setAttribute('aria-pressed', b.value === classId);
+    for (const b of multButtons) b.setAttribute('aria-pressed', Number(b.value) === chosenMult);
+    for (const b of cutButtons) b.setAttribute('aria-pressed', b.value === String(chosenCut));
+    // 잘못된 입력은 되돌린다
+    $('mult').value = chosenMult;
+    [$('cut-percent').value, $('cut-seconds').value] = chosenCut;
+    state.started = false;
+    setPaused(false);
+    reset(state.seed);
+    showSettings();
+  }
+
+  function setClass(id) {
+    if (id === classId || !sim.set_class(id)) return;
+    classId = id;
+    save(CLASS_KEY, id);
+    settingChanged();
   }
 
   function setCut(percent, sec) {
@@ -246,36 +284,24 @@ function start(Sim, Renderer) {
     const valid = cut[0] >= 0 && cut[0] <= 20 && cut[1] >= 0 && cut[1] <= 10;
     if (valid && sim.set_cooldown_cut(...cut)) {
       chosenCut = cut;
-      try { localStorage.setItem(CUT_KEY, JSON.stringify(cut)); } catch { /* 저장이 막힌 브라우저 */ }
+      save(CUT_KEY, JSON.stringify(cut));
     }
-    // 잘못된 입력은 되돌린다
-    [$('cut-percent').value, $('cut-seconds').value] = chosenCut;
-    for (const b of cutButtons) b.setAttribute('aria-pressed', b.value === String(chosenCut));
+    settingChanged();
+  }
+
+  function setMult(value) {
+    const mult = Math.round(Math.min(Math.max(value, 0.1), 10) * 100) / 100;
+    if (value > 0 && sim.set_damage_mult(mult)) {
+      chosenMult = mult;
+      save(MULT_KEY, mult);
+    }
     settingChanged();
   }
 
   function setAutoOrder(on) {
     sim.set_auto_order(on);
     $('auto-order').checked = on;
-    try { localStorage.setItem(AUTO_ORDER_KEY, on); } catch { /* 저장이 막힌 브라우저 */ }
-  }
-
-  /** 위쪽 칸과 시작 화면의 칸은 항상 같은 값을 보여준다. */
-  function showMult() {
-    for (const field of multFields) field.value = appliedMult;
-    for (const b of multButtons) b.setAttribute('aria-pressed', Number(b.value) === appliedMult);
-  }
-
-  function setMult(value) {
-    const mult = Math.round(Math.min(Math.max(value, 0.1), 10) * 100) / 100;
-    if (!Number.isFinite(mult) || !(value > 0) || !sim.set_damage_mult(mult)) {
-      showMult(); // 잘못된 입력은 되돌린다
-      return;
-    }
-    appliedMult = mult;
-    showMult();
-    try { localStorage.setItem(MULT_KEY, mult); } catch { /* 저장이 막힌 브라우저 */ }
-    settingChanged();
+    save(AUTO_ORDER_KEY, on);
   }
 
   /** 진행 중인 전투는 잠깐 안에 한 번 더 눌러야 다시 시작한다. */
@@ -303,16 +329,24 @@ function start(Sim, Renderer) {
 
   function setDebug(on) {
     state.debug = on;
-    $('debug').setAttribute('aria-pressed', on);
+    $('debug').checked = on;
+    $('dev-tools').hidden = !on;
     dirty = true;
+  }
+
+  /** 설정 화면의 시작 버튼 */
+  function startFight() {
+    if (state.started) restart();
+    else begin();
   }
 
   function command(id) {
     if (id === 'restart') {
-      if (state.started) askRestart();
-      else begin();
+      if (!state.settingsOpen) askRestart();
+      else if (canResume()) closeSettings();
+      else startFight();
     }
-    if (id === 'pause' && state.started && !isOver()) setPaused(!state.paused);
+    if (id === 'pause' && canResume() && !state.settingsOpen) setPaused(!state.paused);
     if (id === 'step' && state.paused) step(1);
     if (id === 'debug') setDebug(!state.debug);
   }
@@ -329,68 +363,59 @@ function start(Sim, Renderer) {
   });
   $('speeds').append(...speedButtons);
 
+  const keyEditor = new KeyEditor($('keys'), input, () => view.hud.showKeys());
+
   $('mode-manual').addEventListener('click', () => setMode('manual'));
-  $('mode-bot').addEventListener('click', () => {
-    setMode('bot');
-    begin();
-  });
-  for (const id of ['pause', 'step', 'debug', 'restart']) $(id).addEventListener('click', () => command(id));
-  $('open-keys').addEventListener('click', (e) => {
-    keysOpenedByMouse = e.detail > 0;
-    keysDialog.open();
-  });
-  $('start').addEventListener('click', begin);
+  $('mode-bot').addEventListener('click', () => setMode('bot'));
+  for (const id of ['pause', 'step', 'restart']) $(id).addEventListener('click', () => command(id));
+  $('open-settings').addEventListener('click', openSettings);
+  $('resume').addEventListener('click', closeSettings);
+  $('start').addEventListener('click', startFight);
   $('result-restart').addEventListener('click', restart);
 
   // 마우스로 누른 버튼에 포커스가 남으면 게임 키(Space, Enter)가 버튼을 다시 누른다
   document.addEventListener('click', (e) => {
     const button = e.target.closest?.('button');
-    if (button && e.detail > 0 && !state.dialogOpen) button.blur();
+    if (button && e.detail > 0 && !button.classList.contains('waiting')) button.blur();
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && state.started && !state.paused && !isOver()) setPaused(true);
+    if (document.hidden && canResume() && !state.settingsOpen) setPaused(true);
   });
-  // Ctrl+W는 페이지가 막을 수 없으므로, 공격 키(Ctrl)를 누른 채 탭이 닫히려 하면 한 번 묻는다.
+  // Ctrl+W는 페이지가 막을 수 없으므로, Ctrl을 게임 키로 누른 채 탭이 닫히려 하면 한 번 묻는다.
   window.addEventListener('beforeunload', (e) => {
     if (input.fighting && input.ctrlDown) e.preventDefault();
   });
   new ResizeObserver(() => { dirty = true; }).observe($('game'));
 
   // 숫자를 입력하는 동안에는 게임 키로 받지 않는다
-  const numberFields = [
-    ...[...multFields].map((f) => [f, () => setMult(f.valueAsNumber)]),
-    ...[$('cut-percent'), $('cut-seconds')].map((f) => [f, () => setCut($('cut-percent').valueAsNumber, $('cut-seconds').valueAsNumber)]),
-  ];
-  for (const [field, apply] of numberFields) {
+  const applyCut = () => setCut($('cut-percent').valueAsNumber, $('cut-seconds').valueAsNumber);
+  for (const [id, apply] of [['mult', () => setMult($('mult').valueAsNumber)], ['cut-percent', applyCut], ['cut-seconds', applyCut]]) {
+    const field = $(id);
     field.addEventListener('focus', () => { input.clear(); input.enabled = false; });
-    field.addEventListener('blur', () => { input.enabled = !state.dialogOpen; });
+    field.addEventListener('blur', () => { input.enabled = true; });
     field.addEventListener('change', apply);
     field.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') field.blur();
     });
   }
+  for (const [id, apply] of [['auto-order', setAutoOrder], ['debug', setDebug]]) {
+    $(id).addEventListener('change', (e) => {
+      apply(e.target.checked);
+      e.target.blur();
+    });
+  }
+  $('jobs').append(...classButtons);
   $('mult-presets').append(...multButtons);
   $('cut-presets').append(...cutButtons);
-  $('auto-order').addEventListener('change', (e) => {
-    setAutoOrder(e.target.checked);
-    e.target.blur();
-  });
+
   let savedCut = null;
-  let savedAuto = false;
-  try {
-    savedCut = JSON.parse(localStorage.getItem(CUT_KEY));
-    savedAuto = localStorage.getItem(AUTO_ORDER_KEY) === 'true';
-  } catch { /* 저장이 막혔거나 값이 깨짐 */ }
+  try { savedCut = JSON.parse(saved(CUT_KEY)); } catch { /* 값이 깨짐 */ }
+  setAutoOrder(saved(AUTO_ORDER_KEY) === 'true');
   setCut(...(Array.isArray(savedCut) ? savedCut : DEFAULT_CUT));
-  setAutoOrder(savedAuto);
-  let saved = null;
-  try { saved = localStorage.getItem(MULT_KEY); } catch { /* 저장이 막힌 브라우저 */ }
-  setMult(saved === null ? 1 : Number(saved));
+  setMult(Number(saved(MULT_KEY) ?? 1));
 
   window.__viewer = { sim, state, step, reset };
-  reset(firstSeed);
-  readyKeys.show();
-  $('ready').hidden = false;
+  openSettings();
   requestAnimationFrame(frame);
 }
 

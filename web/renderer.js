@@ -349,6 +349,11 @@ const LAYERS = [
   { paint: paintNear, speed: 1, vertical: 1 },
 ];
 /** 손이 화면 안으로 내려오고 물러나는 데 걸리는 프레임 */
+/** 직업별 옷차림. 없는 직업은 기본 캐릭터의 모습을 쓴다. */
+const LOOKS = {
+  basic: { coat: ['#c98d4e', '#8a5528', '#4d2d14'], arm: '#d9a566', back: '#8f6233', leg: '#5a6b52', hair: '#6b432a', hairLine: '#3a2214', long: false },
+  adele: { coat: ['#5d83d6', '#2c3f80', '#1a2450'], arm: '#7fa3ec', back: '#5f82cc', leg: '#4a5da8', hair: '#eef6ff', hairLine: '#5c78ad', long: true },
+};
 const HAND_IN = 22;
 const HAND_OUT = 34;
 /** 물러난 손이 올라가 있는 거리 */
@@ -363,6 +368,7 @@ export class Renderer {
     this.cls = classDef ?? { skills: [], body: { width: 40, height: 70 } };
     this.boss = bossDef ?? { patterns: [], minions: [], body: { width: 220, height: 200 } };
     this.sources = sources ?? [];
+    this.look = LOOKS[this.cls.id] ?? LOOKS.basic;
     this.arenaW = this.boss.arena_width;
     this.cam = { x: 0, y: 0 };
     // 데미지 종류 → 그 데미지를 내는 스킬 id (그림을 고르는 데 쓴다)
@@ -405,7 +411,7 @@ export class Renderer {
       gown: lin(0, -120, 0, 4, '#4a2148', '#2a1030', '#120616'),
       blade: lin(70, 100, 150, -10, '#f4ffe9', '#a9c9a0', '#48604f'),
       echo: lin(0, -110, 0, 0, '#5c6b2c', '#28331c', '#0c120b'),
-      coat: lin(0, -46, 0, -8, '#5d83d6', '#2c3f80', '#1a2450'),
+      coat: lin(0, -46, 0, -8, ...this.look.coat),
     };
   }
 
@@ -609,7 +615,7 @@ export class Renderer {
     // 착지하면서 표시가 풀리는 것과 구분하려고 켜지는 순간만 본다
     if (p.air_jump_used > old.air_jump_used) {
       this.flashAt = this.f;
-      this.addFx('flash', 22, { x: old.x, y: old.y + 36, dir: Math.sign(p.vx) || p.facing });
+      this.addFx(this.look.long ? 'flash' : 'dust', 22, { x: old.x, y: old.y + 36, dir: Math.sign(p.vx) || p.facing });
     }
     if (p.up_jump_used > old.up_jump_used) {
       this.upAt = this.f;
@@ -1043,6 +1049,9 @@ export class Renderer {
           this.slash(front, -0.16, -1.5, mix(-1.3, 1.3, g), 120, '#3f94ff', a);
           this.slash(front * 0.94, -0.16, -1.4, mix(-1.2, 1.2, g), 44, '#d8f2ff', a);
           this.slash(front * 0.8, -0.03, 1.4, mix(1.2, -1.2, g), 60, '#6fbcff', a * 0.8);
+          break;
+        case 'attack':
+          this.slash(front, -0.1, -1.4, mix(-1.2, 1.3, g), 60, '#ffe2a8', a);
           break;
         case 'tread':
           this.streak(0, -150, 0, 40, 18, a);
@@ -2012,7 +2021,7 @@ export class Renderer {
 
   /** 발이 (x, y)에 오는 캐릭터. 키 70, 폭 40. */
   playerFigure(p, x, y, alpha) {
-    const { ctx, f, grad } = this;
+    const { ctx, f, grad, look } = this;
     const stunned = p.stun > 0;
     const act = p.act;
     const air = !p.grounded;
@@ -2028,9 +2037,9 @@ export class Renderer {
     ctx.lineJoin = 'round';
 
     // 뒤쪽 팔과 다리
-    if (!act && !stunned) this.limb(-6, -40, ...pose.free, 5.5, '#5f82cc');
+    if (!act && !stunned) this.limb(-6, -40, ...pose.free, 5.5, look.back);
     ctx.lineCap = 'round';
-    for (const [color, width] of [['#0c1026', 9], ['#4a5da8', 6]]) {
+    for (const [color, width] of [['#0c1026', 9], [look.leg, 6]]) {
       ctx.strokeStyle = color;
       ctx.lineWidth = width;
       ctx.beginPath();
@@ -2043,7 +2052,7 @@ export class Renderer {
     }
     // 망토
     const flow = clamp(-p.vx * p.facing * 0.03, -18, 8);
-    ctx.fillStyle = '#dbeeff';
+    ctx.fillStyle = look.long ? '#dbeeff' : 'transparent';
     ctx.beginPath();
     ctx.moveTo(-3, -44);
     ctx.quadraticCurveTo(-16 + flow * 0.5, -30, -21 + flow + Math.sin(f * 0.1) * 2, -9 + (air ? clamp(p.vy * 0.045, -30, 6) : 0));
@@ -2075,22 +2084,26 @@ export class Renderer {
     ctx.rotate(hand[2]);
     ctx.drawImage(this.swordImg, -7.5, -52, 15, 60);
     ctx.restore();
-    this.limb(5, -40, hand[0], hand[1], 6, '#7fa3ec');
+    this.limb(5, -40, hand[0], hand[1], 6, look.arm);
 
     // 머리
     ctx.fillStyle = '#ffe3d2';
     ctx.beginPath();
     ctx.arc(1, -56, 12, 0, TAU);
     ctx.fill();
-    ctx.fillStyle = '#eef6ff';
-    ctx.strokeStyle = '#5c78ad';
+    ctx.fillStyle = look.hair;
+    ctx.strokeStyle = look.hairLine;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(14, -57);
     ctx.quadraticCurveTo(12, -72, -2, -71);
     ctx.quadraticCurveTo(-17, -69, -15, -50);
-    ctx.quadraticCurveTo(-16 + flow * 0.3, -40, -22 + flow * 0.5, -34);
-    ctx.quadraticCurveTo(-9, -36, -6, -52);
+    if (look.long) {
+      ctx.quadraticCurveTo(-16 + flow * 0.3, -40, -22 + flow * 0.5, -34);
+      ctx.quadraticCurveTo(-9, -36, -6, -52);
+    } else {
+      ctx.quadraticCurveTo(-9, -50, -6, -56);
+    }
     ctx.quadraticCurveTo(4, -56, 14, -57);
     ctx.fill();
     ctx.stroke();

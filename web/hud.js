@@ -1,28 +1,13 @@
 // 스냅샷을 읽어 DOM에 표시한다. 값이 바뀐 부분만 고친다.
-import { BINDINGS, keyLabel } from './input.js';
+import { keyLabel } from './input.js';
 
 const TICK_HZ = 60;
 const RECENT_FRAMES = 5 * TICK_HZ;
 const SCYTHE_WARN_FRAMES = 15 * TICK_HZ;
-/** 한 줄에 14칸씩 놓인다. `auto`는 코어가 알아서 쓰는 스킬이라 누를 수 없다. */
-const SLOT_ORDER = [
-  'jump', 'up_jump', 'maestro', 'einheit', 'ruefe', 'divide', 'tread', 'marker', 'infinite', 'bloom', 'storm', 'gathering', 'ruin', 'restore',
-  'glint', 'order', 'territory', 'feather', 'dike', 'grave', 'squall', 'burst', 'semi_burst', 'interact',
-  'styx', 'erda_nova', 'aura_weapon', 'overdrive', 'blessing', 'race_of_god', 'nobility', 'body_of_steel', 'will_of_erda', 'lef_will',
-  'blink', { auto: 'hecate' }, { auto: 'shard' },
-];
-/** 칸에 다 들어가지 않는 이름 */
-const SHORT_NAMES = {
-  jump: '점프 볼트', up_jump: '윗볼트', interact: '제단', maestro: '마에 스트로', einheit: '아인 하이트', ruefe: '뤼페',
-  burst: '극딜', semi_burst: '준극딜',
-  erda_nova: '노바', aura_weapon: '오라 웨폰', overdrive: '풀드 라이브',
-  blessing: '여신 축복', race_of_god: '레이스 오브갓', nobility: '노빌 리티', body_of_steel: '바오스',
-  will_of_erda: '에르다 의지', lef_will: '레프 의지', hecate: '헤카테', restore: '리스 토어', infinite: '인피 니트',
-};
 const SKILL_PHASES = { startup: '선딜', active: '판정', recovery: '후딜' };
 const BOSS_PHASES = { idle: '대기', telegraph: '예고', active: '판정', recovery: '후딜' };
 const RESULTS = {
-  clear: ['클리어', '진 힐라를 쓰러뜨렸습니다.'],
+  clear: ['클리어', '보스를 쓰러뜨렸습니다.'],
   dead: ['패배', 'HP가 0이 되었습니다.'],
   deca_out: ['패배', '초록 해골이 모두 사라졌습니다.'],
   timeout: ['시간 초과', '제한시간 안에 쓰러뜨리지 못했습니다.'],
@@ -67,26 +52,24 @@ function definitions(list, rows) {
   list.replaceChildren(...rows.flatMap(([k, v]) => [element('dt', '', k), element('dd', '', v)]));
 }
 
+/** 직업마다 새로 만든다. */
 export class Hud {
-  /** @param data {classDef, bossDef, sources, actions}  actions는 Sim.actions_json() */
+  /** @param data {classDef, bossDef, sources, actions}  actions는 sim.actions_json() */
   constructor(data, input) {
     Object.assign(this, data);
     this.input = input;
     this.hpHistory = new Float64Array(RECENT_FRAMES + 1);
-    $('boss-name').textContent = this.bossDef.name;
-    $('resource-name').textContent = this.classDef.resource.name;
-    for (const at of this.bossDef.phase_thresholds) {
+    setText($('boss-name'), this.bossDef.name);
+    const { resource } = this.classDef;
+    setHidden($('resource-bar'), resource.max === 0);
+    setText($('resource-name'), resource.name);
+    $('phase-marks').replaceChildren(...this.bossDef.phase_thresholds.map((at) => {
       const mark = element('div', 'phase-mark');
       mark.style.left = `${at * 100}%`;
-      $('phase-marks').append(mark);
-    }
+      return mark;
+    }));
     this.#buildSlots();
-    this.showKeys(input.keys);
-  }
-
-  /** 키 설정에 보이는 이름 */
-  bindingName(binding) {
-    return binding.label ?? this.classDef.skills.find((s) => s.id === binding.id).name;
+    this.showKeys();
   }
 
   /** @param fullCooldowns 스킬별 전체 쿨타임 (쿨감 설정에 따라 다르다) */
@@ -101,13 +84,15 @@ export class Hud {
     this.hpHistory[snap.frame % this.hpHistory.length] = snap.boss.hp;
   }
 
-  showKeys(keys) {
-    for (const slot of this.slots) {
-      if (slot.auto) slot.key.textContent = '자동';
-      else if (slot.id === 'up_jump') slot.key.textContent = `${keyLabel(keys.up)}+${keyLabel(keys.jump)}`;
-      else slot.key.textContent = keyLabel(keys[slot.id]);
-      slot.key.className = slot.key.textContent.length > 6 ? 'long' : '';
-    }
+  /** 스킬 칸과 조작 안내에 지금의 키를 적는다. */
+  showKeys() {
+    const { keys, layout } = this.input;
+    for (const slot of this.slots) slot.key.textContent = keyLabel(keys[slot.id]);
+    $('help').replaceChildren(...layout.help.map(([ids, text]) => {
+      const item = element('span');
+      item.append(...ids.map((id) => element('kbd', '', keyLabel(keys[id]))), text);
+      return item;
+    }));
   }
 
   update(snap, state) {
@@ -115,8 +100,7 @@ export class Hud {
     this.#updateGimmick(snap.gimmick);
     this.#updatePlayer(snap);
     this.#updateCast(snap.player.act);
-    this.#updateSlots(state, snap.player);
-    this.#updateStats(snap);
+    this.#updateSlots(state, snap);
   }
 
   updateDebug(snap, state) {
@@ -138,20 +122,28 @@ export class Hud {
       `속도\t${p.vx.toFixed(0)}, ${p.vy.toFixed(0)}${p.grounded ? ' 지상' : ' 공중'}`,
       `보스\t${pattern}${BOSS_PHASES[b.actor.phase]} ${b.actor.left}f`,
       `바인드\t${b.bound}f  저항 ${b.bind_resist}f`,
+      this.#speedLine(snap),
     ].join('\n'));
+  }
+
+  /** 최근 5초와 전체의 초당 피해, 이대로일 때의 클리어 시간 */
+  #speedLine({ frame, boss, boss_max_hp: max }) {
+    const span = Math.min(frame, RECENT_FRAMES);
+    const before = this.hpHistory[(frame - span) % this.hpHistory.length];
+    const recent = span ? ((before - boss.hp) * TICK_HZ) / span : 0;
+    const average = frame ? ((max - boss.hp) * TICK_HZ) / frame : 0;
+    const clear = average > 0 ? clock((max / average) * TICK_HZ) : '-';
+    return `DPS\t${recent.toFixed(1)}  평균 ${average.toFixed(1)}  예상 클리어 ${clear}`;
   }
 
   showResult(snap, playedBy, damageMult) {
     const [title, reason] = RESULTS[snap.outcome];
     $('result-title').textContent = title;
     $('result-reason').textContent = reason;
-    const dealt = snap.boss_max_hp - snap.boss.hp;
     definitions($('result-stats'), [
       [snap.outcome === 'clear' ? '클리어 시간' : '버틴 시간', clock(snap.frame)],
       ['남은 보스 HP', `${((snap.boss.hp / snap.boss_max_hp) * 100).toFixed(1)}%`],
-      ['평균 DPS', (dealt / (snap.frame / TICK_HZ)).toFixed(2)],
-      ['데미지 배율', `${damageMult}배`],
-      ['조작', playedBy],
+      ['조건', `${playedBy}, 데미지 ${damageMult}배`],
     ]);
     const total = snap.damage_by_source.reduce((a, b) => a + b, 0);
     const top = snap.damage_by_source
@@ -159,6 +151,8 @@ export class Hud {
       .filter(([, damage]) => damage > 0)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 5);
+    // 스킬이 하나뿐이면 비중을 보여줄 것이 없다
+    setHidden($('result-sources'), top.length < 2);
     $('result-sources').replaceChildren(...top.map(([name, damage]) => {
       const row = element('li');
       row.append(element('span', '', name), element('b', '', `${((damage / total) * 100).toFixed(1)}%`));
@@ -169,41 +163,46 @@ export class Hud {
 
   #buildSlots() {
     const { skills } = this.classDef;
-    this.slots = SLOT_ORDER.map((entry) => {
-      const auto = typeof entry === 'object';
-      const id = auto ? entry.auto : entry;
+    const { slots: rows, names } = this.input.layout;
+    const make = (id) => {
       const skill = skills.findIndex((s) => s.id === id);
       const def = skills[skill];
-      const required = def ? def.requires.map((r) => skills.find((s) => s.id === r)) : [];
-      const el = element(auto ? 'div' : 'button', 'slot');
+      const required = def ? def.requires.map((r) => skills.findIndex((s) => s.id === r)) : [];
+      const el = element('button', 'slot');
       const slot = {
-        id, el, auto, skill,
+        id, el, skill,
         action: this.actions.find((a) => a.key === id)?.id,
         charges: def?.charges?.max ?? 0,
         max: 1,
-        needs: def ? [skill, ...required.map((s) => skills.indexOf(s))] : [],
+        needs: def ? [skill, ...required] : [],
         shade: element('div', 'shade'),
         key: element('kbd'),
         left: element('span', 'left'),
       };
-      const name = element('span', 'name', SHORT_NAMES[id] ?? def.name.replace(/ VI$/, ''));
+      const name = element('span', 'name', names[id] ?? def?.name.replace(/ VI$/, '') ?? '제단');
       if (def) el.title = def.name;
       el.append(slot.shade, slot.key, slot.left, name);
-      if (!auto) this.#makePressable(el, id);
-      $('slots').append(el);
+      this.#makePressable(el, id);
       return slot;
-    });
+    };
+    // 제단 칸은 제단이 있을 때만 보인다
+    const made = rows.map((row, i) => (i === 0 ? [...row, 'interact'] : row).map(make));
+    this.slots = made.flat();
+    $('slots').replaceChildren(...made.map((row) => {
+      const el = element('div', 'slot-row');
+      el.append(...row.map((slot) => slot.el));
+      return el;
+    }));
   }
 
   /** 칸을 마우스나 손가락으로 누르면 그 키를 누른 것과 같다. */
   #makePressable(el, id) {
     el.tabIndex = -1;
-    const ids = id === 'up_jump' ? ['up', 'jump'] : [id];
-    const release = () => ids.forEach((k) => this.input.release(k));
+    const release = () => this.input.release(id);
     el.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       el.setPointerCapture(e.pointerId);
-      ids.forEach((k) => this.input.press(k));
+      this.input.press(id);
     });
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(type, release);
     el.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -219,7 +218,7 @@ export class Hud {
     setText($('cast'), `${root.name} ${act.step + 1}/${root.sequence.length} · ${skills[act.skill].name}`);
   }
 
-  #updateSlots({ mask, skillMask, cooldowns }, { act, charges_used: used }) {
+  #updateSlots({ mask, skillMask, cooldowns }, { player: { act, charges_used: used }, gimmick }) {
     for (const slot of this.slots) {
       const left = slot.skill < 0 ? 0 : cooldowns[slot.skill];
       const usable = slot.skill < 0 ? mask[slot.action] : skillMask[slot.skill];
@@ -227,7 +226,7 @@ export class Hud {
       setText(slot.left, left > 0 ? cooldownText(left) : stock);
       setScale(slot.shade, 'Y', left / slot.max);
       const casting = act !== null && (act.skill === slot.skill || act.root === slot.skill);
-      setClass(slot.el, `slot${slot.auto ? ' auto' : ''}${left > 0 ? ' cooling' : ''}${usable ? ' usable' : ''}${casting ? ' casting' : ''}`);
+      setClass(slot.el, `slot${slot.id === 'interact' && !gimmick.altar ? ' away' : ''}${left > 0 ? ' cooling' : ''}${usable ? ' usable' : ''}${casting ? ' casting' : ''}`);
     }
   }
 
@@ -247,7 +246,10 @@ export class Hud {
   #updateGimmick(g) {
     const isHilla = g.type === 'verus_hilla';
     for (const id of ['skulls', 'scythe', 'candles']) setHidden($(id), !isHilla);
-    if (!isHilla) return;
+    if (!isHilla) {
+      setHidden($('altar'), true);
+      return;
+    }
     const def = this.bossDef.gimmick;
 
     const skulls = $('skulls');
@@ -282,7 +284,7 @@ export class Hud {
     const buffs = present(p.buffs).map((b) => {
       // 스킬이 아닌 키는 기믹(제단 정화)이 준 버프
       const def = this.classDef.skills[b.key];
-      const name = def ? SHORT_NAMES[def.id]?.replace(' ', '') ?? def.name : '정화';
+      const name = def ? this.input.layout.names[def.id]?.replace(' ', '') ?? def.name : '정화';
       return `${name} ${cooldownText(b.left)}`;
     });
     if (p.stance_left > 0) buffs.push(`바오스 ${cooldownText(p.stance_left)}`);
@@ -294,42 +296,28 @@ export class Hud {
       $('buffs').replaceChildren(...buffs.map((b) => element('span', '', b)));
     }
   }
-
-  #updateStats({ frame, boss, boss_max_hp: max }) {
-    const n = this.hpHistory.length;
-    const span = Math.min(frame, RECENT_FRAMES);
-    const before = this.hpHistory[(frame - span) % n];
-    const average = frame ? ((max - boss.hp) * TICK_HZ) / frame : 0;
-    // 글자가 매 프레임 떨리면 읽기 어려우므로 0.25초마다 바꾼다
-    const stamp = Math.floor(frame / 15);
-    if (changed($('dps-recent'), 'stamp', stamp)) {
-      setText($('dps-recent'), (span ? ((before - boss.hp) * TICK_HZ) / span : 0).toFixed(2));
-      setText($('dps-average'), average.toFixed(2));
-      setText($('projected'), average > 0 ? clock((max / average) * TICK_HZ) : '-');
-    }
-    setText($('elapsed'), clock(frame));
-  }
 }
 
-/** 키 목록과 재설정. 시작 화면과 설정 창이 같이 쓴다. `root` 안의 .keys-* 요소를 채운다. */
+/** 키 목록과 재설정. `root` 안의 .keys-* 요소를 채운다. */
 export class KeyEditor {
-  constructor(root, input, hud) {
+  /** @param onChange 키가 바뀐 뒤 부른다 */
+  constructor(root, input, onChange) {
     this.input = input;
-    this.hud = hud;
+    this.onChange = onChange;
     this.list = root.querySelector('.keys-list');
     this.message = root.querySelector('.keys-message');
     root.querySelector('.keys-reset').addEventListener('click', () => {
       input.resetKeys();
-      this.show('기본 키로 되돌렸습니다.');
+      this.show('처음 키로 되돌렸습니다.');
     });
   }
 
   show(message = '') {
     this.input.captureNext(null);
     this.message.textContent = message;
-    this.hud.showKeys(this.input.keys);
-    this.list.replaceChildren(...BINDINGS.map((b) => {
-      const name = this.hud.bindingName(b);
+    this.onChange();
+    this.list.replaceChildren(...this.input.layout.bindings.map((b) => {
+      const name = b.label;
       const button = element('button', '', keyLabel(this.input.keys[b.id]));
       button.setAttribute('aria-label', `${name}: ${button.textContent}`);
       button.addEventListener('click', (e) => this.#rebind(b.id, name, e.detail > 0));
@@ -340,20 +328,20 @@ export class KeyEditor {
   }
 
   #button(id) {
-    return this.list.children[BINDINGS.findIndex((b) => b.id === id)].querySelector('button');
+    return this.list.children[this.input.layout.bindings.findIndex((b) => b.id === id)].querySelector('button');
   }
 
   #rebind(id, name, byMouse) {
-    this.show(`${name}: 새 키를 누르세요 (Esc 취소)`);
+    this.show(`'${name}'에 쓸 키를 누르세요. (Esc: 취소)`);
     const waiting = this.#button(id);
     waiting.className = 'waiting';
-    waiting.textContent = '입력';
+    waiting.textContent = '키 입력';
     waiting.focus();
     const onKey = (code) => {
       const swapped = Object.keys(this.input.keys).find((k) => k !== id && this.input.keys[k] === code);
       const ok = code === null || this.input.bind(id, code);
-      const other = swapped && this.hud.bindingName(BINDINGS.find((b) => b.id === swapped));
-      this.show(!ok ? '그 키는 쓸 수 없습니다.' : other ? `${other} 키와 서로 바꿨습니다.` : '');
+      const other = swapped && this.input.layout.bindings.find((b) => b.id === swapped).label;
+      this.show(!ok ? '그 키는 쓸 수 없습니다.' : other ? `'${other}'와 키를 서로 바꿨습니다.` : '');
       // 마우스로 골랐다면 포커스를 남기지 않아 Enter로 바로 시작할 수 있다
       if (!byMouse) this.#button(id).focus();
     };
@@ -362,25 +350,5 @@ export class KeyEditor {
     waiting.addEventListener('blur', () => {
       if (this.input.capture === onKey) this.show();
     });
-  }
-}
-
-/** 키 설정 창 */
-export class KeysDialog {
-  constructor(input, hud, { onOpen, onClose }) {
-    this.dialog = $('keys-dialog');
-    this.editor = new KeyEditor(this.dialog, input, hud);
-    this.onOpen = onOpen;
-    $('keys-close').addEventListener('click', () => this.dialog.close());
-    this.dialog.addEventListener('close', () => {
-      input.captureNext(null);
-      onClose();
-    });
-  }
-
-  open() {
-    this.onOpen();
-    this.editor.show();
-    this.dialog.showModal();
   }
 }

@@ -175,11 +175,13 @@ impl VecSim {
 #[pymethods]
 impl VecSim {
     #[new]
-    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, cooldown_cut=None, gamma=None, late_start=(0.0, 1.0), threads=None))]
+    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, job="basic", cooldown_cut=None, gamma=None, late_start=(0.0, 1.0), threads=None))]
+    #[allow(clippy::too_many_arguments)] // Python에서는 이름으로 넘긴다
     fn new(
         num_envs: usize,
         seed: u64,
         damage_mult: f64,
+        job: &str,
         cooldown_cut: Option<(f64, f64)>,
         gamma: Option<f64>,
         late_start: (f64, f64),
@@ -204,7 +206,7 @@ impl VecSim {
         }
         let cut = cooldown_cut.map(|(percent, seconds)| CooldownCut { percent, seconds });
         let cfg =
-            Config::adele_hilla(cut, env).map_err(|e| PyValueError::new_err(e.to_string()))?;
+            Config::builtin(job, cut, env).map_err(|e| PyValueError::new_err(e.to_string()))?;
         let cfg = Arc::new(cfg);
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(threads.unwrap_or(0))

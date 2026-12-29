@@ -1,0 +1,63 @@
+{
+  "_notes": [
+    "기본공격, 대시, 무적기만 있는 가상의 직업. 학습을 처음 시작할 때와 새 직업을 만들 때의 본보기로 쓴다.",
+    "이동 수치와 몸 크기, 공격 동작 길이는 아델(actions.json)과 같다. 윗볼트는 없고 공중 점프는 할 수 있다.",
+    "공격 범위는 임시값이다. 붙어서 때려야 하도록 디바이드(앞 460)보다 짧게 두었다. 대시 거리는 글린트와 같고, 대시의 쿨타임 2초와 무적 2초(쿨타임 60초)도 임시값이다.",
+    "percent는 배율 1.0에서 쉬지 않고 때리면 진 힐라를 585초에 잡도록 맞춘 값이다 (examples/damage_report 585 basic)."
+  ],
+  "id": "basic",
+  "name": "기본 캐릭터",
+  "description": "기본공격과 대시, 무적기만 있습니다.",
+  "unit_percent": 100,
+  "input_buffer_frames": 3,
+  "max_swords": 0,
+  "body": { "width": 40, "height": 70 },
+  "crouch_height": 35,
+  "hurt_iframe_frames": 45,
+  "physics": {
+    "gravity": 2000,
+    "max_fall_speed": 670,
+    "over_fall_drag": 100,
+    "walk_speed": 200,
+    "ground_accel": 1400,
+    "ground_friction": 1300,
+    "air_speed": 8.93,
+    "air_accel": 200,
+    "jump_velocity": 682.65,
+    "jump_boost": 0.8,
+    "flash_jump_vx": 650,
+    "flash_jump_vy": 485,
+    "up_jump_velocity": 0
+  },
+  "action_slots": { "main_attack": "attack", "dash": "dash", "guard": "guard" },
+  "skills": [
+    {
+      "id": "attack",
+      "name": "기본공격",
+      "startup": 6,
+      "active": 4,
+      "recovery": 20,
+      "hitbox": { "front": 220, "back": 20, "up": 90, "down": 60 },
+      "effects": [{ "type": "damage", "dmg": { "percent": 901, "hits": 1 } }]
+    },
+    {
+      "id": "dash",
+      "name": "대시",
+      "cooldown": 120,
+      "no_cooldown_cut": true,
+      "free_cast": true,
+      "effects": [{ "type": "dash", "speed": 1133, "frames": 14 }]
+    },
+    {
+      "id": "guard",
+      "name": "무적",
+      "active": 4,
+      "recovery": 4,
+      "cooldown": 3600,
+      "no_cooldown_cut": true,
+      "cancels_all": true,
+      "effects": [{ "type": "iframe", "frames": 120 }]
+    }
+  ],
+  "auto_rules": []
+}

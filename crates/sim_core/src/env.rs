@@ -328,9 +328,12 @@ impl SimEnv {
         out.one_hot("action_state", 6, Some(state));
         let lock = p.act.map_or(p.stun, |a| a.left);
         out.put("lock_frames", lock as f32 / 60.0);
-        out.put("resource", p.resource / class.resource.max);
+        out.put("resource", p.resource / class.resource.max.max(1.0));
         out.put("flash_jump_ready", !p.air_jump_used as u8 as f32);
-        out.put("up_jump_ready", !p.up_jump_used as u8 as f32);
+        out.put(
+            "up_jump_ready",
+            (!p.up_jump_used && class.physics.up_jump_velocity > 0.0) as u8 as f32,
+        );
         out.put("swords", skills::sword_count(w) as f32 / MAX_SWORDS as f32);
         let cd = |a: ActionId| {
             cfg.slots[a as usize].map_or(1.0, |i| {

@@ -89,14 +89,13 @@ async function botUntil(condition, seeds = [1, 2, 3, 4, 5, 6, 7, 8]) {
   }, { seeds, source: condition });
 }
 
-async function loading() {
+async function loading(job = 'adele') {
   await page.goto(`${url}${url.includes('?') ? '&' : '?'}seed=7`);
   await page.waitForFunction('window.__viewer', null, { timeout: 10000 });
-  await page.evaluate(async () => {
-    const { Sim } = await import('./pkg/wasm_viewer.js');
-    window.classDef = JSON.parse(Sim.class_json());
-    window.bossDef = JSON.parse(Sim.boss_json());
-    window.actions = JSON.parse(Sim.actions_json());
+  await page.click(`#jobs button[value="${job}"]`);
+  await page.evaluate(() => {
+    window.classDef = JSON.parse(__viewer.sim.class_json());
+    window.bossDef = JSON.parse(__viewer.sim.boss_json());
     // 코어로 전달된 입력을 기록한다
     window.sent = [];
     const { sim } = __viewer;
@@ -105,11 +104,12 @@ async function loading() {
   });
   await wait(200);
   check('시작 전에는 멈춰 있다', (await snap()).frame === 0);
-  await shot('ready');
+  await shot(`ready_${job}`);
 }
 
 async function readyKeys() {
-  const row = (text) => page.locator('#ready .key-row', { hasText: text }).locator('button');
+  const row = (text) => page.locator('#settings .key-row', { hasText: text }).locator('button');
+  await page.click('#keys summary');
   const keyOf = (id) => page.evaluate((k) => JSON.parse(localStorage.getItem('boss-sim.keys.2'))?.[k], id);
   await row('왼쪽 이동').click();
   await key.press('j');
@@ -117,23 +117,40 @@ async function readyKeys() {
   await row('왼쪽 이동').click();
   await key.press('d');
   check('쓰던 키를 고르면 서로 바뀐다', await keyOf('left') === 'KeyD' && await keyOf('bloom') === 'KeyJ');
+  await row('엎드리기').click();
+  await key.press('ControlLeft');
+  await row('제단 해제').click();
+  await key.press('AltLeft');
+  check('Ctrl과 Alt도 지정할 수 있다', await keyOf('down') === 'ControlLeft' && await keyOf('interact') === 'AltLeft' && await row('엎드리기').textContent() === 'Ctrl');
+  await key.press('Enter');
+  await key.press('p');
+  await fresh();
+  await key.down('ControlLeft');
+  const ducked = (await step(3)).player;
+  await key.up('ControlLeft');
+  check('Ctrl을 지정하면 그 동작을 한다', ducked.crouching && !ducked.act);
+  await loading();
+  await page.click('#keys summary');
   await row('왼쪽 이동').click();
   await key.press('Escape');
   await row('왼쪽 이동').click();
-  await page.click('#ready h2'); // 다른 곳을 누르면 취소
+  await page.click('#settings h2'); // 다른 곳을 누르면 취소
   await key.press('k');
   check('취소하면 그대로이고 전투도 시작되지 않는다', await keyOf('left') === 'KeyD' && !await page.evaluate(() => __viewer.state.started));
   await shot('ready_keys');
   await loading();
+  await page.click('#keys summary');
   check('새로고침해도 키가 남는다', await row('왼쪽 이동').textContent() === 'D');
-  await page.click('#ready .keys-reset');
-  const mults = () => page.evaluate(() => [__viewer.sim.damage_mult(), document.getElementById('mult').value, document.getElementById('ready-mult').value].join());
+  await page.click('#settings .keys-reset');
+  const mults = () => page.evaluate(() => [__viewer.sim.damage_mult(), document.getElementById('mult').value].join());
   await page.click('#mult-presets button[value="1.5"]');
-  check('시작 화면에서 배율 버튼', await mults() === '1.5,1.5,1.5', await mults());
-  await page.fill('#ready-mult', '2.3');
+  check('시작 화면에서 배율 버튼', await mults() === '1.5,1.5', await mults());
+  await page.fill('#mult', '2.3');
   await key.press('Enter');
-  check('시작 화면에서 배율 직접 입력', await mults() === '2.3,2.3,2.3' && !await page.evaluate(() => __viewer.state.started), await mults());
-  await shot('ready_mult');
+  check('시작 화면에서 배율 직접 입력', await mults() === '2.3,2.3' && !await page.evaluate(() => __viewer.state.started), await mults());
+  await page.fill('#mult', '-3');
+  await key.press('Enter');
+  check('잘못된 배율은 되돌림', await mults() === '2.3,2.3', await mults());
   await page.click('#mult-presets button[value="1"]');
   const cut = () => page.evaluate(() => {
     const i = classDef.skills.findIndex((s) => s.id === 'storm');
@@ -153,7 +170,6 @@ async function readyKeys() {
   check('쿨감과 자동 오더 설정이 남는다', await cut() === '5,0,57' && await page.isChecked('#auto-order'), await cut());
   await page.uncheck('#auto-order');
   await page.click('#cut-presets button[value="6,5"]');
-  await shot('ready_cut');
   check('기본값으로 되돌린다', await keyOf('left') === 'ArrowLeft' && await row('왼쪽 이동').textContent() === '←');
 }
 
@@ -214,8 +230,10 @@ async function realTime() {
   check('일시정지', (await snap()).frame === f && await page.isVisible('#paused-badge'));
   await key.press('.');
   check('1프레임 진행 (키)', (await snap()).frame === f + 1);
+  await key.press('Backquote');
   await page.click('#step');
   check('1프레임 진행 (버튼)', (await snap()).frame === f + 2);
+  await key.press('Backquote');
 }
 
 async function movementKeys() {
@@ -228,8 +246,7 @@ async function movementKeys() {
     check(`이동 ${name}`, (b.player.x - a.player.x) * sign > 5 && b.player.facing === sign, `x ${a.player.x} → ${b.player.x}`);
   }
 
-  // 점프는 Space와 Alt 모두 된다
-  for (const code of ['Space', 'AltLeft', 'AltRight']) {
+  for (const code of ['Space']) {
     await fresh();
     await key.press(code);
     let b = await step(8);
@@ -266,20 +283,13 @@ async function movementKeys() {
   check('점프를 누르고 있으면 계속 뛴다', hops.n >= 3 && !hops.volt, hops);
 
   // HUD 칸으로도 누를 수 있다
-  for (const [name, field] of [['점프', 'grounded'], ['윗볼트', 'up_jump_used']]) {
-    await fresh();
-    const box = await page.locator('#slots .slot', { hasText: name }).first().boundingBox();
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.mouse.down();
-    b = await step(3);
-    await page.mouse.up();
-    if (field === 'up_jump_used') {
-      await page.mouse.down();
-      b = await step(3);
-      await page.mouse.up();
-    }
-    check(`${name} 칸 누르기`, b.player[field] === (field === 'up_jump_used'));
-  }
+  await fresh();
+  const box = await page.locator('#slots .slot').first().boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  b = await step(3);
+  await page.mouse.up();
+  check('공격 칸 누르기', b.player.act !== null);
 
   await fresh();
   await key.down('ArrowDown');
@@ -298,7 +308,7 @@ async function skillKeys() {
     aura_weapon: 'u', overdrive: 'i', blessing: 'o', race_of_god: 'h', nobility: 'j', body_of_steel: 'k',
     will_of_erda: 'l', lef_will: ';',
   };
-  for (const [id, code] of [...Object.entries(keys), ['divide', 'ControlLeft']]) {
+  for (const [id, code] of Object.entries(keys)) {
     const index = await skillIndex(id);
     await fresh();
     // 게더링과 블로섬은 오더로 검을 내보낸 뒤에만 쓸 수 있다
@@ -379,7 +389,9 @@ async function skillKeys() {
   await page.evaluate(() => localStorage.setItem('boss-sim.keys.2', JSON.stringify({ divide: 'KeyG', jump: 'Space' })));
   const bound = await page.evaluate(async () => {
     const { Input } = await import('./input.js');
-    return new Input({}, classDef.skills, () => {}).keys;
+    const input = new Input(() => {});
+    input.setClass(classDef, {});
+    return input.keys;
   });
   check('저장한 키를 지킨다', bound.divide === 'KeyG' && bound.territory !== 'KeyG'
     && new Set(Object.values(bound)).size === Object.keys(bound).length, bound);
@@ -435,7 +447,7 @@ async function hudStates() {
   await fresh();
   await key.press('v');
   await step(5);
-  check('시퀀스 진행 표시', (await page.innerText('#cast')).includes('1/20') && await page.locator('.slot.casting').count() === 2,
+  check('시퀀스 진행 표시', (await page.innerText('#cast')).includes('1/20') && await page.locator('.slot.casting').count() >= 1,
     await page.innerText('#cast'));
   await shot('burst');
 
@@ -446,17 +458,77 @@ async function hudStates() {
   await page.click('#mode-manual');
 }
 
-async function keysDialog() {
+async function settings() {
   await fresh();
   await key.press('p'); // 재개
-  await page.click('#open-keys');
-  await page.click('#keys-close');
+  await page.click('#open-settings');
+  const { frame } = await snap();
+  await wait(200);
+  check('설정을 여는 동안 멈춘다', (await snap()).frame === frame && await page.isVisible('#resume'));
+  await shot('settings');
+  await page.click('#resume');
   await wait(50);
   await key.press('Space');
   await wait(100);
-  const s = await page.evaluate(() => ({ open: __viewer.state.dialogOpen, y: __viewer.state.snap.player.y }));
-  check('키 설정을 닫은 뒤 Space로 점프한다', !s.open && s.y > 0, s);
+  const s = await snap();
+  check('계속하기 뒤 Space로 점프한다', s.frame > frame && s.player.y > 0, s.player.y);
+  await page.click('#open-settings');
+  await page.click('#mult-presets button[value="2"]');
+  check('배율을 바꾸면 처음부터 준비한다', (await snap()).frame === 0 && !await page.isVisible('#resume'));
+  await page.click('#mult-presets button[value="1"]');
+  await page.click('#start');
+  await wait(100);
+  check('시작하면 진행된다', (await snap()).frame > 0 && !await page.isVisible('#settings'));
   await key.press('p');
+}
+
+/** 직업을 바꾸면 화면과 키가 그 직업의 것으로 바뀐다. */
+async function basicClass() {
+  const look = () => page.evaluate(() => ({
+    job: JSON.parse(__viewer.sim.class_json()).id,
+    slots: [...document.querySelectorAll('.slot:not(.away) .name')].map((e) => e.textContent).join(),
+    shown: ['resource-bar', 'cut-setting', 'auto-order-setting'].filter((id) => !document.getElementById(id).hidden).join(),
+    help: document.getElementById('help').textContent,
+  }));
+  const adele = await look();
+  check('아델 화면', adele.job === 'adele' && adele.shown === 'resource-bar,cut-setting,auto-order-setting' && adele.help.includes('극딜'), adele);
+  await loading('basic');
+  const basic = await look();
+  check('기본 캐릭터 화면', basic.job === 'basic' && basic.slots === '기본공격,대시,무적' && basic.shown === '' && !basic.help.includes('극딜'), basic);
+  await page.reload();
+  await page.waitForFunction('window.__viewer');
+  check('고른 직업이 남는다', (await look()).job === 'basic');
+
+  await key.press('Enter');
+  await key.press('p');
+  await calm();
+  await key.press('r');
+  check('기본공격', (await step(1)).player.act?.skill === 0);
+  for (const code of ['ControlLeft', 'AltLeft']) {
+    await step(40);
+    await key.press(code);
+    const { player } = await step(1);
+    check(`지정하지 않은 ${code}는 아무 일도 하지 않는다`, player.act === null && player.grounded);
+  }
+  await key.press('ShiftLeft');
+  check('대시', (await step(3)).player.dash_left > 0);
+  await step(30);
+  await key.press('e');
+  check('무적', (await step(2)).player.iframe > 100);
+  await step(20);
+  await key.press('Space');
+  await step(8);
+  await key.press('Space');
+  const p = (await step(2)).player;
+  check('공중 점프', p.air_jump_used && !p.up_jump_used);
+  await page.click('#mode-bot');
+  await fresh(3);
+  const s = await step(300);
+  check('봇이 기본공격으로 싸운다', s.boss.hp < s.boss_max_hp);
+  await shot('basic_play');
+  await page.evaluate(() => { while (__viewer.state.snap.outcome === 'running') __viewer.step(200); });
+  await shot('basic_result');
+  await page.click('#mode-manual');
 }
 
 /** 제단까지 걸어가 상호작용 키를 누르고 있는다. 정화하면 그때의 스냅샷, 실패하면 null. */
@@ -507,11 +579,14 @@ async function modesAndButtons() {
   const a = await step(120);
   const sentByBot = await page.evaluate(() => sent.length);
   check('관전 모드에서 봇이 움직인다', a.boss.hp < a.boss_max_hp && sentByBot === 0, `보스 HP ${a.boss.hp.toFixed(0)}/${a.boss_max_hp}`);
-  check('관전 안내 문구', await page.isVisible('#mode-note'));
   await page.click('#mode-manual');
   await step(10);
   check('직접 플레이로 돌아온다', await page.evaluate(() => sent.length) === 10);
 
+  await key.press('Backquote');
+  await wait(50);
+  check('개발자 정보', await page.isVisible('#dev-tools') && (await page.innerText('#debug-panel')).includes('DPS'));
+  await shot('debug');
   await key.press('p'); // 재개
   for (const [i, speed] of [0.25, 0.5, 1, 2].entries()) {
     await fresh();
@@ -539,11 +614,12 @@ async function modesAndButtons() {
 
   await key.press('Backquote');
   await wait(50);
-  check('디버그 표시', await page.isVisible('#debug-panel') && (await page.innerText('#debug-panel')).includes('\n'));
+  check('개발자 정보를 끈다', !await page.isVisible('#debug-panel') && !await page.isVisible('#dev-tools'));
 }
 
 /** 상황별 화면. 디버그를 켠 채로 찍는다. */
 async function situations() {
+  await key.press('Backquote');
   const wave = (id) => `bossDef.patterns[s.boss.actor.pattern].id === '${id}' && s.boss.actor.phase === 'active' && s.zones.some((z) => z && z.frames_to_hit === 0)`;
   const wanted = {
     attack_warning: "s.zones.some((z) => z && z.frames_to_hit > 5 && z.frames_to_hit < 15)",
@@ -574,7 +650,6 @@ async function situations() {
 }
 
 async function drawTime() {
-  await key.press('Backquote'); // 디버그 끄기
   for (const [width, height] of [[1280, 720], [1920, 1080]]) {
     await page.setViewportSize({ width, height });
     await page.click('#mode-bot');
@@ -607,23 +682,15 @@ async function drawTime() {
 
 async function damageMult() {
   await page.click('#mode-bot');
-  await fresh();
-  const mult = () => page.evaluate(() => __viewer.sim.damage_mult());
-  const { frame } = await snap();
-  await page.fill('#mult', '2');
-  await key.press('Enter');
-  check('배율은 진행 중인 전투를 바꾸지 않음', await mult() === 1 && await page.isVisible('#mult-note') && (await snap()).frame >= frame);
-  const dealt = async () => { await fresh(); const s = await step(60); return s.boss_max_hp - s.boss.hp; };
-  const twice = await dealt();
-  check('다음 전투부터 적용', await mult() === 2 && !await page.isVisible('#mult-note'));
-  await page.fill('#mult', '-3');
-  await key.press('Enter');
-  check('잘못된 배율은 되돌림', await page.inputValue('#mult') === '2');
-  await shot('mult');
-  await page.fill('#mult', '1');
-  await key.press('Enter');
-  const once = await dealt();
+  const dealt = async (mult) => {
+    await page.evaluate((m) => __viewer.sim.set_damage_mult(m), mult);
+    await fresh();
+    const s = await step(60);
+    return s.boss_max_hp - s.boss.hp;
+  };
+  const [once, twice] = [await dealt(1), await dealt(2)];
   check('배율 2는 피해 2배', once > 0 && Math.abs(twice / once - 2) < 1e-6, `${once} → ${twice}`);
+  await page.evaluate(() => __viewer.sim.set_damage_mult(1));
 }
 
 async function result() {
@@ -642,7 +709,7 @@ async function result() {
 }
 
 try {
-  const parts = [readyKeys, realTime, movementKeys, skillKeys, attackHeld, hudStates, keysDialog, altarKey, modesAndButtons, situations, drawTime, damageMult, result];
+  const parts = [readyKeys, realTime, movementKeys, skillKeys, attackHeld, hudStates, settings, altarKey, modesAndButtons, situations, drawTime, damageMult, result, basicClass];
   await loading();
   if (only && !only.includes('realTime')) {
     // 뒤쪽 점검은 전투가 시작되어 멈춰 있는 상태를 전제로 한다

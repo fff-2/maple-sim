@@ -189,8 +189,8 @@ pub fn is_action_valid(cfg: &Config, w: &World, action: ActionId) -> bool {
         ActionId::Idle => true,
         ActionId::MoveLeft | ActionId::MoveRight => physics::is_free(w),
         ActionId::Crouch => physics::is_free(w) && w.player.grounded,
-        ActionId::Jump => physics::can_jump(w),
-        ActionId::UpJump => physics::can_up_jump(w),
+        ActionId::Jump => physics::can_jump(cfg, w),
+        ActionId::UpJump => physics::can_up_jump(cfg, w),
         ActionId::Interact => false,
         _ => cfg.slots[action as usize]
             .is_some_and(|i| can_cast(cfg, w, i) || is_holding(cfg, w, Some(HoldKey::Skill(i)))),
@@ -225,8 +225,8 @@ fn pay(cfg: &Config, w: &mut World, i: u8) {
 
 pub fn handle_trigger(cfg: &Config, w: &mut World, action: ActionId, move_dir: i8) {
     match action {
-        ActionId::Jump if physics::can_jump(w) => physics::jump(cfg, w, move_dir),
-        ActionId::UpJump if physics::can_up_jump(w) => physics::up_jump(cfg, w),
+        ActionId::Jump if physics::can_jump(cfg, w) => physics::jump(cfg, w, move_dir),
+        ActionId::UpJump if physics::can_up_jump(cfg, w) => physics::up_jump(cfg, w),
         _ => {
             if let Some(i) = cfg.slots[action as usize] {
                 cast(cfg, w, i);
@@ -773,7 +773,7 @@ fn fly(s: &mut Sword, to: [f32; 2], speed: f32) {
     s.y += (to[1] - s.y).clamp(-step, step);
 }
 
-/// 메애기처럼 보스 몸의 중심이 범위 안에 있어야 맞는다. 범위에 닿은 소환수는 바로 쓰러진다.
+/// 보스 몸의 중심이 범위 안에 있어야 맞는다. 범위에 닿은 소환수는 바로 쓰러진다.
 fn tick_bloom(cfg: &Config, w: &mut World, boss: [f32; 2]) {
     let Some(m) = &mut w.bloom else { return };
     m.left = m.left.saturating_sub(1);
@@ -864,7 +864,7 @@ pub fn tick_timers(cfg: &Config, w: &mut World) {
             }
         }
     }
-    p.regen_timer -= 1;
+    p.regen_timer = p.regen_timer.saturating_sub(1);
     if p.regen_timer == 0 {
         p.regen_timer = cfg.class.resource.regen_interval;
         gain_resource(cfg, w, cfg.class.resource.regen_amount);

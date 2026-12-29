@@ -409,7 +409,7 @@ fn damage_ratios_match_source_table() {
         }
     }
     let total = |n: &str| found[n].iter().sum::<f64>();
-    // meaegi/위키 원본 수치 (타당 % × 타수 × 최종 데미지)
+    // 원본 수치 (타당 % × 타수 × 최종 데미지)
     for (name, want) in [
         ("디바이드 VI", 874.0 * 6.0 * 1.08),
         ("강화 디바이드", 660.0 * 21.0 * 1.08),
@@ -748,7 +748,7 @@ fn automatic_and_unknown_skills_cannot_be_cast() {
     assert!(a == b);
 }
 
-/// 메애기의 기본 설정(-6%, -5초)과 계산식. 같은 식을 -5%, -2초에 쓰면 실제 영상의 쿨타임이 나온다.
+/// 쿨타임 감소 -6%, -5초와 -5%, -2초의 결과.
 #[test]
 fn cooldown_reduction_matches_the_game() {
     let raw: ClassDef = serde_json::from_str(include_str!("../../../data/actions.json")).unwrap();
@@ -759,7 +759,7 @@ fn cooldown_reduction_matches_the_game() {
         let c = Config::new(c, boss.clone(), EnvDef::default()).unwrap();
         c.class.skills[c.skill_index(id).unwrap()].cooldown as f64 / 60.0
     };
-    for (id, site, video) in [
+    for (id, more, less) in [
         ("maestro", 333.4, 340.0),
         ("ruefe", 107.8, 112.0),
         ("storm", 51.4, 55.0),
@@ -768,8 +768,8 @@ fn cooldown_reduction_matches_the_game() {
         ("feather", 5.64, 6.84),
         ("creation", 1.5, 1.5),
     ] {
-        assert!((seconds(6.0, 5.0, id) - site).abs() < 0.02, "{id}");
-        assert!((seconds(5.0, 2.0, id) - video).abs() < 0.02, "{id}");
+        assert!((seconds(6.0, 5.0, id) - more).abs() < 0.02, "{id}");
+        assert!((seconds(5.0, 2.0, id) - less).abs() < 0.02, "{id}");
     }
     // 이미 줄인 설정을 다시 읽어도 두 번 줄지 않는다
     let once = Config::default_adele_hilla();

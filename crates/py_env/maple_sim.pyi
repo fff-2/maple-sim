@@ -35,12 +35,13 @@ class VecSim:
         num_envs: int,
         seed: int = 0,
         damage_mult: float = 1.0,
+        job: str = "basic",
         cooldown_cut: tuple[float, float] | None = None,
         gamma: float | None = None,
         late_start: tuple[float, float] = (0.0, 1.0),
         threads: int | None = None,
     ) -> None:
-        """`cooldown_cut`은 (퍼센트, 초). `gamma`는 학습의 할인율과 같아야 한다.
+        """`job`은 직업 id("basic", "adele"). `cooldown_cut`은 (퍼센트, 초). `gamma`는 학습의 할인율과 같아야 한다.
         `late_start`는 (보스 HP가 줄어든 시점부터 시작할 비율, 그때의 가장 낮은 HP).
         `threads`를 비우면 코어 수에 맞춘다."""
 
