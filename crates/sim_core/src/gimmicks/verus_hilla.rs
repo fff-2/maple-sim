@@ -12,7 +12,7 @@ use crate::world::{Hit, World};
 pub const THREAD_SLOTS: usize = 4;
 /// 좌우 자리마다 실이 닿을 때를 적는 칸의 수와 간격. 가운데가 지금 서 있는 자리다.
 pub const DANGER_CELLS: usize = 33;
-const DANGER_GAP: f32 = 28.0;
+pub const DANGER_GAP: f32 = 28.0;
 /// 정화 버프 키. 스킬 인덱스와 겹치지 않는다.
 const ALTAR_BUFF_KEY: u8 = u8::MAX;
 

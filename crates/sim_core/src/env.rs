@@ -2,7 +2,7 @@
 
 use crate::boss;
 use crate::config::Config;
-use crate::gimmicks::verus_hilla::{DANGER_CELLS, THREAD_SLOTS};
+use crate::gimmicks::verus_hilla::{DANGER_CELLS, DANGER_GAP, THREAD_SLOTS};
 use crate::physics::{self, Aabb};
 use crate::skills;
 use crate::types::*;
@@ -32,7 +32,8 @@ pub const OBS_DIM: usize = 31
     + MAX_PATTERNS
     + 2
     + 1
-    + MAX_MINIONS;
+    + MAX_MINIONS
+    + DANGER_CELLS;
 const ZONE_SLOTS: usize = 4;
 const MINION_SLOTS: usize = 2;
 const SHOT_SLOTS: usize = 4;
@@ -564,6 +565,30 @@ impl SimEnv {
                 m.revives as f32 / cfg.boss.minions[m.kind as usize].revives.max(1) as f32
             });
             out.put("minion_revives", v);
+        }
+
+        // ── 자리마다 서 있으면 독 안개에 닿는가: 안개가 막 생기면 1, 사라질 때 0.2. 닿지 않으면 0, 벽 너머는 -1 ──
+        let (body, half) = (&cfg.class.body, cfg.class.body.width * 0.5);
+        for k in 0..DANGER_CELLS {
+            let x = p.x + (k as f32 - (DANGER_CELLS / 2) as f32) * DANGER_GAP;
+            let there = Aabb {
+                x0: x - half,
+                x1: x + half,
+                y0: 0.0,
+                y1: body.height,
+            };
+            let v = match &cfg.boss.mist {
+                _ if x < half || x > arena - half => -1.0,
+                Some(d) => w
+                    .mists
+                    .iter()
+                    .flatten()
+                    .filter(|m| there.overlaps(&d.area(m)))
+                    .map(|m| 0.2 + 0.8 * m.left as f32 / d.duration.max(1) as f32)
+                    .fold(0.0, f32::max),
+                None => 0.0,
+            };
+            out.put("mist_danger", v);
         }
     }
 

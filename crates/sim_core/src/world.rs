@@ -64,6 +64,18 @@ pub struct Hit {
     pub seal: bool,
 }
 
+impl MistDef {
+    /// 안개가 덮는 범위
+    pub fn area(&self, m: &Mist) -> Aabb {
+        Aabb {
+            x0: m.x - self.half_width,
+            x1: m.x + self.half_width,
+            y0: m.y - self.half_height,
+            y1: m.y + self.half_height,
+        }
+    }
+}
+
 pub fn minion_box(cfg: &Config, m: &Minion) -> Aabb {
     let body = &cfg.boss.minions[m.kind as usize].body;
     let hw = body.width * 0.5;

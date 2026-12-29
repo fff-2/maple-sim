@@ -458,12 +458,7 @@ fn tick_mists(cfg: &Config, w: &mut World) {
             m.delay -= 1;
             continue;
         }
-        inside |= body.overlaps(&Aabb {
-            x0: m.x - d.half_width,
-            x1: m.x + d.half_width,
-            y0: m.y - d.half_height,
-            y1: m.y + d.half_height,
-        });
+        inside |= body.overlaps(&d.area(m));
         m.left -= 1;
         if m.left == 0 {
             *slot = None;

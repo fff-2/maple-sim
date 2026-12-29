@@ -524,6 +524,53 @@ fn every_visible_thread_is_observed() {
     assert!(most > 12 && hits > 10, "{most} {hits}");
 }
 
+/// 자리마다 적은 안개는 실제 피해와 같다.
+#[test]
+fn mist_cells_match_the_damage() {
+    let cfg = Arc::new(Config::builtin("basic", None, EnvDef::default()).unwrap());
+    let half = cfg.class.body.width * 0.5;
+    let (mut inside, mut outside) = (0, 0);
+    for seed in 0..40 {
+        let mut e = SimEnv::new(cfg.clone(), seed);
+        for _ in 0..1500 {
+            e.tick(InputFrame::default());
+            let danger = field(&e, "mist_danger");
+            let p = &e.world.player;
+            for (k, d) in danger.iter().enumerate() {
+                let there = p.x + (k as f32 - 16.0) * 28.0;
+                let wall = there < half || there > cfg.boss.arena_width - half;
+                assert_eq!(*d == -1.0, wall);
+                assert!(wall || *d == 0.0 || (0.2..=1.0).contains(d));
+            }
+            let still = p.y == 0.0 && p.vx == 0.0 && p.vy == 0.0;
+            let waiting = e.world.mists.iter().flatten().any(|m| m.delay > 0);
+            let bound = e.world.boss.bound > 0;
+            if !still || waiting || bound || p.hp < 0.1 || p.respawn > 0 || p.iframe > 0 {
+                continue;
+            }
+            let (here, before) = (danger[16], p.hp);
+            e.tick(InputFrame::default());
+            let lost = before - e.world.player.hp;
+            if e.world.player.respawn > 0 {
+                continue; // 그 틱에 큰 공격을 맞고 쓰러졌다
+            }
+            if here > 0.0 {
+                assert!(lost > 0.0016, "seed {seed} {lost}");
+                inside += 1;
+            } else {
+                // 다른 공격은 10% 이상이고, 안개는 한 틱에 0.17%다
+                let fresh = e.world.mists.iter().flatten().any(|m| m.delay > 0);
+                assert!(
+                    fresh || !(0.0001..0.01).contains(&lost),
+                    "seed {seed} {lost}"
+                );
+                outside += 1;
+            }
+        }
+    }
+    assert!(inside > 500 && outside > 5000, "{inside} {outside}");
+}
+
 /// 보스가 기술을 쓰면 0이 되고, 시간이 지나면 1에 가까워진다.
 #[test]
 fn past_events_are_remembered() {
