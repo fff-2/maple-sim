@@ -134,6 +134,29 @@ def test_skull_penalty_is_adjustable():
     assert np.allclose(base - total(defeat=-100.0)[0], 60.0, atol=1e-2)
 
 
+def test_hp_value_scales_the_penalty_when_hurt():
+    hp = {name: i for name, i, _ in maple_sim.obs_layout()}["hp_ratio"]
+
+    def rewards(**kw):
+        sim = maple_sim.VecSim(32, **kw)
+        obs, _ = sim.reset_batch(0)
+        rows = []
+        for _ in range(200):
+            before = obs[:, hp].copy()
+            obs, r, _, _, _ = sim.step_batch(sim.scripted_actions())
+            rows.append((r, obs[:, hp] - before))
+        return [np.stack(x) for x in zip(*rows, strict=True)]
+
+    (soft, change), (hard, _) = rewards(), rewards(hp_value=16.0)
+    # 촛불이 없는 첫 피격까지는 HP 변화에만 비례한다
+    first = [np.flatnonzero(change[:, i] < -0.05)[0] for i in range(32) if (change[:, i] < -0.05).any()]
+    who = [i for i in range(32) if (change[:, i] < -0.05).any()]
+    assert len(who) > 5
+    lost = np.array([change[t, i] for t, i in zip(first, who, strict=True)])
+    extra = np.array([hard[t, i] - soft[t, i] for t, i in zip(first, who, strict=True)])
+    assert np.median(np.abs(extra - 8.0 * lost)) < 0.02
+
+
 def test_bad_arguments():
     with pytest.raises(ValueError):
         maple_sim.VecSim(0)
@@ -149,6 +172,8 @@ def test_bad_arguments():
         maple_sim.VecSim(1, skull_lost=1.0)
     with pytest.raises(ValueError):
         maple_sim.VecSim(1, defeat=1.0)
+    with pytest.raises(ValueError):
+        maple_sim.VecSim(1, hp_value=-1.0)
     with pytest.raises(ValueError):
         maple_sim.VecSim(1, heal_bonus=-1.0)
     with pytest.raises(ValueError):

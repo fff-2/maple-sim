@@ -247,7 +247,7 @@ impl VecSim {
 #[pymethods]
 impl VecSim {
     #[new]
-    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, job="basic", cooldown_cut=None, gamma=None, skull_lost=None, defeat=None, heal_bonus=None, late_start=(0.0, 1.0), altar_start=(0.0, 0), threads=None))]
+    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, job="basic", cooldown_cut=None, gamma=None, skull_lost=None, defeat=None, hp_value=None, heal_bonus=None, late_start=(0.0, 1.0), altar_start=(0.0, 0), threads=None))]
     #[allow(clippy::too_many_arguments)] // Python에서는 이름으로 넘긴다
     fn new(
         num_envs: usize,
@@ -258,6 +258,7 @@ impl VecSim {
         gamma: Option<f64>,
         skull_lost: Option<f64>,
         defeat: Option<f64>,
+        hp_value: Option<f64>,
         heal_bonus: Option<f64>,
         late_start: (f64, f64),
         altar_start: (f64, u32),
@@ -289,6 +290,12 @@ impl VecSim {
             }
             env.reward.death = v;
             env.reward.timeout = v;
+        }
+        if let Some(v) = hp_value {
+            if !(v.is_finite() && v >= 0.0) {
+                return Err(PyValueError::new_err("hp_value는 0 이상"));
+            }
+            env.reward.hp_value = v;
         }
         if let Some(v) = heal_bonus {
             if !(v.is_finite() && v >= 0.0) {
