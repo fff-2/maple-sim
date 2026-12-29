@@ -236,3 +236,11 @@ def test_bad_arguments():
     for bad in ([0], [0, 99], [0, -1]):
         with pytest.raises(ValueError):
             sim.step_batch(np.array(bad, dtype=np.int64))
+
+
+def test_many_battles_do_not_overflow_the_stack():
+    # 일을 나누는 재귀가 깊어지면 스레드의 스택이 넘쳐 프로세스가 죽던 문제
+    sim = maple_sim.VecSim(16384, seed=1, threads=12)
+    sim.reset_batch(1)
+    for _ in range(40):
+        sim.step_batch(np.zeros(16384, dtype=np.int64))

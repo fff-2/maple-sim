@@ -293,6 +293,10 @@ impl Slot {
     }
 
     /// 한 스텝 진행한다. 끝나면 기록을 남기고 `stride`만큼 떨어진 시드로 다시 시작한다.
+    ///
+    /// 합쳐지면 안 된다. rayon이 일을 나누는 재귀 함수에 합쳐지면 한 단계마다 스택을 약 96KB씩 써서,
+    /// 전투가 많을 때 스택이 넘친다.
+    #[inline(never)]
     fn step(&mut self, action: ActionId, stride: u64, starts: Starts) -> (f32, Option<Finished>) {
         let respawning = self.env.world.player.respawn > 0;
         let r = self.env.step(action);
