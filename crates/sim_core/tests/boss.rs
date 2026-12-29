@@ -522,6 +522,30 @@ fn lotus_and_damien_expire_and_hurt() {
     }
 }
 
+/// 안개는 벽에 붙어서도 생긴다. 구석에 서 있어도 가운데 못지않게 덮인다.
+#[test]
+fn mist_also_appears_at_the_walls() {
+    let mut e = quiet();
+    let w = e.config().boss.arena_width;
+    let half = e.config().boss.mist.as_ref().unwrap().half_width;
+    let mut xs = vec![];
+    for _ in 0..600 {
+        // 무작위로 생긴 것만 보려고 플레이어를 가운데 고정한다
+        e.world.player.x = w * 0.5;
+        e.world.player.hp = 1.0;
+        e.world.mists = Default::default();
+        e.world.mist_left = 1;
+        e.tick(Default::default());
+        let m = e.world.mists.iter().flatten().next().unwrap();
+        if (m.x - w * 0.5).abs() > 5.0 {
+            xs.push(m.x);
+        }
+    }
+    assert!(xs.iter().all(|x| (0.0..=w).contains(x)));
+    let near = |a: f32| xs.iter().filter(|x| (*x - a).abs() < half).count();
+    assert!(near(0.0) > 10 && near(w) > 10, "{} {}", near(0.0), near(w));
+}
+
 #[test]
 fn mist_deals_ten_percent_per_second() {
     let mut e = quiet();
