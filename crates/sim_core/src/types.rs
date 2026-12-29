@@ -814,13 +814,18 @@ pub struct RewardDef {
     /// 보스 HP 100%를 깎았을 때의 누적 보상
     pub damage_total: f64,
     pub time_per_step: f64,
-    pub skull_reddened: f64,
     pub skull_lost: f64,
-    pub skull_purified: f64,
     pub clear: f64,
     /// 남은 시간 비율에 곱하는 추가 보너스
     pub clear_time_bonus: f64,
     pub death: f64,
+    /// 제한시간 초과도 실패다
+    pub timeout: f64,
+    /// 상태 점수: HP 100%의 가치와 빨간 해골 하나의 가치. 스텝마다 점수의 변화량을 보상에 더한다.
+    pub hp_value: f64,
+    pub red_skull: f64,
+    /// 상태 점수의 할인율. 학습의 할인율과 같아야 최적 정책이 바뀌지 않는다.
+    pub shaping_gamma: f64,
 }
 
 impl Default for RewardDef {
@@ -828,12 +833,14 @@ impl Default for RewardDef {
         Self {
             damage_total: 100.0,
             time_per_step: -0.003,
-            skull_reddened: -3.0,
             skull_lost: -8.0,
-            skull_purified: 2.5,
             clear: 50.0,
             clear_time_bonus: 50.0,
             death: -40.0,
+            timeout: -40.0,
+            hp_value: 8.0,
+            red_skull: -3.0,
+            shaping_gamma: 0.999,
         }
     }
 }
@@ -1186,10 +1193,8 @@ pub enum Outcome {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StepResult {
     pub reward: f64,
-    /// 클리어 또는 사망
+    /// 전투가 끝났는지. 제한시간은 규칙의 일부이고 관측에도 있으므로 시간 초과도 끝이다.
     pub terminated: bool,
-    /// 제한시간 초과
-    pub truncated: bool,
     pub outcome: Outcome,
 }
 

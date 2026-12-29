@@ -11,7 +11,7 @@ impl GimmickState {
     pub fn new(cfg: &Config, w: &mut World) -> Self {
         match &cfg.boss.gimmick {
             GimmickDef::None => GimmickState::None,
-            GimmickDef::VerusHilla(d) => GimmickState::VerusHilla(VerusHillaState::new(d, w)),
+            GimmickDef::VerusHilla(d) => GimmickState::VerusHilla(VerusHillaState::new(d, cfg, w)),
         }
     }
 
@@ -50,6 +50,19 @@ impl GimmickState {
     /// 기믹 때문에 패배했는지.
     pub fn is_defeat(&self) -> bool {
         matches!(self, GimmickState::VerusHilla(s) if s.green == 0)
+    }
+
+    /// 상태 점수. 다치지 않고 빨간 해골도 없으면 0이고, 나쁠수록 작다.
+    pub fn potential(&self, cfg: &Config, w: &World) -> f64 {
+        let r = &cfg.env.reward;
+        let hurt = (w.player.hp as f64 - 1.0) * r.hp_value;
+        match (self, &cfg.boss.gimmick) {
+            (GimmickState::VerusHilla(s), GimmickDef::VerusHilla(d)) => {
+                // 정화하면 0으로 돌아가므로, 정화에 가까울수록 0에 가깝게 본다
+                (hurt + s.red as f64 * r.red_skull) * (1.0 - s.purify_progress(d))
+            }
+            _ => hurt,
+        }
     }
 
     /// 항상 같은 개수의 칸을 쓴다. 해당 기믹이 없으면 0으로 채운다.

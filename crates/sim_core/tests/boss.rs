@@ -150,7 +150,7 @@ fn scythe_with_no_green_is_deca_out() {
     s.scythe_left = 1;
     let r = e.step(ActionId::Idle);
     assert_eq!(r.outcome, Outcome::DecaOut);
-    assert!(r.terminated && !r.truncated);
+    assert!(r.terminated);
     assert!(r.reward < -50.0, "{}", r.reward);
 }
 

@@ -14,7 +14,7 @@ use std::sync::Arc;
 pub const OBS_DIM: usize = 31
     + 11
     + MAX_PATTERNS
-    + 7
+    + 9
     + THREAD_SLOTS * 4
     + ZONE_SLOTS * 6
     + MINION_SLOTS * 4
@@ -143,7 +143,15 @@ impl SimEnv {
     }
 
     pub fn reset(&mut self, seed: u64) {
+        self.reset_at(seed, 1.0);
+    }
+
+    /// 보스 HP가 `hp_ratio`만큼 남은 시점부터 시작한다. 남은 시간도 같은 비율이다 (후반 연습용).
+    pub fn reset_at(&mut self, seed: u64, hp_ratio: f64) {
         self.world = World::new(&self.cfg, seed);
+        self.world.boss.hp *= hp_ratio;
+        let limit = self.cfg.boss.time_limit_frames;
+        self.world.frame = limit - (limit as f64 * hp_ratio) as u32;
         self.gimmick = GimmickState::new(&self.cfg, &mut self.world);
         self.outcome = Outcome::Running;
     }
@@ -175,6 +183,7 @@ impl SimEnv {
             return self.result(0.0);
         }
         let action = self.masked(action);
+        let before = self.gimmick.potential(&self.cfg, &self.world);
         self.world.stats = StepStats::default();
         self.world.events.clear();
         for k in 0..self.cfg.env.frame_skip {
@@ -183,7 +192,7 @@ impl SimEnv {
                 break;
             }
         }
-        let r = self.reward();
+        let r = self.reward(before);
         self.result(r)
     }
 
@@ -249,30 +258,32 @@ impl SimEnv {
         1.0 - self.world.frame as f64 / self.cfg.boss.time_limit_frames as f64
     }
 
-    fn reward(&self) -> f64 {
+    /// `before`는 스텝을 시작할 때의 상태 점수. 끝난 뒤의 점수는 0이라야 합계가 원래 보상과 같다.
+    fn reward(&self, before: f64) -> f64 {
         let r = &self.cfg.env.reward;
         let s = &self.world.stats;
         let terminal = match self.outcome {
             Outcome::Clear => r.clear + r.clear_time_bonus * self.time_left_ratio(),
             Outcome::Dead | Outcome::DecaOut => r.death,
-            Outcome::Running | Outcome::Timeout => 0.0,
+            Outcome::Timeout => r.timeout,
+            Outcome::Running => 0.0,
+        };
+        let after = match self.outcome {
+            Outcome::Running => self.gimmick.potential(&self.cfg, &self.world),
+            _ => 0.0,
         };
         s.damage / self.cfg.boss.hp * r.damage_total
             + r.time_per_step
-            + s.reddened as f64 * r.skull_reddened
             + s.lost as f64 * r.skull_lost
-            + s.purified as f64 * r.skull_purified
+            + r.shaping_gamma * after
+            - before
             + terminal
     }
 
     fn result(&self, reward: f64) -> StepResult {
         StepResult {
             reward,
-            terminated: matches!(
-                self.outcome,
-                Outcome::Clear | Outcome::Dead | Outcome::DecaOut
-            ),
-            truncated: self.outcome == Outcome::Timeout,
+            terminated: self.outcome != Outcome::Running,
             outcome: self.outcome,
         }
     }
@@ -361,7 +372,7 @@ impl SimEnv {
             b.bind_resist as f32 / cfg.boss.bind_resist_frames.max(1) as f32,
         );
 
-        // ── 기믹 (7 + 실 4×4) ──
+        // ── 기믹 (9 + 실 4×4) ──
         self.gimmick.write_obs(cfg, w, out);
 
         // ── 공격 범위: 판정이 빠른 순. 존재, 양 끝 위치, 양 끝 높이, 남은 시간 ──

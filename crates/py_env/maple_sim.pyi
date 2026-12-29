@@ -19,9 +19,14 @@ class Episode(TypedDict):
     seed: int
     obs: NDArray[np.float32]
     outcome: str
-    truncated: bool
     seconds: float
     boss_hp: float
+    start_hp: float
+    thread_hits: int
+    purifies: int
+    healed: float
+    skulls_lost: int
+    deaths: int
 
 class VecSim:
     num_envs: int
@@ -31,9 +36,13 @@ class VecSim:
         seed: int = 0,
         damage_mult: float = 1.0,
         cooldown_cut: tuple[float, float] | None = None,
+        gamma: float | None = None,
+        late_start: tuple[float, float] = (0.0, 1.0),
         threads: int | None = None,
     ) -> None:
-        """`cooldown_cut`은 (퍼센트, 초). `threads`를 비우면 코어 수에 맞춘다."""
+        """`cooldown_cut`은 (퍼센트, 초). `gamma`는 학습의 할인율과 같아야 한다.
+        `late_start`는 (보스 HP가 줄어든 시점부터 시작할 비율, 그때의 가장 낮은 HP).
+        `threads`를 비우면 코어 수에 맞춘다."""
 
     def reset_batch(self, seed: int | None = None) -> tuple[NDArray[np.float32], NDArray[np.bool_]]:
         """모든 전투를 새로 시작하고 (관측, 마스크)를 돌려준다."""

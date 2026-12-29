@@ -104,6 +104,10 @@ impl Config {
         ensure(env.frame_skip >= 1, || "frame_skip은 1 이상".into())?;
 
         ensure(pos(env.damage_mult), || "damage_mult는 양수".into())?;
+        let gamma = env.reward.shaping_gamma;
+        ensure(gamma > 0.0 && gamma <= 1.0, || {
+            "shaping_gamma는 0 초과 1 이하".into()
+        })?;
         link_patterns(&mut boss)?;
         if let Some(cut) = class.cooldown_cut.take() {
             for s in class.skills.iter_mut().filter(|s| !s.no_cooldown_cut) {

@@ -30,8 +30,8 @@ fn next_volley(t: &ThreadDef, w: &mut World) -> u32 {
 }
 
 impl VerusHillaState {
-    pub fn new(d: &VerusHillaDef, w: &mut World) -> Self {
-        let period = scythe_period(d, 1.0);
+    pub fn new(d: &VerusHillaDef, cfg: &Config, w: &mut World) -> Self {
+        let period = scythe_period(d, w.boss_hp_ratio(cfg));
         let mut s = Self {
             green: d.skulls,
             red: 0,
@@ -48,6 +48,15 @@ impl VerusHillaState {
         };
         s.reset_candles(d);
         s
+    }
+
+    /// 정화까지의 진행도(0~1). 촛불을 다 켜면 0.6, 나머지는 제단 해제.
+    pub fn purify_progress(&self, d: &VerusHillaDef) -> f64 {
+        let candles = self.candles as f64 / self.candles_needed.max(1) as f64;
+        let taps = self
+            .altar
+            .map_or(0.0, |a| a.taps as f64 / d.altar.taps as f64);
+        0.6 * candles + 0.4 * taps
     }
 
     /// 사망: 해골 1개를 잃는다. 빨간 해골이 있으면 그것부터 쓴다.
@@ -279,6 +288,8 @@ pub fn write_obs<S: ObsSink>(
         out.put_all("altar_active", &[0.0]);
         out.put_all("altar_rel_x", &[0.0]);
         out.put_all("altar_progress", &[0.0]);
+        out.put_all("thread_immunity", &[0.0]);
+        out.put_all("fragment_timer", &[0.0]);
         out.put_all("threads", &[0.0; THREAD_SLOTS * 4]);
         return;
     };
@@ -300,6 +311,15 @@ pub fn write_obs<S: ObsSink>(
     out.put(
         "altar_progress",
         s.altar.map_or(0.0, |a| a.taps as f32 / d.altar.taps as f32),
+    );
+    let t = &d.threads;
+    out.put(
+        "thread_immunity",
+        s.thread_immunity as f32 / t.hit_immunity.max(1) as f32,
+    );
+    out.put(
+        "fragment_timer",
+        s.fragments_left as f32 / t.fragments.delay.max(1) as f32,
     );
 
     // 플레이어 발 높이에서의 수평 거리로 가까운 순서를 정한다.

@@ -220,11 +220,14 @@ fn reward_components_add_up() {
     let mut e = quiet();
     assert!((e.step(ActionId::Idle).reward + 0.003).abs() < 1e-12);
 
+    // 빨간 해골 하나와 촛불 3분의 1: -3 × (1 - 0.2)
     drop_thread(&mut e, 0);
-    assert!((e.step(ActionId::Idle).reward + 3.003).abs() < 1e-12);
+    let red = -3.0 * 0.8;
+    assert!((e.step(ActionId::Idle).reward - (0.999 * red - 0.003)).abs() < 1e-9);
 
+    // 영구히 잃으면 -8. 빨간 해골에 매긴 점수는 돌려받는다.
     hilla(&mut e).scythe_left = 1;
-    assert!((e.step(ActionId::Idle).reward + 8.003).abs() < 1e-12);
+    assert!((e.step(ActionId::Idle).reward - (-8.003 - red)).abs() < 1e-9);
 
     let mut e = dummy();
     e.world.player.resource = 0.0;
@@ -251,8 +254,102 @@ fn clear_and_timeout() {
     let mut e = quiet();
     e.world.frame = e.config().boss.time_limit_frames - 1;
     let r = e.step(ActionId::Idle);
-    assert!(r.truncated && !r.terminated);
-    assert!((r.reward + 0.003).abs() < 1e-12);
+    assert!(r.terminated && r.outcome == Outcome::Timeout);
+    assert!((r.reward + 40.003).abs() < 1e-12);
+}
+
+/// 실에 `n`번 맞고 제단을 풀 때까지의 상태 점수 변화.
+fn purify_gain(hp: f32) -> f64 {
+    let mut e = quiet();
+    e.world.player.hp = hp;
+    let phi = |e: &SimEnv| e.gimmick.potential(e.config(), &e.world);
+    let start = phi(&e);
+    for _ in 0..3 {
+        hilla(&mut e).thread_immunity = 0;
+        drop_thread(&mut e, 0);
+        wait(&mut e, 1);
+        // 뒤따라 떨어지는 조각은 여기서 보지 않는다
+        hilla(&mut e).fragments_left = 0;
+    }
+    assert_eq!(hilla(&mut e).red, 3);
+    wait_until(&mut e, 400, |e| {
+        matches!(&e.gimmick, GimmickState::VerusHilla(s) if s.altar.is_some())
+            && e.world.player.stun == 0
+    });
+    let x = hilla(&mut e).altar.unwrap().x;
+    e.world.player.x = x;
+    let mut last = phi(&e);
+    for _ in 0..15 {
+        press(&mut e, ActionId::Interact);
+        assert!(phi(&e) > last, "두드릴 때마다 좋아진다");
+        last = phi(&e);
+    }
+    assert_eq!((hilla(&mut e).red, e.world.player.hp), (0, 1.0));
+    phi(&e) - start
+}
+
+#[test]
+fn purifying_pays_only_when_hp_was_low() {
+    assert!((purify_gain(0.3) - 5.6).abs() < 1e-5);
+    assert!(purify_gain(1.0).abs() < 1e-9);
+}
+
+/// 상태 점수를 더해도 할인 합계는 그대로다. 그래서 점수만 버는 정책이 생기지 않는다.
+#[test]
+fn shaping_keeps_the_discounted_return() {
+    let run = |shaped: bool, seed: u64| {
+        let mut cfg = Config::default_adele_hilla();
+        if !shaped {
+            cfg.env.reward.hp_value = 0.0;
+            cfg.env.reward.red_skull = 0.0;
+        }
+        let gamma = cfg.env.reward.shaping_gamma;
+        let mut e = SimEnv::new(Arc::new(cfg), seed);
+        let mut rng = SimRng::new(seed);
+        let (mut total, mut weight, mut extra) = (0.0, 1.0, false);
+        while e.outcome == Outcome::Running {
+            let r = e.step(random_valid(&e, &mut rng));
+            extra |= r.reward.abs() > 1.0;
+            total += weight * r.reward;
+            weight *= gamma;
+        }
+        assert!(extra);
+        total
+    };
+    for seed in 0..20 {
+        let (a, b) = (run(true, seed), run(false, seed));
+        assert!((a - b).abs() < 1e-6, "seed {seed}: {a} {b}");
+    }
+}
+
+/// 죽으면 HP가 다시 차지만, 다칠 때 잃은 점수까지 합치면 해골 하나(-8)만큼 손해다.
+#[test]
+fn dying_costs_a_skull_in_total() {
+    for hp in [0.01, 0.1] {
+        let mut e = quiet();
+        e.world.player.hp = hp;
+        e.world.boss.actor.x = e.world.player.x - 100.0;
+        let hurt = e.gimmick.potential(e.config(), &e.world);
+        arm(&mut e, "downward_slash", 1.0);
+        let r = e.step(ActionId::Idle).reward;
+        assert_eq!(hilla(&mut e).green, 4, "죽어서 해골을 잃었다");
+        // 그사이 자동 스킬이 준 피해는 뺀다
+        let dealt = e.world.stats.damage / e.config().boss.hp * 100.0;
+        assert!((hurt + r - dealt + 8.003).abs() < 1e-6, "{hurt} {r}");
+    }
+}
+
+#[test]
+fn late_start_matches_time_and_scythe() {
+    let mut e = quiet();
+    e.reset_at(3, 0.4);
+    let c = e.config().clone();
+    assert!((e.world.boss.hp / c.boss.hp - 0.4).abs() < 1e-9);
+    assert_eq!(e.world.frame, 21_600);
+    assert_eq!(hilla(&mut e).scythe_left, 7500);
+    e.reset(3);
+    assert_eq!((e.world.frame, hilla(&mut e).scythe_left), (0, 9000));
+    assert!(e == SimEnv::new(Arc::new(c), 3));
 }
 
 #[test]

@@ -45,7 +45,9 @@ def test_finished_env_restarts_with_a_new_seed():
     for e in episodes:
         assert e["obs"].shape == (maple_sim.OBS_DIM,)
         assert e["outcome"] in {"clear", "dead", "deca_out", "timeout"}
-        assert e["truncated"] == (e["outcome"] == "timeout")
+        assert e["start_hp"] == 1.0
+        assert e["deaths"] <= e["skulls_lost"] <= 5
+        assert e["healed"] <= e["purifies"] <= e["thread_hits"]
         assert e["seconds"] > 0
         n = first[e["env"]] = first.get(e["env"], -1) + 1
         assert e["seed"] == e["env"] + 4 * n
@@ -65,11 +67,27 @@ def test_damage_mult_and_cooldown_cut_are_applied():
     assert boss_hp(cooldown_cut=(0.0, 0.0)) != boss_hp(cooldown_cut=(20.0, 10.0))
 
 
+def test_late_start_is_seeded_and_in_range():
+    def starts(**kw):
+        _, episodes = play(maple_sim.VecSim(64, **kw), 2500)
+        return {e["seed"]: e["start_hp"] for e in episodes}
+
+    hps = starts(late_start=(0.5, 0.2))
+    late = [h for h in hps.values() if h < 1.0]
+    assert 0.3 < len(late) / len(hps) < 0.7
+    assert min(late) >= 0.2 and max(late) > 0.8
+    assert hps == starts(late_start=(0.5, 0.2), threads=1)
+
+
 def test_bad_arguments():
     with pytest.raises(ValueError):
         maple_sim.VecSim(0)
     with pytest.raises(ValueError):
         maple_sim.VecSim(1, damage_mult=-1.0)
+    with pytest.raises(ValueError):
+        maple_sim.VecSim(1, gamma=1.5)
+    with pytest.raises(ValueError):
+        maple_sim.VecSim(1, late_start=(0.5, 0.0))
     sim = maple_sim.VecSim(2)
     for bad in ([0], [0, 99], [0, -1]):
         with pytest.raises(ValueError):

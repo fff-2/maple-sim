@@ -7,6 +7,7 @@ use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 use rayon::prelude::*;
 use sim_core::scripted::full_dps_action;
+use sim_core::world::SimRng;
 use sim_core::{
     ActionId, Config, CooldownCut, EnvDef, Outcome, SimEnv, NUM_ACTIONS as N_ACT, OBS_DIM as N_OBS,
     TICK_HZ,
@@ -22,17 +23,87 @@ struct Finished {
     outcome: Outcome,
     seconds: f64,
     boss_hp: f32,
+    start_hp: f64,
+    tally: Tally,
+}
+
+/// 전투 하나에서 일어난 일의 횟수. 보상식이 바뀌어도 행동을 비교할 수 있게 따로 센다.
+#[derive(Clone, Copy, Default)]
+struct Tally {
+    thread_hits: u32,
+    purifies: u32,
+    /// 정화로 회복한 HP의 합 (1.0 = 100%)
+    healed: f32,
+    skulls_lost: u32,
+    deaths: u32,
+}
+
+/// 보스 HP가 줄어든 시점부터 시작하는 전투의 비율과, 그때의 가장 낮은 HP.
+#[derive(Clone, Copy)]
+struct LateStart {
+    chance: f64,
+    min_hp: f64,
+}
+
+impl LateStart {
+    /// 시드만으로 정해지므로 같은 시드는 항상 같은 시점에서 시작한다.
+    fn pick(&self, seed: u64) -> f64 {
+        let mut rng = SimRng::new(seed ^ 0x6c61_7465);
+        if (rng.unit() as f64) < self.chance {
+            rng.range(self.min_hp as f32, 1.0) as f64
+        } else {
+            1.0
+        }
+    }
 }
 
 struct Slot {
     env: SimEnv,
     seed: u64,
+    start_hp: f64,
+    start_frame: u32,
+    tally: Tally,
 }
 
 impl Slot {
+    fn new(cfg: Arc<Config>, seed: u64, late: LateStart) -> Self {
+        let mut slot = Self {
+            env: SimEnv::new(cfg, seed),
+            seed,
+            start_hp: 1.0,
+            start_frame: 0,
+            tally: Tally::default(),
+        };
+        slot.reset(seed, late);
+        slot
+    }
+
+    fn reset(&mut self, seed: u64, late: LateStart) {
+        self.seed = seed;
+        self.start_hp = late.pick(seed);
+        self.env.reset_at(seed, self.start_hp);
+        self.start_frame = self.env.world.frame;
+        self.tally = Tally::default();
+    }
+
+    fn count(&mut self, hp: f32, respawning: bool) {
+        let w = &self.env.world;
+        let t = &mut self.tally;
+        t.thread_hits += w.stats.reddened;
+        t.skulls_lost += w.stats.lost;
+        if w.stats.purified > 0 {
+            t.purifies += 1;
+            t.healed += (w.player.hp - hp).max(0.0);
+        }
+        t.deaths += (!respawning && w.player.respawn > 0) as u32;
+    }
+
     /// 한 스텝 진행한다. 끝나면 기록을 남기고 `stride`만큼 떨어진 시드로 다시 시작한다.
-    fn step(&mut self, action: ActionId, stride: u64) -> (f32, Option<Finished>) {
+    fn step(&mut self, action: ActionId, stride: u64, late: LateStart) -> (f32, Option<Finished>) {
+        let p = &self.env.world.player;
+        let (hp, respawning) = (p.hp, p.respawn > 0);
         let r = self.env.step(action);
+        self.count(hp, respawning);
         if r.outcome == Outcome::Running {
             return (r.reward as f32, None);
         }
@@ -40,11 +111,12 @@ impl Slot {
             seed: self.seed,
             obs: self.env.obs(),
             outcome: r.outcome,
-            seconds: self.env.world.frame as f64 / TICK_HZ as f64,
+            seconds: (self.env.world.frame - self.start_frame) as f64 / TICK_HZ as f64,
             boss_hp: self.env.world.boss_hp_ratio(self.env.config()),
+            start_hp: self.start_hp,
+            tally: self.tally,
         };
-        self.seed = self.seed.wrapping_add(stride);
-        self.env.reset(self.seed);
+        self.reset(self.seed.wrapping_add(stride), late);
         (r.reward as f32, Some(done))
     }
 }
@@ -70,6 +142,7 @@ type Batch<'py> = (
 #[pyclass]
 struct VecSim {
     slots: Vec<Slot>,
+    late: LateStart,
     pool: rayon::ThreadPool,
 }
 
@@ -102,21 +175,33 @@ impl VecSim {
 #[pymethods]
 impl VecSim {
     #[new]
-    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, cooldown_cut=None, threads=None))]
+    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, cooldown_cut=None, gamma=None, late_start=(0.0, 1.0), threads=None))]
     fn new(
         num_envs: usize,
         seed: u64,
         damage_mult: f64,
         cooldown_cut: Option<(f64, f64)>,
+        gamma: Option<f64>,
+        late_start: (f64, f64),
         threads: Option<usize>,
     ) -> PyResult<Self> {
         if num_envs == 0 {
             return Err(PyValueError::new_err("num_envs는 1 이상"));
         }
-        let env = EnvDef {
+        let (chance, min_hp) = late_start;
+        if !(0.0..=1.0).contains(&chance) || !(min_hp > 0.0 && min_hp <= 1.0) {
+            return Err(PyValueError::new_err(
+                "late_start는 (0~1 비율, 0 초과 1 이하 HP)",
+            ));
+        }
+        let late = LateStart { chance, min_hp };
+        let mut env = EnvDef {
             damage_mult,
             ..Config::default_adele_hilla().env
         };
+        if let Some(g) = gamma {
+            env.reward.shaping_gamma = g;
+        }
         let cut = cooldown_cut.map(|(percent, seconds)| CooldownCut { percent, seconds });
         let cfg =
             Config::adele_hilla(cut, env).map_err(|e| PyValueError::new_err(e.to_string()))?;
@@ -126,15 +211,9 @@ impl VecSim {
             .build()
             .map_err(|e| PyValueError::new_err(e.to_string()))?;
         let slots = (0..num_envs as u64)
-            .map(|i| {
-                let seed = seed.wrapping_add(i);
-                Slot {
-                    env: SimEnv::new(cfg.clone(), seed),
-                    seed,
-                }
-            })
+            .map(|i| Slot::new(cfg.clone(), seed.wrapping_add(i), late))
             .collect();
-        Ok(Self { slots, pool })
+        Ok(Self { slots, late, pool })
     }
 
     #[getter]
@@ -149,12 +228,13 @@ impl VecSim {
         seed: Option<u64>,
     ) -> (Bound<'py, PyArray2<f32>>, Bound<'py, PyArray2<bool>>) {
         let stride = self.slots.len() as u64;
+        let late = self.late;
         for (i, s) in self.slots.iter_mut().enumerate() {
-            s.seed = match seed {
+            let seed = match seed {
                 Some(base) => base.wrapping_add(i as u64),
                 None => s.seed.wrapping_add(stride),
             };
-            s.env.reset(s.seed);
+            s.reset(seed, late);
         }
         let (obs, mask) = py.detach(|| self.observe());
         (obs.into_pyarray(py), mask.into_pyarray(py))
@@ -177,13 +257,13 @@ impl VecSim {
             })?;
         let (results, obs, mask) = py.detach(|| {
             let mut results = Vec::with_capacity(n);
-            let slots = &mut self.slots;
+            let (slots, late) = (&mut self.slots, self.late);
             self.pool.install(|| {
                 slots
                     .par_iter_mut()
                     .zip(&actions)
                     .with_min_len(Self::CHUNK)
-                    .map(|(s, &a)| s.step(a, n as u64))
+                    .map(|(s, &a)| s.step(a, n as u64, late))
                     .collect_into_vec(&mut results);
             });
             let (obs, mask) = self.observe();
@@ -197,9 +277,14 @@ impl VecSim {
             d.set_item("seed", f.seed)?;
             d.set_item("obs", PyArray1::from_slice(py, &f.obs))?;
             d.set_item("outcome", outcome_name(f.outcome))?;
-            d.set_item("truncated", f.outcome == Outcome::Timeout)?;
             d.set_item("seconds", f.seconds)?;
             d.set_item("boss_hp", f.boss_hp)?;
+            d.set_item("start_hp", f.start_hp)?;
+            d.set_item("thread_hits", f.tally.thread_hits)?;
+            d.set_item("purifies", f.tally.purifies)?;
+            d.set_item("healed", f.tally.healed)?;
+            d.set_item("skulls_lost", f.tally.skulls_lost)?;
+            d.set_item("deaths", f.tally.deaths)?;
             episodes.append(d)?;
         }
         let rewards: Vec<f32> = results.iter().map(|r| r.0).collect();
