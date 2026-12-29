@@ -106,9 +106,9 @@ fn altar_appears_after_three_candles_and_purifies_all() {
     assert_eq!(e.world.player.hp, 1.0);
 }
 
-/// 맞아서 굳어 있거나, 공격 중이거나, 공중이어도 제단 위라면 누를 수 있다.
+/// 맞아서 굳어 있거나 공격 중이어도 제단 위라면 누를 수 있다. 공중에서는 안 된다.
 #[test]
-fn altar_can_be_tapped_at_any_moment() {
+fn altar_can_be_tapped_while_stunned_or_attacking() {
     let mut e = hit_n(3);
     wait_until(
         &mut e,
@@ -140,8 +140,8 @@ fn altar_can_be_tapped_at_any_moment() {
         press(&mut e, ActionId::Interact);
     }
     assert!(!e.world.player.grounded);
-    assert!(hilla(&mut e).altar.is_none(), "공중");
-    assert_eq!(e.world.player.hp, 1.0);
+    assert!(!can(&e, ActionId::Interact));
+    assert_eq!(hilla(&mut e).altar.unwrap().taps, 10, "공중");
 }
 
 /// 해제한 뒤 6초 동안은 맞아도 HP가 그대로다. 경직과 밀림은 받는다.

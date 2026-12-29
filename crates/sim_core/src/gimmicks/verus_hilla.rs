@@ -255,10 +255,12 @@ impl VerusHillaState {
         boss::leave(cfg, w, d.scythe_away, d.scythe_guard);
     }
 
-    /// 제단 위에만 있으면 언제든 누를 수 있다. 경직, 시전, 공중도 막지 않는다.
+    /// 땅을 딛고 제단 위에 있으면 누를 수 있다. 경직과 시전은 막지 않는다.
     pub fn can_interact(&self, d: &VerusHillaDef, w: &World) -> bool {
-        self.altar
-            .is_some_and(|a| (a.x - w.player.x).abs() <= d.altar.radius)
+        w.player.grounded
+            && self
+                .altar
+                .is_some_and(|a| (a.x - w.player.x).abs() <= d.altar.radius)
     }
 
     pub fn interact(&mut self, d: &VerusHillaDef, w: &mut World) {
