@@ -431,3 +431,12 @@ pub fn write_more_obs<S: ObsSink>(
         out.put("thread_danger", v);
     }
 }
+
+/// 제단이 사라지기까지 남은 시간.
+pub fn write_last_obs<S: ObsSink>(pair: Option<(&VerusHillaState, &VerusHillaDef)>, out: &mut S) {
+    let left = pair.and_then(|(s, d)| {
+        let altar = s.altar?;
+        Some(altar.life as f32 / d.altar.lifetime.max(1) as f32)
+    });
+    out.put("altar_left", left.unwrap_or(0.0));
+}

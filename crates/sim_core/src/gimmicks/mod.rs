@@ -92,6 +92,11 @@ impl GimmickState {
         verus_hilla::write_more_obs(self.verus_hilla(cfg), cfg, w, out);
     }
 
+    /// 그 뒤에 더한 항목.
+    pub fn write_last_obs<S: ObsSink>(&self, cfg: &Config, out: &mut S) {
+        verus_hilla::write_last_obs(self.verus_hilla(cfg), out);
+    }
+
     fn verus_hilla<'a>(
         &'a self,
         cfg: &'a Config,

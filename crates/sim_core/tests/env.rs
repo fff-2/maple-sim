@@ -545,3 +545,52 @@ fn past_events_are_remembered() {
     assert!(field(&e, "threads_ago")[0] < 0.6);
     assert!(field(&e, "mist_ago")[0] < 0.6);
 }
+
+#[test]
+fn hidden_countdowns_are_not_observed() {
+    let cfg = Arc::new(Config::builtin("basic", None, EnvDef::default()).unwrap());
+    let mut e = SimEnv::new(cfg, 3);
+    let (mut idle, mut acting) = (0, 0);
+    for _ in 0..3000 {
+        e.tick(InputFrame::default());
+        let a = &e.world.boss.actor;
+        let shown = field(&e, "boss_pattern_timer")[0];
+        if a.phase == BossPhase::Idle {
+            assert_eq!(shown, 0.0);
+            idle += (a.left > 0) as u32;
+        } else {
+            assert_eq!(shown, a.left as f32 / 120.0);
+            acting += 1;
+        }
+    }
+    assert!(idle > 0 && acting > 0);
+}
+
+#[test]
+fn altar_time_and_revives_are_observed() {
+    let cfg = Arc::new(Config::builtin("basic", None, EnvDef::default()).unwrap());
+    let mut e = SimEnv::new(cfg, 3);
+    assert_eq!(field(&e, "altar_left")[0], 0.0);
+    e.start_near_altar(AltarStart {
+        player_hp: 0.3,
+        skulls: 4,
+        missing: 0,
+    });
+    let mut seen = Vec::new();
+    for _ in 0..240 {
+        e.tick(InputFrame::default());
+        if field(&e, "altar_active")[0] == 1.0 {
+            seen.push(field(&e, "altar_left")[0]);
+        }
+    }
+    assert!(seen.len() > 1 && seen[0] > 0.9);
+    assert!(seen.windows(2).all(|v| v[1] < v[0]));
+    let first = |e: &SimEnv| e.world.minions.iter().flatten().any(|m| m.revives > 0);
+    for _ in 0..6000 {
+        e.tick(InputFrame::default());
+        if first(&e) {
+            break;
+        }
+    }
+    assert!(first(&e) && field(&e, "minion_revives").iter().any(|v| *v > 0.0));
+}

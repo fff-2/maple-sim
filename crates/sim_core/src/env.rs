@@ -30,13 +30,24 @@ pub const OBS_DIM: usize = 31
     + (MAX_MISTS - MIST_SLOTS) * 4
     + 3
     + MAX_PATTERNS
-    + 2;
+    + 2
+    + 1
+    + MAX_MINIONS;
 const ZONE_SLOTS: usize = 4;
 const MINION_SLOTS: usize = 2;
 const SHOT_SLOTS: usize = 4;
 const MIST_SLOTS: usize = 2;
 /// 소환수마다 더 적는 칸: 존재, 위치, 종류, 방향, 동작, 남은 시간, HP
 const MINION_MORE: usize = 2 + MAX_MINION_KINDS + 1 + 4 + 1 + 1;
+
+/// 동작의 남은 시간. 쉬는 동안의 값은 다음 공격까지 숨은 시간이라 알려 주지 않는다.
+fn visible_left(a: &Actor) -> f32 {
+    if a.phase == BossPhase::Idle {
+        0.0
+    } else {
+        a.left as f32 / 120.0
+    }
+}
 
 /// 거리 절댓값이 작은 순서로 K개를 고른다 (힙 할당 없음).
 pub fn nearest<T: Copy, const K: usize>(
@@ -415,7 +426,7 @@ impl SimEnv {
             acting.then_some(b.actor.pattern as usize),
         );
         out.one_hot("boss_phase", 4, Some(b.actor.phase as usize));
-        out.put("boss_pattern_timer", b.actor.left as f32 / 120.0);
+        out.put("boss_pattern_timer", visible_left(&b.actor));
         out.put("boss_bound", b.bound as f32 / 600.0);
         out.put("boss_guard", b.guard as f32 / 600.0);
         out.put(
@@ -513,7 +524,7 @@ impl SimEnv {
             out.one_hot("minions_more", MAX_MINION_KINDS, Some(m.kind as usize));
             out.put("minions_more", m.actor.facing);
             out.one_hot("minions_more", 4, Some(m.actor.phase as usize));
-            out.put("minions_more", m.actor.left as f32 / 120.0);
+            out.put("minions_more", visible_left(&m.actor));
             // 처치할 수 없는 소환수는 체력 막대가 없다
             let hp = kind.hp.map_or(1.0, |max| (m.hp / max) as f32);
             out.put("minions_more", hp);
@@ -538,6 +549,15 @@ impl SimEnv {
         }
         out.put("threads_ago", ago(w.seen.threads));
         out.put("mist_ago", ago(w.seen.mist));
+
+        // ── 화면의 막대와 테두리: 제단이 사라지기까지, 소환수가 다시 일어날 횟수 ──
+        self.gimmick.write_last_obs(cfg, out);
+        for m in &minions {
+            let v = m.map_or(0.0, |(_, m)| {
+                m.revives as f32 / cfg.boss.minions[m.kind as usize].revives.max(1) as f32
+            });
+            out.put("minion_revives", v);
+        }
     }
 
     pub fn debug_boxes(&self) -> DebugBoxes {
