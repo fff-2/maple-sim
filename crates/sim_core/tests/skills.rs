@@ -1,6 +1,7 @@
 mod common;
 use common::*;
 use sim_core::*;
+use std::sync::Arc;
 
 fn close(a: f64, b: f64) -> bool {
     (a - b).abs() < 0.01 * b.abs().max(0.1)
@@ -115,6 +116,48 @@ fn flash_jump_follows_the_held_direction() {
         ..InputFrame::default()
     });
     assert_eq!(e.world.player.vx, -facing * 650.0);
+}
+
+/// 대시도 시전 중에 누른 방향으로 나간다. 공격하던 방향은 그대로다.
+#[test]
+fn dash_follows_the_held_direction() {
+    for class in ["basic", "adele"] {
+        let cfg = Config::builtin(class, None, EnvDef::default()).unwrap();
+        for attacking in [true, false] {
+            let mut e = SimEnv::new(Arc::new(cfg.clone()), 1);
+            let facing = e.world.player.facing;
+            if attacking {
+                press(&mut e, ActionId::MainAttack);
+            }
+            let x = e.world.player.x;
+            let back = InputFrame {
+                move_dir: -facing as i8,
+                ..InputFrame::default()
+            };
+            e.tick(InputFrame {
+                trigger: Some(ActionId::Dash),
+                ..back
+            });
+            for _ in 0..13 {
+                e.tick(back);
+            }
+            let moved = (e.world.player.x - x) * -facing;
+            assert!((255.0..285.0).contains(&moved), "{class} {moved}");
+            let kept = e.world.player.facing == facing;
+            assert_eq!(kept, attacking, "{class}: 시전 중에만 몸을 돌리지 못한다");
+        }
+    }
+}
+
+#[test]
+fn basic_class_can_up_jump() {
+    let cfg = Config::builtin("basic", None, EnvDef::default()).unwrap();
+    let mut e = SimEnv::new(Arc::new(cfg), 1);
+    assert!(!can(&e, ActionId::UpJump), "공중에서만");
+    press(&mut e, ActionId::Jump);
+    press(&mut e, ActionId::UpJump);
+    assert!(e.world.player.vy > 900.0);
+    assert!(!can(&e, ActionId::UpJump), "한 번만");
 }
 
 #[test]

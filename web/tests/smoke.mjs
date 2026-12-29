@@ -521,6 +521,26 @@ async function basicClass() {
   await key.press('Space');
   const p = (await step(2)).player;
   check('공중 점프', p.air_jump_used && !p.up_jump_used);
+  await step(90);
+  await key.press('Space');
+  await step(8);
+  await key.down('ArrowUp');
+  await key.press('Space');
+  const up = (await step(2)).player;
+  await key.up('ArrowUp');
+  check('윗점프', up.up_jump_used && up.vy > 900, `vy ${up.vy}`);
+
+  await calm();
+  await step(130); // 대시 쿨타임이 끝날 때까지
+  const { facing } = await key.press('r').then(() => step(3)).then((s) => s.player);
+  const x = (await snap()).player.x;
+  const back = facing > 0 ? 'ArrowLeft' : 'ArrowRight';
+  await key.down(back);
+  await key.press('ShiftLeft');
+  const dashed = (await step(5)).player;
+  await key.up(back);
+  check('공격 중 반대쪽 대시', (dashed.x - x) * facing < -40 && dashed.facing === facing && dashed.act !== null,
+    `${Math.round(x)}→${Math.round(dashed.x)}, 보는 방향 ${facing}`);
   await page.click('#mode-bot');
   await fresh(3);
   const s = await step(300);
@@ -567,6 +587,9 @@ async function altarKey() {
     const { green, red } = done.s.gimmick;
     check('제단 해제', green > before.green,
       `시드 ${seed}, 초록 ${before.green}→${green}, 빨강 ${before.red}→${red}`);
+    const p = done.s.player;
+    check('해제 뒤 HP 고정', p.hp_lock > 300 && await page.isVisible('#hp-bar.locked') && (await page.textContent('#buffs')).includes('HP 고정'), `${p.hp_lock}프레임`);
+    await shot('hp_lock');
     return;
   }
   check('제단 해제', false, '시드 60개에서 성공하지 못함');

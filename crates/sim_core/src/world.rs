@@ -104,11 +104,13 @@ impl World {
                 stun: 0,
                 iframe: 0,
                 hurt_iframe: 0,
+                hp_lock: 0,
                 dash_left: 0,
                 dash_vx: 0.0,
                 reduction_mult: 1.0,
                 reduction_left: 0,
                 holding: false,
+                steer: 0,
                 sealed: false,
                 stance_left: 0,
                 float_left: 0,
@@ -295,18 +297,27 @@ impl World {
             .is_some_and(|a| cfg.class.skills[a.root as usize].super_armor)
     }
 
+    /// 제단을 해제한 직후에는 줄지 않는다.
+    pub fn lose_hp(&mut self, amount: f32) {
+        let p = &mut self.player;
+        if p.hp_lock == 0 {
+            p.hp = (p.hp - amount).max(0.0);
+        }
+    }
+
     /// 무적 여부는 호출하는 쪽에서 먼저 확인한다.
     pub fn hit_player(&mut self, cfg: &Config, hit: &Hit) {
         let damage = hit.damage * self.damage_mult();
+        let absorbed = self.player.shield.min(damage);
+        self.player.shield -= absorbed;
+        self.lose_hp(damage - absorbed);
         let p = &mut self.player;
-        let absorbed = p.shield.min(damage);
-        p.shield -= absorbed;
-        p.hp = (p.hp - (damage - absorbed)).max(0.0);
         if p.barrier_left > 0 {
             p.shield += damage * p.barrier_ratio;
         }
         let immune = !hit.seal && (p.stance_left > 0 || p.cleanse_left > 0);
-        self.events.push(Event::PlayerHit { damage });
+        let shown = if p.hp_lock > 0 { 0.0 } else { damage };
+        self.events.push(Event::PlayerHit { damage: shown });
         if immune || self.has_super_armor(cfg) {
             return;
         }

@@ -30,7 +30,7 @@ const LAYOUTS = {
     storage: 'boss-sim.keys.basic',
     keys: { attack: 'KeyR', dash: 'ShiftLeft', guard: 'KeyE' },
     slots: [['attack', 'dash', 'guard']],
-    help: [[['dash'], '대시'], [['guard'], '무적']],
+    help: [[['up', 'jump'], '윗점프'], [['dash'], '대시'], [['guard'], '무적']],
   },
   adele: {
     storage: 'boss-sim.keys.2',

@@ -91,15 +91,27 @@ def test_late_start_can_change_between_battles():
     assert later and all(0.4 <= h <= 0.5 for h in later)
 
 
-def test_altar_start_is_seeded_and_only_changes_its_own_battles():
+def test_altar_practice_is_seeded_and_follows_the_level():
     def battles(**kw):
         _, episodes = play(maple_sim.VecSim(64, **kw), 2500)
-        return {e["seed"]: e["near_altar"] for e in episodes}
+        return {e["seed"]: e["altar_missing"] for e in episodes}
 
-    assert not any(battles().values())
-    near = battles(altar_start=0.5, late_start=(0.5, 0.2))
-    assert 0.3 < sum(near.values()) / len(near) < 0.7
-    assert near == battles(altar_start=0.5, late_start=(0.5, 0.2), threads=1)
+    assert set(battles().values()) == {None}
+    assert set(battles(altar_start=(1.0, 0)).values()) == {0}
+    got = battles(altar_start=(0.5, 2), late_start=(0.5, 0.2))
+    practice = [m for m in got.values() if m is not None]
+    assert 0.3 < len(practice) / len(got) < 0.7
+    assert set(practice) == {0, 1, 2} and practice.count(2) > practice.count(1)
+    assert got == battles(altar_start=(0.5, 2), late_start=(0.5, 0.2), threads=1)
+
+
+def test_altar_practice_level_can_change_between_battles():
+    sim = maple_sim.VecSim(64, altar_start=(1.0, 0))
+    sim.reset_batch(0)
+    sim.set_altar_start(1.0, 3)
+    episodes = [e for _ in range(1500) for e in sim.step_batch(sim.scripted_actions())[4]]
+    assert {e["altar_missing"] for e in episodes if e["seed"] < 64} == {0}
+    assert 3 in {e["altar_missing"] for e in episodes if e["seed"] >= 64}
 
 
 def test_skull_penalty_is_adjustable():
@@ -136,7 +148,9 @@ def test_bad_arguments():
     with pytest.raises(ValueError):
         maple_sim.VecSim(1, heal_bonus=-1.0)
     with pytest.raises(ValueError):
-        maple_sim.VecSim(1, altar_start=1.5)
+        maple_sim.VecSim(1, altar_start=(1.5, 0))
+    with pytest.raises(ValueError):
+        maple_sim.VecSim(1, altar_start=(0.5, 4))
     with pytest.raises(ValueError):
         maple_sim.VecSim(1).set_late_start(0.5, 0.6, 0.4)
     sim = maple_sim.VecSim(2)

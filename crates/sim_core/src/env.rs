@@ -19,7 +19,8 @@ pub const OBS_DIM: usize = 31
     + ZONE_SLOTS * 6
     + MINION_SLOTS * 4
     + SHOT_SLOTS * 5
-    + MIST_SLOTS * 4;
+    + MIST_SLOTS * 4
+    + 1;
 const ZONE_SLOTS: usize = 4;
 const MINION_SLOTS: usize = 2;
 const SHOT_SLOTS: usize = 4;
@@ -216,6 +217,7 @@ impl SimEnv {
         let cfg = &*self.cfg;
         let w = &mut self.world;
         w.frame += 1;
+        w.player.steer = input.move_dir.signum();
 
         // 입력을 가장 먼저 처리해야 직전에 계산한 마스크와 판정이 정확히 일치한다.
         match input.trigger {
@@ -230,6 +232,7 @@ impl SimEnv {
         // 이번 틱에 후딜이 끝나더라도 이동은 마스크와 같이 다음 틱부터 가능하다.
         let free = physics::is_free(w);
         skills::tick_fsm(cfg, w);
+        w.player.steer = 0;
         physics::tick(cfg, w, &input, free);
         skills::tick_auto(cfg, w, input.skip_optional_rules);
         skills::tick_swords(cfg, w);
@@ -447,6 +450,9 @@ impl SimEnv {
             });
             out.put_all("mists", &v);
         }
+
+        // ── 나중에 더한 항목. 앞쪽 자리를 바꾸지 않으면 예전 모델도 앞부분만 잘라 쓸 수 있다 ──
+        out.put("hp_lock", p.hp_lock as f32 / 600.0);
     }
 
     pub fn debug_boxes(&self) -> DebugBoxes {

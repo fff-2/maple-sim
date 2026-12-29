@@ -280,6 +280,7 @@ impl VerusHillaState {
         w.stats.purified += purified;
         let healed = d.altar.heal.min(1.0 - w.player.hp);
         w.player.hp += healed;
+        w.player.hp_lock = d.altar.hp_lock_frames;
         w.stats.altars += 1;
         w.stats.healed += healed;
         w.add_buff(BuffInst {

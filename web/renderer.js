@@ -1961,6 +1961,12 @@ export class Renderer {
       this.drawGlow('ether', p.x, y + 2 + bob, 34, 0.5);
       this.ellipse(p.x, y + 4 + bob, 30, 7, '#a8e4ff', 3, 0.7);
     }
+    if (p.hp_lock > 0 && p.respawn === 0) {
+      // 제단을 해제한 뒤 HP가 깎이지 않는 동안. 끝나기 1초 전부터 깜빡인다
+      const a = p.hp_lock < 60 ? 0.35 + 0.35 * Math.sin(f * 0.5) : 0.7;
+      this.drawGlow('green', p.x, y - 36, 62, a * 0.7);
+      this.ellipse(p.x, y - 36, 42, 52, '#8dffb0', 2.5, a);
+    }
     if (p.barrier_left > 0 || p.stance_left > 0) {
       this.ellipse(p.x, sy(p.y + 38), 40, 48, p.stance_left > 0 ? '#ffd27a' : '#8fc4ff', 2 + Math.min(4, p.shield * 12), 0.4);
     }

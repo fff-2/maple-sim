@@ -600,8 +600,18 @@ fn apply(cfg: &Config, w: &mut World, i: u8, e: &Effect, hit: bool) {
             }
         }
         Effect::Dash { speed, frames } => {
-            w.player.dash_left = *frames;
-            w.player.dash_vx = w.player.facing * speed;
+            let p = &mut w.player;
+            // 시전 중이라 몸을 돌리지 못해도 누른 방향으로 나간다
+            let dir = if p.steer == 0 {
+                p.facing
+            } else {
+                p.steer as f32
+            };
+            if p.act.is_none() {
+                p.facing = dir;
+            }
+            p.dash_left = *frames;
+            p.dash_vx = dir * speed;
         }
         Effect::Blink { float, float_speed } => {
             if w.player.grounded {
@@ -838,6 +848,7 @@ pub fn tick_timers(cfg: &Config, w: &mut World) {
     p.respawn = p.respawn.saturating_sub(1);
     p.iframe = p.iframe.saturating_sub(1);
     p.hurt_iframe = p.hurt_iframe.saturating_sub(1);
+    p.hp_lock = p.hp_lock.saturating_sub(1);
     p.reduction_left = p.reduction_left.saturating_sub(1);
     p.stance_left = p.stance_left.saturating_sub(1);
     p.float_left = p.float_left.saturating_sub(1);

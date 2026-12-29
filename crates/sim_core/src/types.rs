@@ -726,6 +726,8 @@ pub struct AltarDef {
     pub min_boss_distance: f32,
     pub boss_touch_destroys: bool,
     pub heal: f32,
+    /// 해제한 뒤 HP가 깎이지 않는 시간. 경직과 밀림은 그대로 받는다.
+    pub hp_lock_frames: u32,
     pub buff_damage_mult: f64,
     pub buff_frames: u32,
 }
@@ -943,12 +945,16 @@ pub struct PlayerState {
     pub iframe: u32,
     /// 보스 공격 피격 직후 무적 (실에는 적용되지 않음)
     pub hurt_iframe: u32,
+    /// 맞아도 HP가 깎이지 않는 남은 프레임. 경직과 밀림은 받는다.
+    pub hp_lock: u32,
     pub dash_left: u32,
     pub dash_vx: f32,
     pub reduction_mult: f32,
     pub reduction_left: u32,
     /// 누르는 동안 이어지는 스킬의 키를 이번 틱에 누르고 있는지
     pub holding: bool,
+    /// 이번 틱에 누르고 있는 좌우 방향 (-1, 0, 1). 스킬을 처리하는 동안에만 쓰고 지운다.
+    pub steer: i8,
     /// 남은 경직이 실 때문인지. 실은 풀거나 막을 수 없다.
     pub sealed: bool,
     pub stance_left: u32,

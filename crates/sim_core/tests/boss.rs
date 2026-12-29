@@ -106,6 +106,42 @@ fn altar_appears_after_three_candles_and_purifies_all() {
     assert_eq!(e.world.player.hp, 1.0);
 }
 
+/// 해제한 뒤 6초 동안은 맞아도 HP가 그대로다. 경직과 밀림은 받는다.
+#[test]
+fn purifying_stops_hp_loss_for_a_while() {
+    let mut e = hit_n(3);
+    wait_until(
+        &mut e,
+        300,
+        |e| matches!(&e.gimmick, GimmickState::VerusHilla(s) if s.altar.is_some()),
+    );
+    wait(&mut e, 100);
+    e.world.player.x = hilla(&mut e).altar.unwrap().x;
+    e.world.player.hp = 0.2;
+    for _ in 0..15 {
+        press(&mut e, ActionId::Interact);
+    }
+    assert_eq!(e.world.player.hp, 1.0);
+    let left = e.world.player.hp_lock;
+    assert!(left > 350 && left <= 360, "{left}");
+    let cfg = e.config().clone();
+    let hit = sim_core::world::Hit {
+        damage: 0.3,
+        vx: 300.0,
+        vy: 0.0,
+        stun: 20,
+        seal: false,
+    };
+    e.world.hit_player(&cfg, &hit);
+    assert_eq!(e.world.player.hp, 1.0);
+    assert_eq!((e.world.player.stun, e.world.player.vx), (20, 300.0));
+    wait(&mut e, left);
+    assert_eq!(e.world.player.hp_lock, 0);
+    let before = e.world.player.hp;
+    e.world.hit_player(&cfg, &hit);
+    assert!((before - e.world.player.hp - 0.3).abs() < 1e-6);
+}
+
 #[test]
 fn altar_expires_and_respawns() {
     let mut e = hit_n(3);

@@ -450,7 +450,7 @@ fn tick_mists(cfg: &Config, w: &mut World) {
     // 지속 피해라 경직과 피격 무적이 없다. 겹쳐 있어도 한 번만 받는다.
     if inside && !skills::is_invincible(cfg, w) {
         let dmg = d.damage_per_second * DT * w.damage_mult();
-        w.player.hp = (w.player.hp - dmg).max(0.0);
+        w.lose_hp(dmg);
     }
 }
 

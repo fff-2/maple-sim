@@ -276,7 +276,7 @@ export class Hud {
     const hp = dead ? 0 : p.hp;
     setScale($('hp-fill'), 'X', hp);
     setText($('hp-text'), dead && outcome === 'running' ? `부활 ${seconds(p.respawn)}` : `${Math.ceil(hp * 100)}%`);
-    setClass($('hp-bar'), dead ? 'bar hp dead' : 'bar hp');
+    setClass($('hp-bar'), dead ? 'bar hp dead' : p.hp_lock > 0 ? 'bar hp locked' : 'bar hp');
     const { max } = this.classDef.resource;
     setScale($('resource-fill'), 'X', p.resource / max);
     setText($('resource-text'), `${Math.floor(p.resource)} / ${max}`);
@@ -291,6 +291,7 @@ export class Hud {
     if (p.float_left > 0) buffs.push(`체공 ${seconds(p.float_left)}`);
     if (p.cleanse_left > 0) buffs.push(`면역 ${seconds(p.cleanse_left)}`);
     if (p.barrier_left > 0) buffs.push(`보호막 ${Math.round(p.shield * 100)}% ${cooldownText(p.barrier_left)}`);
+    if (p.hp_lock > 0) buffs.push(`HP 고정 ${seconds(p.hp_lock)}`);
     if (p.iframe > 0) buffs.push(`무적 ${seconds(p.iframe)}`);
     if (changed($('buffs'), 'buffs', buffs.join('|'))) {
       $('buffs').replaceChildren(...buffs.map((b) => element('span', '', b)));

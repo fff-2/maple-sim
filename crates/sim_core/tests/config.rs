@@ -130,6 +130,7 @@ fn basic_class_has_only_the_simple_actions() {
             ActionId::MoveLeft,
             ActionId::MoveRight,
             ActionId::Jump,
+            ActionId::UpJump,
             ActionId::MainAttack,
             ActionId::Dash,
             ActionId::Guard,

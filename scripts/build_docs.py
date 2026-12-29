@@ -188,7 +188,7 @@ def boss_table(b):
         ["붉은 실", f"예고 {sec(t['telegraph'])}, 판정 {sec(t['active'])}, 경직 {sec(t['stun'])}"],
         ["영혼 조각", f"실에 맞고 {sec(t['fragments']['delay'])} 뒤 {t['fragments']['count']}개, 각 {pct(t['fragments']['damage'])}"],
         ["낫 베기 주기", scythe],
-        ["제단", f"{a['taps']}번 눌러 해제, {sec(a['lifetime'])} 뒤 사라짐, HP {pct(a['heal'])} 회복"],
+        ["제단", f"{a['taps']}번 눌러 해제, {sec(a['lifetime'])} 뒤 사라짐, HP {pct(a['heal'])} 회복, 그 뒤 {sec(a['hp_lock_frames'])} 동안 HP가 깎이지 않음"],
         ["독 안개", f"{sec(m['interval'])}마다, {sec(m['duration'])} 유지, 초당 {pct(m['damage_per_second'])}"],
     ]
     return table(["항목", "값"], rows)
