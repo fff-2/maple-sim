@@ -41,6 +41,7 @@ pub struct World {
     pub projectiles: [Option<Projectile>; MAX_PROJECTILES],
     pub mists: [Option<Mist>; MAX_MISTS],
     pub mist_left: u32,
+    pub seen: Seen,
     /// `EnvDef.damage_mult`
     pub player_damage_mult: f64,
     pub rng: SimRng,
@@ -143,6 +144,7 @@ impl World {
             projectiles: [None; MAX_PROJECTILES],
             mists: [None; MAX_MISTS],
             mist_left: cfg.boss.mist.as_ref().map_or(0, |m| m.interval),
+            seen: Seen::default(),
             player_damage_mult: cfg.env.damage_mult,
             rng,
             events: EventBuf::default(),

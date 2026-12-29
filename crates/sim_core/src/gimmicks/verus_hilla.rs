@@ -3,12 +3,16 @@
 use crate::boss;
 use crate::config::Config;
 use crate::env::{nearest, ObsSink};
+use crate::physics::Aabb;
 use crate::skills;
 use crate::types::*;
 use crate::world::{Hit, World};
 
 /// 관측에 넣는 가장 가까운 실의 개수
 pub const THREAD_SLOTS: usize = 4;
+/// 좌우 자리마다 실이 닿을 때를 적는 칸의 수와 간격. 가운데가 지금 서 있는 자리다.
+pub const DANGER_CELLS: usize = 33;
+const DANGER_GAP: f32 = 28.0;
 /// 정화 버프 키. 스킬 인덱스와 겹치지 않는다.
 const ALTAR_BUFF_KEY: u8 = u8::MAX;
 
@@ -109,6 +113,7 @@ impl VerusHillaState {
 
     /// 순서표 하나를 골라 천장의 손들이 차례로 실을 내린다.
     fn spawn_volley(&mut self, t: &ThreadDef, w: &mut World) {
+        w.seen.threads = 0;
         let pick = w.rng.int(0, t.volleys.len() as u32 - 1) as usize;
         for (n, &[hand, c]) in t.volleys[pick].iter().enumerate() {
             let hand = t.hands[hand];
@@ -350,24 +355,79 @@ pub fn write_obs<S: ObsSink>(
         s.fragments_left as f32 / t.fragments.delay.max(1) as f32,
     );
 
-    // 플레이어 발 높이에서의 수평 거리로 가까운 순서를 정한다.
-    // 아직 궤적이 보이지 않는 실은 관측에도 넣지 않는다.
-    let visible = s.threads.iter().flatten();
-    let visible = visible.filter(|th| th.delay <= d.threads.telegraph);
-    let near = nearest::<Thread, THREAD_SLOTS>(visible.map(|th| {
+    for slot in &near_threads(s, d, w)[..THREAD_SLOTS] {
+        out.put_all("threads", &thread_obs(slot, d, cfg));
+    }
+}
+
+/// 궤적이 보이는 실을 플레이어 발 높이에서 가까운 순서로. 아직 보이지 않는 실은 관측에도 넣지 않는다.
+fn near_threads(
+    s: &VerusHillaState,
+    d: &VerusHillaDef,
+    w: &World,
+) -> [Option<(f32, Thread)>; MAX_THREADS] {
+    nearest(visible_threads(s, d).map(|th| {
         let t = (w.player.y / th.top).min(1.0);
-        (th.x_bottom + (th.x_top - th.x_bottom) * t - px, *th)
-    }));
-    let max_delay = d.threads.telegraph as f32;
-    for slot in &near {
-        let v = slot.map_or([0.0; 4], |(rel, th)| {
-            [
-                1.0,
-                rel / cfg.boss.arena_width,
-                (th.x_top - th.x_bottom) / cfg.boss.arena_width,
-                th.delay as f32 / max_delay,
-            ]
-        });
-        out.put_all("threads", &v);
+        let x = th.x_bottom + (th.x_top - th.x_bottom) * t;
+        (x - w.player.x, *th)
+    }))
+}
+
+fn visible_threads<'a>(
+    s: &'a VerusHillaState,
+    d: &'a VerusHillaDef,
+) -> impl Iterator<Item = &'a Thread> {
+    let all = s.threads.iter().flatten();
+    all.filter(|th| th.delay <= d.threads.telegraph)
+}
+
+/// 존재, 상대 위치, 기울기, 판정까지 남은 시간
+fn thread_obs(slot: &Option<(f32, Thread)>, d: &VerusHillaDef, cfg: &Config) -> [f32; 4] {
+    slot.map_or([0.0; 4], |(rel, th)| {
+        [
+            1.0,
+            rel / cfg.boss.arena_width,
+            (th.x_top - th.x_bottom) / cfg.boss.arena_width,
+            th.delay as f32 / d.threads.telegraph as f32,
+        ]
+    })
+}
+
+/// 화면에 보이는 나머지 실과, 좌우 자리마다 서 있으면 실에 닿기까지 남은 시간.
+pub fn write_more_obs<S: ObsSink>(
+    pair: Option<(&VerusHillaState, &VerusHillaDef)>,
+    cfg: &Config,
+    w: &World,
+    out: &mut S,
+) {
+    let Some((s, d)) = pair else {
+        out.put_all("threads_far", &[0.0; (MAX_THREADS - THREAD_SLOTS) * 4]);
+        out.put_all("thread_danger", &[0.0; DANGER_CELLS]);
+        return;
+    };
+    for slot in &near_threads(s, d, w)[THREAD_SLOTS..] {
+        out.put_all("threads_far", &thread_obs(slot, d, cfg));
+    }
+    let body = &cfg.class.body;
+    let half = body.width * 0.5;
+    for k in 0..DANGER_CELLS {
+        let x = w.player.x + (k as f32 - (DANGER_CELLS / 2) as f32) * DANGER_GAP;
+        let v = if x < half || x > cfg.boss.arena_width - half {
+            -1.0 // 벽 너머
+        } else {
+            let there = Aabb {
+                x0: x - half,
+                x1: x + half,
+                y0: 0.0,
+                y1: body.height,
+            };
+            let pad = d.threads.half_thickness;
+            // 막 보이기 시작하면 0.2, 판정이 시작되면 1. 닿는 실이 없으면 0
+            visible_threads(s, d)
+                .filter(|t| there.hits_segment(t.x_top, t.top, t.x_bottom, 0.0, pad))
+                .map(|t| 1.0 - 0.8 * t.delay as f32 / d.threads.telegraph as f32)
+                .fold(0.0, f32::max)
+        };
+        out.put("thread_danger", v);
     }
 }

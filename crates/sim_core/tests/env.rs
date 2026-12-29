@@ -472,3 +472,76 @@ fn damage_multiplier_speeds_up_the_kill() {
         assert!(Config::new(base.class.clone(), base.boss.clone(), env).is_err());
     }
 }
+
+fn field(e: &SimEnv, name: &str) -> Vec<f32> {
+    let f = obs_layout(&e.shared_config());
+    let f = f.iter().find(|f| f.name == name).unwrap();
+    e.obs()[f.start..f.start + f.len].to_vec()
+}
+
+/// 보이는 실은 모두 관측에 있고, 자리마다 적은 위험은 실제 판정과 같다.
+#[test]
+fn every_visible_thread_is_observed() {
+    let cfg = Arc::new(Config::builtin("basic", None, EnvDef::default()).unwrap());
+    let half = cfg.class.body.width * 0.5;
+    let (mut most, mut hits) = (0, 0);
+    for seed in 0..40 {
+        let mut e = SimEnv::new(cfg.clone(), seed);
+        for _ in 0..900 {
+            e.tick(InputFrame::default());
+            let GimmickState::VerusHilla(g) = &e.gimmick else {
+                unreachable!()
+            };
+            let seen = g.threads.iter().flatten().filter(|t| t.delay <= 79);
+            let count = seen.count();
+            let far = field(&e, "threads_far");
+            let far = far.chunks(4).filter(|c| c[0] == 1.0).count();
+            assert_eq!(far, count.saturating_sub(4));
+            most = most.max(count);
+
+            let danger = field(&e, "thread_danger");
+            let here = danger[danger.len() / 2];
+            let x = e.world.player.x;
+            for (k, d) in danger.iter().enumerate() {
+                let there = x + (k as f32 - 16.0) * 28.0;
+                let outside = there < half || there > cfg.boss.arena_width - half;
+                assert_eq!(*d == -1.0, outside);
+            }
+            // 판정 중인 실이 있고 서 있는 자리가 위험하다고 했으면, 다음 틱에 실제로 맞는다
+            let p = &e.world.player;
+            let free = g.thread_immunity == 0 && p.respawn == 0 && p.iframe == 0;
+            let still = p.y == 0.0 && p.vx == 0.0 && p.vy == 0.0;
+            if here == 1.0 && free && still {
+                e.tick(InputFrame::default());
+                let GimmickState::VerusHilla(g) = &e.gimmick else {
+                    unreachable!()
+                };
+                assert!(g.thread_immunity > 0, "seed {seed}");
+                hits += 1;
+            }
+        }
+    }
+    assert!(most > 12 && hits > 10, "{most} {hits}");
+}
+
+/// 보스가 기술을 쓰면 0이 되고, 시간이 지나면 1에 가까워진다.
+#[test]
+fn past_events_are_remembered() {
+    let cfg = Arc::new(Config::builtin("basic", None, EnvDef::default()).unwrap());
+    let mut e = SimEnv::new(cfg, 3);
+    assert!(field(&e, "pattern_ago").iter().all(|v| *v > 0.999));
+    while e.world.boss.actor.phase == BossPhase::Idle {
+        e.tick(InputFrame::default());
+    }
+    let used = e.world.boss.actor.pattern as usize;
+    assert_eq!(field(&e, "pattern_ago")[used], 0.0);
+    for _ in 0..60 {
+        e.tick(InputFrame::default());
+    }
+    assert!((field(&e, "pattern_ago")[used] - 60.0 / 660.0).abs() < 1e-6);
+    for _ in 0..540 {
+        e.tick(InputFrame::default());
+    }
+    assert!(field(&e, "threads_ago")[0] < 0.6);
+    assert!(field(&e, "mist_ago")[0] < 0.6);
+}

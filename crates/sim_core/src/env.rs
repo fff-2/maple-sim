@@ -2,7 +2,7 @@
 
 use crate::boss;
 use crate::config::Config;
-use crate::gimmicks::verus_hilla::THREAD_SLOTS;
+use crate::gimmicks::verus_hilla::{DANGER_CELLS, THREAD_SLOTS};
 use crate::physics::{self, Aabb};
 use crate::skills;
 use crate::types::*;
@@ -20,11 +20,23 @@ pub const OBS_DIM: usize = 31
     + MINION_SLOTS * 4
     + SHOT_SLOTS * 5
     + MIST_SLOTS * 4
-    + 1;
+    + 1
+    // 여기부터는 화면에 보이는 나머지와 기억
+    + (MAX_THREADS - THREAD_SLOTS) * 4
+    + DANGER_CELLS
+    + (MAX_ZONES - ZONE_SLOTS) * 6
+    + MAX_MINIONS * MINION_MORE
+    + (MAX_PROJECTILES - SHOT_SLOTS) * 5
+    + (MAX_MISTS - MIST_SLOTS) * 4
+    + 3
+    + MAX_PATTERNS
+    + 2;
 const ZONE_SLOTS: usize = 4;
 const MINION_SLOTS: usize = 2;
 const SHOT_SLOTS: usize = 4;
 const MIST_SLOTS: usize = 2;
+/// 소환수마다 더 적는 칸: 존재, 위치, 종류, 방향, 동작, 남은 시간, HP
+const MINION_MORE: usize = 2 + MAX_MINION_KINDS + 1 + 4 + 1 + 1;
 
 /// 거리 절댓값이 작은 순서로 K개를 고른다 (힙 할당 없음).
 pub fn nearest<T: Copy, const K: usize>(
@@ -235,6 +247,7 @@ impl SimEnv {
         let w = &mut self.world;
         w.frame += 1;
         w.player.steer = input.move_dir.signum();
+        w.seen.tick();
 
         // 입력을 가장 먼저 처리해야 직전에 계산한 마스크와 판정이 정확히 일치한다.
         match input.trigger {
@@ -255,7 +268,12 @@ impl SimEnv {
         skills::tick_swords(cfg, w);
         skills::tick_fields(cfg, w);
         if !cfg.env.dummy_boss {
+            let was_idle = w.boss.actor.phase == BossPhase::Idle;
             boss::tick(cfg, w);
+            let now = &w.boss.actor;
+            if was_idle && now.phase != BossPhase::Idle {
+                w.seen.patterns[now.pattern as usize] = 0;
+            }
             self.gimmick.tick(cfg, w);
         } else {
             w.boss.mark_left = w.boss.mark_left.saturating_sub(1);
@@ -411,9 +429,9 @@ impl SimEnv {
         // ── 공격 범위: 판정이 빠른 순. 존재, 양 끝 위치, 양 끝 높이, 남은 시간 ──
         let zones = boss::active_zones(cfg, w);
         let zones =
-            nearest::<_, ZONE_SLOTS>(zones.iter().flatten().map(|z| (z.frames_to_hit as f32, *z)));
-        for z in &zones {
-            let v = z.map_or([0.0; 6], |(t, z)| {
+            nearest::<_, MAX_ZONES>(zones.iter().flatten().map(|z| (z.frames_to_hit as f32, *z)));
+        let zone = |z: &Option<(f32, ZoneView)>| {
+            z.map_or([0.0; 6], |(t, z)| {
                 [
                     1.0,
                     (z.x_min - p.x) / arena,
@@ -422,14 +440,16 @@ impl SimEnv {
                     z.height_right / 600.0,
                     t / 120.0,
                 ]
-            });
-            out.put_all("zones", &v);
+            })
+        };
+        for z in &zones[..ZONE_SLOTS] {
+            out.put_all("zones", &zone(z));
         }
 
         // ── 소환수: 존재, 위치, 쓰러짐, 남은 수명 ──
         let minions =
-            nearest::<_, MINION_SLOTS>(w.minions.iter().flatten().map(|m| (m.actor.x - p.x, *m)));
-        for m in &minions {
+            nearest::<_, MAX_MINIONS>(w.minions.iter().flatten().map(|m| (m.actor.x - p.x, *m)));
+        for m in &minions[..MINION_SLOTS] {
             let v = m.map_or([0.0; 4], |(rel, m)| {
                 let life = if m.life == u32::MAX {
                     1.0
@@ -443,9 +463,9 @@ impl SimEnv {
 
         // ── 투사체: 존재, 상대 위치, 속도 ──
         let shots =
-            nearest::<_, SHOT_SLOTS>(w.projectiles.iter().flatten().map(|s| (s.x - p.x, *s)));
-        for s in &shots {
-            let v = s.map_or([0.0; 5], |(rel, s)| {
+            nearest::<_, MAX_PROJECTILES>(w.projectiles.iter().flatten().map(|s| (s.x - p.x, *s)));
+        let shot = |s: &Option<(f32, Projectile)>| {
+            s.map_or([0.0; 5], |(rel, s)| {
                 [
                     1.0,
                     rel / arena,
@@ -453,26 +473,71 @@ impl SimEnv {
                     s.vx / 1300.0,
                     s.vy / 1300.0,
                 ]
-            });
-            out.put_all("projectiles", &v);
+            })
+        };
+        for s in &shots[..SHOT_SLOTS] {
+            out.put_all("projectiles", &shot(s));
         }
 
         // ── 독 안개: 존재, 위치, 높이, 피해 시작까지 남은 시간 ──
-        let mists = nearest::<_, MIST_SLOTS>(w.mists.iter().flatten().map(|m| (m.x - p.x, *m)));
-        for m in &mists {
-            let v = m.map_or([0.0; 4], |(rel, m)| {
+        let mists = nearest::<_, MAX_MISTS>(w.mists.iter().flatten().map(|m| (m.x - p.x, *m)));
+        let mist = |m: &Option<(f32, Mist)>| {
+            m.map_or([0.0; 4], |(rel, m)| {
                 [
                     1.0,
                     rel / arena,
                     (m.y - p.y) / 600.0,
                     m.delay as f32 / 120.0,
                 ]
-            });
-            out.put_all("mists", &v);
+            })
+        };
+        for m in &mists[..MIST_SLOTS] {
+            out.put_all("mists", &mist(m));
         }
 
         // ── 나중에 더한 항목. 앞쪽 자리를 바꾸지 않으면 예전 모델도 앞부분만 잘라 쓸 수 있다 ──
         out.put("hp_lock", p.hp_lock as f32 / 600.0);
+
+        // ── 위에서 자리가 모자라 빠진 것: 화면에 보이면 모두 넣는다 ──
+        self.gimmick.write_more_obs(cfg, w, out);
+        for z in &zones[ZONE_SLOTS..] {
+            out.put_all("zones_far", &zone(z));
+        }
+        for m in &minions {
+            let Some((rel, m)) = m else {
+                out.put_all("minions_more", &[0.0; MINION_MORE]);
+                continue;
+            };
+            let kind = &cfg.boss.minions[m.kind as usize];
+            out.put_all("minions_more", &[1.0, rel / arena]);
+            out.one_hot("minions_more", MAX_MINION_KINDS, Some(m.kind as usize));
+            out.put("minions_more", m.actor.facing);
+            out.one_hot("minions_more", 4, Some(m.actor.phase as usize));
+            out.put("minions_more", m.actor.left as f32 / 120.0);
+            // 처치할 수 없는 소환수는 체력 막대가 없다
+            let hp = kind.hp.map_or(1.0, |max| (m.hp / max) as f32);
+            out.put("minions_more", hp);
+        }
+        for s in &shots[SHOT_SLOTS..] {
+            out.put_all("projectiles_far", &shot(s));
+        }
+        for m in &mists[MIST_SLOTS..] {
+            out.put_all("mists_far", &mist(m));
+        }
+        out.put("boss_away", b.away as f32 / 600.0);
+        out.put("respawn", p.respawn as f32 / 120.0);
+        out.put("hurt_iframe", p.hurt_iframe as f32 / 120.0);
+
+        // ── 기억: 마지막으로 본 뒤 지난 시간. 10초면 0.5, 1분이면 0.86, 아직 없었으면 1 ──
+        let ago = |frames: u32| {
+            let t = frames as f32;
+            t / (t + 600.0)
+        };
+        for t in w.seen.patterns {
+            out.put("pattern_ago", ago(t));
+        }
+        out.put("threads_ago", ago(w.seen.threads));
+        out.put("mist_ago", ago(w.seen.mist));
     }
 
     pub fn debug_boxes(&self) -> DebugBoxes {

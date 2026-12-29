@@ -23,6 +23,8 @@ pub const MAX_ZONES: usize = ZONES_PER_PATTERN + MAX_MINIONS;
 pub const MAX_PROJECTILES: usize = 16;
 pub const MAX_MISTS: usize = 4;
 pub const MAX_THREADS: usize = 24;
+/// 보스 하나가 부르는 소환수의 종류
+pub const MAX_MINION_KINDS: usize = 4;
 pub const MAX_EVENTS: usize = 64;
 
 // ───────────────────────────── 액션 ─────────────────────────────
@@ -1199,6 +1201,34 @@ pub struct StepStats {
     pub altars: u32,
     /// 제단으로 실제로 회복한 HP (1.0 = 100%)
     pub healed: f32,
+}
+
+/// 지켜본 사람이 기억할 수 있는 것: 마지막으로 시작된 뒤 지난 프레임. 아직 없었으면 아주 크다.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Seen {
+    /// 보스의 패턴마다
+    pub patterns: [u32; MAX_PATTERNS],
+    pub threads: u32,
+    pub mist: u32,
+}
+
+impl Default for Seen {
+    fn default() -> Self {
+        Self {
+            patterns: [u32::MAX; MAX_PATTERNS],
+            threads: u32::MAX,
+            mist: u32::MAX,
+        }
+    }
+}
+
+impl Seen {
+    pub fn tick(&mut self) {
+        let all = self.patterns.iter_mut();
+        for t in all.chain([&mut self.threads, &mut self.mist]) {
+            *t = t.saturating_add(1);
+        }
+    }
 }
 
 /// 후반 연습: 여기까지 싸워 온 것처럼 목숨과 HP가 줄어든 상태에서 시작한다.

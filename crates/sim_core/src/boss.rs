@@ -412,6 +412,7 @@ fn tick_mists(cfg: &Config, w: &mut World) {
     w.mist_left -= 1;
     if w.mist_left == 0 {
         w.mist_left = d.interval;
+        w.seen.mist = 0;
         // 중심이 벽까지 온다. 벽에서 떼어 놓으면 구석이 안전해진다
         let mut x = w.rng.range(0.0, cfg.boss.arena_width);
         let mut y = w.rng.range(d.y_range[0], d.y_range[1]);

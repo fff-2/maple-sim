@@ -465,6 +465,9 @@ fn validate_boss(b: &BossDef) -> Result<(), ConfigError> {
         || "phase_thresholds는 0~1 내림차순 최대 3개".into(),
     )?;
     validate_patterns(&b.id, &b.patterns, ZONES_PER_PATTERN)?;
+    ensure(b.minions.len() <= MAX_MINION_KINDS, || {
+        format!("소환수는 {MAX_MINION_KINDS}종류까지")
+    })?;
     for (i, m) in b.minions.iter().enumerate() {
         let id = &m.id;
         ensure(b.minions[..i].iter().all(|o| o.id != *id), || {

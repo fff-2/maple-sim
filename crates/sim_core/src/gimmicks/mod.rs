@@ -84,10 +84,21 @@ impl GimmickState {
 
     /// 항상 같은 개수의 칸을 쓴다. 해당 기믹이 없으면 0으로 채운다.
     pub fn write_obs<S: ObsSink>(&self, cfg: &Config, w: &World, out: &mut S) {
-        let pair = match (self, &cfg.boss.gimmick) {
+        verus_hilla::write_obs(self.verus_hilla(cfg), cfg, w, out);
+    }
+
+    /// 나중에 더한 항목. 관측의 맨 뒤쪽에 쓴다.
+    pub fn write_more_obs<S: ObsSink>(&self, cfg: &Config, w: &World, out: &mut S) {
+        verus_hilla::write_more_obs(self.verus_hilla(cfg), cfg, w, out);
+    }
+
+    fn verus_hilla<'a>(
+        &'a self,
+        cfg: &'a Config,
+    ) -> Option<(&'a VerusHillaState, &'a VerusHillaDef)> {
+        match (self, &cfg.boss.gimmick) {
             (GimmickState::VerusHilla(s), GimmickDef::VerusHilla(d)) => Some((s, d)),
             _ => None,
-        };
-        verus_hilla::write_obs(pair, cfg, w, out);
+        }
     }
 }
