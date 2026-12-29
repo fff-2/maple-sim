@@ -143,6 +143,15 @@ impl SimEnv {
         &self.cfg
     }
 
+    pub fn shared_config(&self) -> Arc<Config> {
+        self.cfg.clone()
+    }
+
+    /// 진행 중인 전투의 설정을 바꾼다. 보상만 다른 설정이어야 한다.
+    pub fn set_config(&mut self, cfg: Arc<Config>) {
+        self.cfg = cfg;
+    }
+
     pub fn reset(&mut self, seed: u64) {
         self.reset_at(seed, 1.0);
     }

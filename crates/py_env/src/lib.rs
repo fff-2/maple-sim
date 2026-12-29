@@ -9,8 +9,8 @@ use rayon::prelude::*;
 use sim_core::scripted::full_dps_action;
 use sim_core::world::SimRng;
 use sim_core::{
-    ActionId, AltarStart, Config, CooldownCut, EnvDef, Outcome, SimEnv, NUM_ACTIONS as N_ACT,
-    OBS_DIM as N_OBS, TICK_HZ,
+    ActionId, AltarStart, Config, CooldownCut, EnvDef, Outcome, RewardDef, SimEnv,
+    NUM_ACTIONS as N_ACT, OBS_DIM as N_OBS, TICK_HZ,
 };
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -266,7 +266,8 @@ impl Slot {
         self.failures.recent.clear();
         let scene = self.failures.pick(seed, starts.retry);
         self.retry = scene.as_ref().map(|s| s.1);
-        if let Some((env, _)) = scene {
+        if let Some((mut env, _)) = scene {
+            env.set_config(self.env.shared_config()); // 보상은 지금 설정을 따른다
             self.env = env;
             self.start_hp = self.env.world.boss_hp_ratio(self.env.config()) as f64;
         } else {
@@ -395,7 +396,7 @@ impl VecSim {
 #[pymethods]
 impl VecSim {
     #[new]
-    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, job="basic", cooldown_cut=None, gamma=None, skull_lost=None, defeat=None, hp_value=None, heal_bonus=None, late_start=(0.0, 1.0), altar_start=(0.0, 0), retry_share=0.0, threads=None))]
+    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, job="basic", cooldown_cut=None, gamma=None, skull_lost=None, defeat=None, hp_value=None, heal_bonus=None, survive=None, late_start=(0.0, 1.0), altar_start=(0.0, 0), retry_share=0.0, threads=None))]
     #[allow(clippy::too_many_arguments)] // Python에서는 이름으로 넘긴다
     fn new(
         num_envs: usize,
@@ -408,6 +409,7 @@ impl VecSim {
         defeat: Option<f64>,
         hp_value: Option<f64>,
         heal_bonus: Option<f64>,
+        survive: Option<f64>,
         late_start: (f64, f64),
         altar_start: (f64, u32),
         retry_share: f64,
@@ -425,6 +427,23 @@ impl VecSim {
             damage_mult,
             ..Config::default_adele_hilla().env
         };
+        if let Some(v) = survive {
+            if !(v.is_finite() && v > 0.0) {
+                return Err(PyValueError::new_err("survive는 0보다 커야 함"));
+            }
+            // 클리어하면 남은 시간도 버틴 것으로 친다. 아니면 보스를 잡지 않으려고 한다
+            let steps = Config::default_adele_hilla().boss.time_limit_frames / env.frame_skip;
+            env.reward = RewardDef {
+                damage_total: 0.0,
+                time_per_step: v / steps as f64,
+                skull_lost: 0.0,
+                clear: 0.0,
+                clear_time_bonus: v,
+                death: 0.0,
+                timeout: 0.0,
+                ..env.reward
+            };
+        }
         if let Some(g) = gamma {
             env.reward.shaping_gamma = g;
         }
@@ -486,6 +505,23 @@ impl VecSim {
     /// 제단 연습의 비율과 단계(모자란 촛불 수)를 바꾼다. 다음에 시작하는 전투부터 적용한다.
     fn set_altar_start(&mut self, chance: f64, level: u32) -> PyResult<()> {
         self.starts.altar = AltarPractice::new(chance, level)?;
+        Ok(())
+    }
+
+    /// 제단 회복의 추가 보상을 바꾼다. 진행 중인 전투에도 바로 적용한다.
+    fn set_heal_bonus(&mut self, bonus: f64) -> PyResult<()> {
+        if !(bonus >= 0.0 && bonus.is_finite()) {
+            return Err(PyValueError::new_err("heal_bonus는 0 이상"));
+        }
+        let Some(first) = self.slots.first() else {
+            return Ok(());
+        };
+        let mut cfg = first.env.config().clone();
+        cfg.env.reward.heal_bonus = bonus;
+        let cfg = Arc::new(cfg);
+        for s in &mut self.slots {
+            s.env.set_config(cfg.clone());
+        }
         Ok(())
     }
 

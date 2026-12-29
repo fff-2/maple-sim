@@ -244,3 +244,48 @@ def test_many_battles_do_not_overflow_the_stack():
     sim.reset_batch(1)
     for _ in range(40):
         sim.step_batch(np.zeros(16384, dtype=np.int64))
+
+
+def test_heal_bonus_can_change_during_battles():
+    def total(first, later):
+        # 제단이 곧 생기는 상태에서 시작해 제단까지 걸어가 누른다
+        sim = maple_sim.VecSim(64, seed=3, heal_bonus=first, altar_start=(1.0, 0))
+        obs, mask = sim.reset_batch(3)
+        sim.set_heal_bonus(later)
+        at = {name: i for name, i, _ in maple_sim.obs_layout()}
+        reward, healed = 0.0, 0.0
+        for _ in range(300):
+            go = np.where(obs[:, at["altar_rel_x"]] > 0, 2, 1)
+            act = np.where(mask[:, 9], 9, np.where(obs[:, at["altar_active"]] > 0, go, 0))
+            obs, r, _, mask, ended = sim.step_batch(act)
+            reward += float(r.astype(np.float64).sum())
+            healed += sum(e["healed"] for e in ended)
+        return reward, healed
+
+    plain, healed = total(0.0, 0.0)
+    assert healed > 1.0
+    assert total(5.0, 0.0)[0] == plain
+    raised = total(0.0, 10.0)
+    assert raised == total(10.0, 10.0)
+    assert raised[0] - plain >= 10.0 * healed - 1e-3
+    with pytest.raises(ValueError):
+        maple_sim.VecSim(1).set_heal_bonus(-1.0)
+
+
+def test_survive_pays_only_for_time_alive():
+    sim = maple_sim.VecSim(32, seed=2, damage_mult=3.0, survive=90.0, hp_value=0.0, gamma=1.0)
+    _, mask = sim.reset_batch(2)
+    total, steps = np.zeros(32), np.zeros(32)
+    seen = 0
+    while seen < 32:
+        _, r, _, mask, ended = sim.step_batch(sim.scripted_actions())
+        total += r
+        steps += 1
+        for e in ended:
+            i = e["env"]
+            assert e["outcome"] != "clear"
+            assert total[i] == pytest.approx(90.0 * steps[i] / 9000, abs=0.02)
+            total[i] = steps[i] = 0
+            seen += 1
+    with pytest.raises(ValueError):
+        maple_sim.VecSim(1, survive=0.0)
