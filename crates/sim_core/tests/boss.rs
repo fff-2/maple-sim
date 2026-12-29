@@ -144,6 +144,27 @@ fn altar_can_be_tapped_while_stunned_or_attacking() {
     assert_eq!(hilla(&mut e).altar.unwrap().taps, 10, "공중");
 }
 
+/// 죽어서 부활하는 동안에는 제단 위라도 누를 수 없다.
+#[test]
+fn altar_is_closed_while_respawning() {
+    let mut e = hit_n(3);
+    wait_until(
+        &mut e,
+        300,
+        |e| matches!(&e.gimmick, GimmickState::VerusHilla(s) if s.altar.is_some()),
+    );
+    e.world.player.x = hilla(&mut e).altar.unwrap().x;
+    e.world.player.hp = 0.0;
+    wait(&mut e, 1);
+    assert!(e.world.player.respawn > 0);
+    while e.world.player.respawn > 0 {
+        assert!(!can(&e, ActionId::Interact));
+        press(&mut e, ActionId::Interact);
+        assert_eq!(hilla(&mut e).altar.unwrap().taps, 0);
+    }
+    assert!(can(&e, ActionId::Interact));
+}
+
 /// 해제한 뒤 6초 동안은 맞아도 HP가 그대로다. 경직과 밀림은 받는다.
 #[test]
 fn purifying_stops_hp_loss_for_a_while() {

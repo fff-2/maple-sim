@@ -255,9 +255,10 @@ impl VerusHillaState {
         boss::leave(cfg, w, d.scythe_away, d.scythe_guard);
     }
 
-    /// 땅을 딛고 제단 위에 있으면 누를 수 있다. 경직과 시전은 막지 않는다.
+    /// 땅을 딛고 제단 위에 있으면 누를 수 있다. 경직과 시전은 막지 않지만 부활하는 동안은 안 된다.
     pub fn can_interact(&self, d: &VerusHillaDef, w: &World) -> bool {
         w.player.grounded
+            && w.player.respawn == 0
             && self
                 .altar
                 .is_some_and(|a| (a.x - w.player.x).abs() <= d.altar.radius)
