@@ -6,7 +6,7 @@ use crate::gimmicks::verus_hilla::{DANGER_CELLS, THREAD_SLOTS};
 use crate::physics::{self, Aabb};
 use crate::skills;
 use crate::types::*;
-use crate::world::{minion_box, World};
+use crate::world::{minion_box, SimRng, World};
 use serde::Serialize;
 use std::sync::Arc;
 
@@ -201,6 +201,13 @@ impl SimEnv {
     pub fn start_near_altar(&mut self, start: AltarStart) {
         self.gimmick
             .start_near_altar(&self.cfg, &mut self.world, start);
+    }
+
+    /// 화면에 보이는 것은 그대로 두고, 앞으로 일어날 일을 새로 뽑는다. 미리 해 보는 계산이 미래를 엿보지 않게 한다.
+    pub fn imagine(&mut self, seed: u64) {
+        self.world.rng = SimRng::new(seed);
+        boss::redraw_idle(&self.cfg, &mut self.world);
+        self.gimmick.redraw_hidden(&self.cfg, &mut self.world);
     }
 
     fn is_valid(&self, a: ActionId) -> bool {

@@ -594,3 +594,42 @@ fn altar_time_and_revives_are_observed() {
     }
     assert!(first(&e) && field(&e, "minion_revives").iter().any(|v| *v > 0.0));
 }
+
+#[test]
+fn imagining_keeps_what_is_visible() {
+    let cfg = Arc::new(Config::builtin("basic", None, EnvDef::default()).unwrap());
+    let mut e = SimEnv::new(cfg.clone(), 5);
+    let GimmickDef::VerusHilla(d) = &cfg.boss.gimmick else {
+        panic!()
+    };
+    let t = &d.threads;
+    let [lo, hi] = cfg.boss.idle_frames;
+    let (mut idle_changed, mut volley_changed) = (0, 0);
+    for frame in 0..6000u64 {
+        e.tick(InputFrame::default());
+        if e.outcome != Outcome::Running {
+            e.reset(frame);
+        }
+        let mut other = e.clone();
+        other.imagine(frame);
+        assert_eq!(e.obs(), other.obs());
+        let (a, b) = (&e.world.boss.actor, &other.world.boss.actor);
+        if b.phase == BossPhase::Idle && b.waited < hi {
+            assert!(b.left > 0 && (lo..=hi).contains(&(b.waited + b.left)));
+            idle_changed += (a.left != b.left) as u32;
+        } else if b.phase != BossPhase::Idle {
+            assert_eq!(a.left, b.left);
+        }
+        let GimmickState::VerusHilla(v) = &other.gimmick else {
+            panic!()
+        };
+        let gap = v.volley_waited + v.volley_left;
+        assert!(v.volley_left > 0 && gap >= t.volley_cooldown);
+        assert_eq!((gap - t.volley_cooldown) % t.volley_roll, 0);
+        let GimmickState::VerusHilla(u) = &e.gimmick else {
+            panic!()
+        };
+        volley_changed += (u.volley_left != v.volley_left) as u32;
+    }
+    assert!(idle_changed > 100 && volley_changed > 1000);
+}

@@ -1048,6 +1048,8 @@ pub struct Actor {
     /// 이번 판정에서 이미 맞혔는지
     pub pattern_hit: bool,
     pub cooldowns: [u32; MAX_PATTERNS],
+    /// 쉬기 시작한 뒤 지난 프레임
+    pub waited: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -1125,6 +1127,8 @@ pub struct VerusHillaState {
     pub scythe_left: u32,
     pub scythe_period: u32,
     pub volley_left: u32,
+    /// 마지막 다발(처음에는 전투 시작) 뒤로 지난 프레임
+    pub volley_waited: u32,
     pub thread_immunity: u32,
     /// 영혼 조각이 떨어지기까지 남은 프레임 (0이면 없음)
     pub fragments_left: u32,

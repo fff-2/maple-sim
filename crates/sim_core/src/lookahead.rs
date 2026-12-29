@@ -3,7 +3,6 @@
 use crate::env::SimEnv;
 use crate::policy_mlp::MlpPolicy;
 use crate::types::{ActionId, Outcome, NUM_ACTIONS};
-use crate::world::SimRng;
 
 /// 같은 행동을 이만큼 이어 하는 후보도 본다. 걷기는 한 번만으로는 차이가 나지 않는다.
 const REPEATS: [u32; 2] = [1, 6];
@@ -19,7 +18,7 @@ pub struct Lookahead {
 impl Lookahead {
     /// 행동마다, 그 행동을 하고 나서 `policy`대로 싸웠을 때의 평균 보상 합계. 쓸 수 없는 행동은 `-inf`다.
     ///
-    /// 표본마다 난수를 새로 뽑으므로 앞으로 나올 패턴을 미리 알지는 못한다. 행동끼리는 같은 미래로 비교한다.
+    /// 표본마다 난수와 숨은 시각을 새로 뽑으므로 앞으로 나올 패턴을 미리 알지는 못한다. 행동끼리는 같은 미래로 비교한다.
     pub fn scores(&self, env: &SimEnv, policy: &mut MlpPolicy, seed: u64) -> [f32; NUM_ACTIONS] {
         let mask = env.action_mask();
         let mut out = [f32::NEG_INFINITY; NUM_ACTIONS];
@@ -28,7 +27,7 @@ impl Lookahead {
                 let total: f64 = (0..u64::from(self.samples))
                     .map(|k| {
                         let mut e = env.clone();
-                        e.world.rng = SimRng::new(seed.wrapping_add(k));
+                        e.imagine(seed.wrapping_add(k));
                         self.play(&mut e, policy, a, repeat)
                     })
                     .sum();

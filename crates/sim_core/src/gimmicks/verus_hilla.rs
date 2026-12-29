@@ -32,6 +32,13 @@ fn next_volley(t: &ThreadDef, w: &mut World) -> u32 {
     left
 }
 
+/// 다음 다발이 언제 나올지 다시 뽑는다. 마지막 다발 뒤로 지난 시간과 어긋나지 않게 한다.
+pub fn redraw_volley(s: &mut VerusHillaState, t: &ThreadDef, w: &mut World) {
+    let late = (s.volley_waited + 1).saturating_sub(t.volley_cooldown);
+    let passed = late.div_ceil(t.volley_roll.max(1)) * t.volley_roll;
+    s.volley_left = next_volley(t, w) + passed - s.volley_waited;
+}
+
 impl VerusHillaState {
     pub fn new(d: &VerusHillaDef, cfg: &Config, w: &mut World) -> Self {
         let period = scythe_period(d, w.boss_hp_ratio(cfg));
@@ -43,6 +50,7 @@ impl VerusHillaState {
             scythe_left: period,
             scythe_period: period,
             volley_left: next_volley(&d.threads, w),
+            volley_waited: 0,
             thread_immunity: 0,
             fragments_left: 0,
             threads: [None; MAX_THREADS],
@@ -158,7 +166,9 @@ impl VerusHillaState {
             self.threads[k] = (th.active > 0).then_some(th);
         }
         self.volley_left -= 1;
+        self.volley_waited += 1;
         if self.volley_left == 0 {
+            self.volley_waited = 0;
             self.volley_left = next_volley(t, w);
             self.spawn_volley(t, w);
         }

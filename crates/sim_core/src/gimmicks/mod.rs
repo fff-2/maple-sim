@@ -64,6 +64,14 @@ impl GimmickState {
         }
     }
 
+    /// 화면으로 알 수 없는 시각을 다시 뽑는다.
+    pub fn redraw_hidden(&mut self, cfg: &Config, w: &mut World) {
+        if let (GimmickState::VerusHilla(s), GimmickDef::VerusHilla(d)) = (self, &cfg.boss.gimmick)
+        {
+            verus_hilla::redraw_volley(s, &d.threads, w);
+        }
+    }
+
     /// 기믹 때문에 패배했는지.
     pub fn is_defeat(&self) -> bool {
         matches!(self, GimmickState::VerusHilla(s) if s.green == 0)

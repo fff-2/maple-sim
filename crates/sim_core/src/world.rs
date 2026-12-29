@@ -357,6 +357,7 @@ impl Actor {
             pattern: 0,
             left: idle,
             pattern_hit: false,
+            waited: 0,
             cooldowns: [0; MAX_PATTERNS],
         }
     }

@@ -82,6 +82,27 @@ fn go_idle(w: &mut World, a: &mut Actor, [lo, hi]: [u32; 2]) {
     a.left = w.rng.int(lo, hi);
     a.phase = BossPhase::Idle;
     a.pattern_hit = false;
+    a.waited = 0;
+}
+
+/// 쉬는 보스와 소환수가 언제 움직일지 다시 뽑는다. 지금까지 쉰 시간과 어긋나지 않게 한다.
+pub fn redraw_idle(cfg: &Config, w: &mut World) {
+    let World {
+        rng, boss, minions, ..
+    } = w;
+    let mut redraw = |a: &mut Actor, [lo, hi]: [u32; 2]| {
+        if a.phase == BossPhase::Idle {
+            a.left = if a.waited < hi {
+                rng.int(lo.max(a.waited + 1), hi) - a.waited
+            } else {
+                rng.int(1, RETHINK) // 쓸 수 있는 공격이 없어 다시 고르는 중
+            };
+        }
+    };
+    redraw(&mut boss.actor, cfg.boss.idle_frames);
+    for m in minions.iter_mut().flatten().filter(|m| m.downed == 0) {
+        redraw(&mut m.actor, cfg.boss.minions[m.kind as usize].idle_frames);
+    }
 }
 
 fn alive(w: &World, kind: u8) -> u32 {
@@ -299,6 +320,7 @@ fn tick_actor(cfg: &Config, w: &mut World, a: &mut Actor, k: &Kind) {
             if gap != 0.0 {
                 a.facing = gap.signum();
             }
+            a.waited += 1;
             if gap.abs() > k.approach {
                 a.x = k.clamp(a.x + a.facing * k.walk_speed * DT);
             }
