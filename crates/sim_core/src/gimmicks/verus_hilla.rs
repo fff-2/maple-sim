@@ -49,6 +49,14 @@ impl VerusHillaState {
         s
     }
 
+    /// 해골을 이미 잃은 상태로 바꾼다.
+    pub fn start_worn(&mut self, d: &VerusHillaDef, s: WornStart) {
+        self.green = s.skulls.clamp(1, d.skulls);
+        self.red = 0;
+        self.reset_candles(d);
+        self.scythe_left = ((self.scythe_period as f64 * s.scythe_left) as u32).max(1);
+    }
+
     /// 제단 연습 상태로 바꾼다. 실제로 나올 수 있는 상태만 만든다.
     pub fn start_near_altar(&mut self, d: &VerusHillaDef, s: AltarStart) {
         let skulls = s.skulls.clamp(1, d.skulls);

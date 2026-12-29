@@ -9,7 +9,7 @@ use rayon::prelude::*;
 use sim_core::scripted::full_dps_action;
 use sim_core::world::SimRng;
 use sim_core::{
-    ActionId, AltarStart, Config, CooldownCut, EnvDef, Outcome, RewardDef, SimEnv,
+    ActionId, AltarStart, Config, CooldownCut, EnvDef, Outcome, RewardDef, SimEnv, WornStart,
     NUM_ACTIONS as N_ACT, OBS_DIM as N_OBS, TICK_HZ,
 };
 use std::collections::VecDeque;
@@ -78,6 +78,23 @@ impl LateStart {
     }
 }
 
+/// 여기까지 싸워 온 상태. 학습된 모델의 배율 3배 전투에서 잰 분포에 맞췄다
+/// (보스 HP 50%에서 해골 평균 3.4개, 20%에서 2.2개, HP는 고르게 10~100%).
+fn worn(seed: u64, boss_hp: f64, damage_mult: f64) -> WornStart {
+    let mut rng = SimRng::new(seed ^ 0x776f_726e);
+    let dealt = 1.0 - boss_hp;
+    let lost = (0..4)
+        .filter(|_| (rng.unit() as f64) < 0.85 * dealt)
+        .count() as u32;
+    WornStart {
+        player_hp: rng.range(0.1, 1.0),
+        skulls: 5 - lost,
+        // 배율 1배의 풀딜은 제한시간을 거의 다 쓴다. 피하느라 약 1.3배 걸린다
+        time_left: 1.0 - dealt * (1.3 / damage_mult).min(1.0),
+        scythe_left: rng.range(0.1, 1.0) as f64,
+    }
+}
+
 /// 제단 연습으로 시작하는 전투의 비율과 단계. 단계는 더 켜야 하는 촛불 수(실에 맞아야 하는 횟수)다.
 #[derive(Clone, Copy)]
 struct AltarPractice {
@@ -125,9 +142,17 @@ impl AltarPractice {
 #[derive(Clone, Copy)]
 struct Starts {
     late: LateStart,
+    /// 후반 시작에서 목숨과 HP도 줄여 놓을 비율
+    wear: f64,
+    /// 줄여 놓은 전투 가운데 빨간 해골과 촛불을 채워 곧 제단이 생기게 할 비율
+    wear_altar: f64,
     altar: AltarPractice,
     /// 전체 스텝에서 죽은 장면을 다시 하는 데 쓸 비율
     retry: f64,
+}
+
+fn chance(seed: u64, p: f64) -> bool {
+    (SimRng::new(seed).unit() as f64) < p
 }
 
 fn retry_share(share: f64) -> PyResult<f64> {
@@ -277,6 +302,17 @@ impl Slot {
             self.altar_missing = altar.map(|a| a.missing);
             if let Some(a) = altar {
                 self.env.start_near_altar(a);
+            } else if self.start_hp < 1.0 && chance(seed ^ 0x7765_6172, starts.wear) {
+                let mult = self.env.config().env.damage_mult;
+                let start = worn(seed, self.start_hp, mult);
+                self.env.start_worn(start);
+                if chance(seed ^ 0x7265_6421, starts.wear_altar) {
+                    self.env.start_near_altar(AltarStart {
+                        player_hp: start.player_hp,
+                        skulls: start.skulls,
+                        missing: 0,
+                    });
+                }
             }
         }
         self.start_frame = self.env.world.frame;
@@ -396,7 +432,7 @@ impl VecSim {
 #[pymethods]
 impl VecSim {
     #[new]
-    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, job="basic", cooldown_cut=None, gamma=None, skull_lost=None, defeat=None, hp_value=None, heal_bonus=None, survive=None, late_start=(0.0, 1.0), altar_start=(0.0, 0), retry_share=0.0, threads=None))]
+    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, job="basic", cooldown_cut=None, gamma=None, skull_lost=None, defeat=None, hp_value=None, heal_bonus=None, survive=None, late_start=(0.0, 1.0), late_wear=0.0, late_altar=0.0, altar_start=(0.0, 0), retry_share=0.0, threads=None))]
     #[allow(clippy::too_many_arguments)] // Python에서는 이름으로 넘긴다
     fn new(
         num_envs: usize,
@@ -411,6 +447,8 @@ impl VecSim {
         heal_bonus: Option<f64>,
         survive: Option<f64>,
         late_start: (f64, f64),
+        late_wear: f64,
+        late_altar: f64,
         altar_start: (f64, u32),
         retry_share: f64,
         threads: Option<usize>,
@@ -418,7 +456,15 @@ impl VecSim {
         if num_envs == 0 {
             return Err(PyValueError::new_err("num_envs는 1 이상"));
         }
+        if ![late_wear, late_altar]
+            .iter()
+            .all(|v| (0.0..=1.0).contains(v))
+        {
+            return Err(PyValueError::new_err("late_wear와 late_altar는 0~1"));
+        }
         let starts = Starts {
+            wear: late_wear,
+            wear_altar: late_altar,
             late: LateStart::new(late_start.0, late_start.1, 1.0)?,
             altar: AltarPractice::new(altar_start.0, altar_start.1)?,
             retry: self::retry_share(retry_share)?,

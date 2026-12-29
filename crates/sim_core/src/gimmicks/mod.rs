@@ -22,6 +22,14 @@ impl GimmickState {
         }
     }
 
+    /// 목숨이 있는 보스면 줄어든 목숨으로 시작한다.
+    pub fn start_worn(&mut self, cfg: &Config, start: WornStart) {
+        if let (GimmickState::VerusHilla(s), GimmickDef::VerusHilla(d)) = (self, &cfg.boss.gimmick)
+        {
+            s.start_worn(d, start);
+        }
+    }
+
     /// 제단 연습 상태로 바꾼다. 제단이 없는 보스에서는 아무 일도 하지 않는다.
     pub fn start_near_altar(&mut self, cfg: &Config, w: &mut World, start: AltarStart) {
         if let (GimmickState::VerusHilla(s), GimmickDef::VerusHilla(d)) = (self, &cfg.boss.gimmick)

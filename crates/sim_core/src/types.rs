@@ -1198,6 +1198,17 @@ pub struct StepStats {
     pub healed: f32,
 }
 
+/// 후반 연습: 여기까지 싸워 온 것처럼 목숨과 HP가 줄어든 상태에서 시작한다.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WornStart {
+    pub player_hp: f32,
+    pub skulls: u32,
+    /// 남은 시간의 비율
+    pub time_left: f64,
+    /// 다음 낫 베기까지 남은 시간 (주기에 대한 비율)
+    pub scythe_left: f64,
+}
+
 /// 제단 연습: HP가 낮고 촛불이 켜진 상태에서 시작한다.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AltarStart {

@@ -47,6 +47,8 @@ class VecSim:
         heal_bonus: float | None = None,
         survive: float | None = None,
         late_start: tuple[float, float] = (0.0, 1.0),
+        late_wear: float = 0.0,
+        late_altar: float = 0.0,
         altar_start: tuple[float, int] = (0.0, 0),
         retry_share: float = 0.0,
         threads: int | None = None,
@@ -54,6 +56,8 @@ class VecSim:
         """`job`은 직업 id("basic", "adele"). `cooldown_cut`은 (퍼센트, 초). `gamma`는 학습의 할인율과 같아야 한다.
         `skull_lost`는 영구히 잃은 해골 하나의 보상(0 이하, 비우면 기본값).
         `late_start`는 (보스 HP가 줄어든 시점부터 시작할 비율, 그때의 가장 낮은 HP).
+        `late_wear`는 후반 시작 가운데 해골, HP, 남은 시간도 실제로 싸워 온 것처럼 줄여 놓을 비율(0~1).
+        `late_altar`는 그렇게 줄여 놓은 전투 가운데 빨간 해골과 촛불을 채워 곧 제단이 생기게 할 비율(0~1).
         `defeat`는 패배와 시간 초과의 보상(0 이하, 비우면 기본값).
         `hp_value`는 HP 100%를 잃을 때 깎이는 점수(0 이상, 비우면 기본값). 회복하거나 부활하면 돌려받는다.
         `heal_bonus`는 제단으로 회복한 HP 100%의 추가 보상(0 이상, 기본 0).

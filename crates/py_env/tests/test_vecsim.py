@@ -289,3 +289,42 @@ def test_survive_pays_only_for_time_alive():
             seen += 1
     with pytest.raises(ValueError):
         maple_sim.VecSim(1, survive=0.0)
+
+
+def test_worn_late_starts_look_like_real_battles():
+    at = {name: i for name, i, _ in maple_sim.obs_layout()}
+
+    def first(**kw):
+        sim = maple_sim.VecSim(4000, seed=9, damage_mult=3.0, late_start=(1.0, 0.1), **kw)
+        return sim.reset_batch(9)[0]
+
+    fresh, obs = first(), first(late_wear=1.0)
+    assert np.all(fresh[:, at["green_skulls"]] == 1.0)
+    boss, skulls = obs[:, at["boss_hp_ratio"]], obs[:, at["green_skulls"]] * 5
+    assert np.array_equal(boss, fresh[:, at["boss_hp_ratio"]])
+    assert skulls.min() == pytest.approx(1.0)
+    for low, high, want in ((0.15, 0.25, 2.28), (0.45, 0.55, 3.3), (0.85, 0.95, 4.66)):
+        assert skulls[(boss > low) & (boss < high)].mean() == pytest.approx(want, abs=0.2)
+    assert obs[:, at["hp_ratio"]].mean() == pytest.approx(0.55, abs=0.03)
+    assert obs[boss < 0.2, at["time_left"]].mean() == pytest.approx(0.63, abs=0.03)
+    half = first(late_wear=0.5)[:, at["hp_ratio"]] < 1.0
+    assert 0.4 < half.mean() < 0.55
+    with pytest.raises(ValueError):
+        maple_sim.VecSim(1, late_wear=1.5)
+
+
+def test_worn_starts_can_bring_an_altar():
+    at = {name: i for name, i, _ in maple_sim.obs_layout()}
+    sim = maple_sim.VecSim(2000, seed=4, late_start=(1.0, 0.1), late_wear=1.0, late_altar=0.5)
+    obs, mask = sim.reset_batch(4)
+    ready = obs[:, at["candle_ratio"]] == 1.0
+    assert 0.45 < ready.mean() < 0.55
+    green, red = obs[:, at["green_skulls"]] * 5, obs[:, at["red_skulls"]] * 5
+    assert np.all(green >= 0.99)
+    assert np.all(red[~ready] == 0)
+    assert np.all(red[ready & (green + red > 1.5)] >= 0.99)
+    for _ in range(10):
+        obs, _, _, mask, _ = sim.step_batch(np.zeros(2000, dtype=np.int64))
+    # 보스가 닿아 바로 사라지는 경우가 드물게 있다
+    assert obs[ready, at["altar_active"]].mean() > 0.95
+    assert not obs[~ready, at["altar_active"]].any()

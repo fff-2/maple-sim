@@ -352,6 +352,23 @@ fn late_start_matches_time_and_scythe() {
     assert!(e == SimEnv::new(Arc::new(c), 3));
 }
 
+#[test]
+fn worn_start_has_fewer_lives() {
+    let mut e = quiet();
+    e.reset_at(3, 0.2);
+    e.start_worn(WornStart {
+        player_hp: 0.5,
+        skulls: 2,
+        time_left: 0.6,
+        scythe_left: 0.5,
+    });
+    assert_eq!((e.world.frame, e.world.player.hp), (14_400, 0.5));
+    let s = hilla(&mut e).clone();
+    assert_eq!((s.green, s.red, s.candles_needed), (2, 0, 1));
+    assert_eq!((s.scythe_left, s.scythe_period), (3000, 6000));
+    assert!((e.world.boss.hp / e.config().boss.hp - 0.2).abs() < 1e-9);
+}
+
 /// 연습 상태는 실제 규칙으로 나올 수 있어야 하고, 해제하면 가득 회복한다.
 #[test]
 fn altar_start_is_a_reachable_state() {

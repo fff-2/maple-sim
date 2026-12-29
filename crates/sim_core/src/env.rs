@@ -166,6 +166,14 @@ impl SimEnv {
         self.outcome = Outcome::Running;
     }
 
+    /// 방금 시작한 전투를 여기까지 싸워 온 상태로 바꾼다 (후반 연습용).
+    pub fn start_worn(&mut self, start: WornStart) {
+        let limit = self.cfg.boss.time_limit_frames;
+        self.world.frame = limit - (limit as f64 * start.time_left.clamp(0.0, 1.0)) as u32;
+        self.world.player.hp = start.player_hp.clamp(0.01, 1.0);
+        self.gimmick.start_worn(&self.cfg, start);
+    }
+
     /// 방금 시작한 전투를 제단이 필요한 상태로 바꾼다 (제단 연습용).
     pub fn start_near_altar(&mut self, start: AltarStart) {
         self.gimmick
