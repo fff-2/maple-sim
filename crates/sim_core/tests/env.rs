@@ -571,6 +571,48 @@ fn mist_cells_match_the_damage() {
     assert!(inside > 500 && outside > 5000, "{inside} {outside}");
 }
 
+/// 자리마다 적은 공격은 화면의 공격 범위와 같고, 판정 중인 자리에 서 있으면 실제로 맞는다.
+#[test]
+fn attack_cells_match_the_hits() {
+    let cfg = Arc::new(Config::builtin("basic", None, EnvDef::default()).unwrap());
+    let half = cfg.class.body.width * 0.5;
+    let (mut cells, mut hits) = (0, 0);
+    for seed in 0..40 {
+        let mut e = SimEnv::new(cfg.clone(), seed);
+        for _ in 0..1500 {
+            e.tick(InputFrame::default());
+            let danger = field(&e, "attack_danger");
+            let x = e.world.player.x;
+            let zones = e.snapshot().zones;
+            for (k, d) in danger.iter().enumerate() {
+                let there = x + (k as f32 - 16.0) * 28.0;
+                if there < half || there > cfg.boss.arena_width - half {
+                    assert_eq!(*d, -1.0);
+                    continue;
+                }
+                let covers = zones.iter().flatten().filter(|z| z.contains(there, 0.0));
+                let soonest = covers.map(|z| z.frames_to_hit).min();
+                let want = soonest.map_or(0.0, |t| 1.0 - 0.8 * (t as f32 / 120.0).min(1.0));
+                assert!((d - want).abs() < 1e-5, "seed {seed} {d} {want}");
+                cells += (want > 0.0) as u32;
+            }
+            // 보스의 판정이 막 시작됐고 맞을 수 있으면 다음 틱에 맞는다
+            let (p, a) = (&e.world.player, &e.world.boss.actor);
+            let free = p.hurt_iframe == 0 && p.iframe == 0 && p.respawn == 0 && p.hp_lock == 0;
+            let still = p.y == 0.0 && p.vx == 0.0 && p.vy == 0.0;
+            let boss = zones[0].is_some_and(|z| z.frames_to_hit == 0 && z.contains(p.x, 0.0));
+            if boss && a.left > 1 && !a.pattern_hit && free && still {
+                assert_eq!(danger[16], 1.0);
+                let before = p.hp;
+                e.tick(InputFrame::default());
+                assert!(e.world.player.hp < before - 0.05 || e.world.player.respawn > 0);
+                hits += 1;
+            }
+        }
+    }
+    assert!(cells > 10_000 && hits > 5, "{cells} {hits}");
+}
+
 /// 보스가 기술을 쓰면 0이 되고, 시간이 지나면 1에 가까워진다.
 #[test]
 fn past_events_are_remembered() {

@@ -33,7 +33,7 @@ pub const OBS_DIM: usize = 31
     + 2
     + 1
     + MAX_MINIONS
-    + DANGER_CELLS;
+    + 2 * DANGER_CELLS;
 const ZONE_SLOTS: usize = 4;
 const MINION_SLOTS: usize = 2;
 const SHOT_SLOTS: usize = 4;
@@ -589,6 +589,22 @@ impl SimEnv {
                 None => 0.0,
             };
             out.put("mist_danger", v);
+        }
+
+        // ── 자리마다 서 있으면 공격 범위에 드는가(쓰러진 잔영의 몸 포함): 판정 중이면 1, 예고는 2초 전 0.2에서 1로 ──
+        for k in 0..DANGER_CELLS {
+            let x = p.x + (k as f32 - (DANGER_CELLS / 2) as f32) * DANGER_GAP;
+            let v = if x < half || x > arena - half {
+                -1.0
+            } else {
+                zones
+                    .iter()
+                    .flatten()
+                    .filter(|(_, z)| z.contains(x, 0.0))
+                    .map(|(t, _)| 1.0 - 0.8 * (t / 120.0).min(1.0))
+                    .fold(0.0, f32::max)
+            };
+            out.put("attack_danger", v);
         }
     }
 
