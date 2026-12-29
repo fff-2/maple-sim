@@ -2,6 +2,8 @@
 
 **메이플 보스 시뮬레이터.** 메이플스토리의 보스전을 2D로 옮겨 직접 플레이하거나 AI를 학습시킬 수 있다.
 
+**[웹에서 바로 플레이하기](https://fff-2.github.io/maple-sim/)** (PC, 키보드)
+
 - 보스: [진 힐라](docs/bosses/verus_hilla.md)
 - 직업: [기본 캐릭터](docs/jobs/basic.md)(기본공격, 대시, 무적기), [아델](docs/jobs/adele.md)
 - 구성: 순수 Rust 코어(60Hz, 결정론), 브라우저 뷰어, Python 바인딩

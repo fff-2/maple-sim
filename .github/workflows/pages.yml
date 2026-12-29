@@ -1,0 +1,52 @@
+# 웹 뷰어를 빌드해 GitHub Pages에 올린다.
+name: pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  WASM_PACK: 0.15.2
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - name: wasm-pack 설치
+        run: |
+          name=wasm-pack-v$WASM_PACK-x86_64-unknown-linux-musl
+          curl -sSfL "https://github.com/wasm-bindgen/wasm-pack/releases/download/v$WASM_PACK/$name.tar.gz" | tar xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+          rustup target add wasm32-unknown-unknown
+      - name: 뷰어 빌드
+        run: bash scripts/build_web.sh
+      - name: 네이티브와 결과가 같은지 확인
+        run: |
+          cargo run --release -p wasm_viewer --example trace > "$RUNNER_TEMP/trace.json"
+          node crates/wasm_viewer/tests/determinism.mjs "$RUNNER_TEMP/trace.json"
+      - name: 올릴 파일만 모으기
+        run: |
+          mkdir site
+          cp -r web/*.html web/*.js web/*.css web/pkg site/
+          rm site/pkg/.gitignore
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5
