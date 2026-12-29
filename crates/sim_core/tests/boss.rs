@@ -858,15 +858,17 @@ fn minions_attack_only_in_range() {
     assert!(attacked, "걸어와서 공격해야 한다");
 }
 
-/// 소환수의 공격은 HP만 깎는다. 굳거나 밀려나지 않고 하던 공격도 끊기지 않는다.
+/// 소환수의 공격에는 굳지 않고 하던 공격도 끊기지 않는다. 스우의 슈퍼 넉백만 밀어낸다.
 #[test]
 fn minion_attacks_do_not_stagger() {
     for id in ["summon_echo", "summon_lotus", "summon_damien"] {
         let mut e = with_minion(id);
-        let mut hits = 0;
+        let (mut hits, mut pushed) = (0, 0);
         for _ in 0..3000 {
             e.world.player.hp = 1.0;
             e.world.player.hurt_iframe = 0;
+            e.world.player.y = 0.0;
+            e.world.player.grounded = true;
             // 쓰러진 몸에 닿는 피해와 섞이지 않게 쓰러지지 않도록 한다
             if let Some(m) = &mut e.world.minions[0] {
                 m.hp = 1e9;
@@ -878,8 +880,13 @@ fn minion_attacks_do_not_stagger() {
             press(&mut e, ActionId::MainAttack);
             hits += (e.world.player.hp < 1.0) as u32;
             assert_eq!(e.world.player.stun, 0, "{id}");
-            assert!(e.world.player.grounded, "{id}");
+            assert!(e.world.player.act.is_some(), "{id}");
+            if !e.world.player.grounded {
+                pushed += 1;
+                assert!(e.world.player.vx.abs() > 900.0, "{id}");
+            }
         }
         assert!(hits >= 3, "{id}: {hits}");
+        assert_eq!(pushed > 0, id == "summon_lotus", "{id}: {pushed}");
     }
 }

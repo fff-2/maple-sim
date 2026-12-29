@@ -321,22 +321,27 @@ impl World {
         if immune || self.has_super_armor(cfg) {
             return;
         }
+        let pushes = (hit.vx, hit.vy) != (0.0, 0.0);
         if hit.stun > 0 {
             crate::skills::cancel_act(self);
             let p = &mut self.player;
             p.stun = p.stun.max(hit.stun);
             p.sealed |= hit.seal;
-            p.dash_left = 0;
-            // 떠 있으면 밀려나지 않는다. 제자리에 묶는 공격이나 실에 맞으면 떨어진다.
-            if p.float_left > 0 && !hit.seal && (hit.vx, hit.vy) != (0.0, 0.0) {
-                return;
-            }
-            p.float_left = 0;
-            p.vx = hit.vx;
-            if hit.vy > 0.0 {
-                p.vy = hit.vy;
-                p.grounded = false;
-            }
+        } else if !pushes {
+            return;
+        }
+        // 경직 없이 밀기만 하는 공격은 시전을 끊지 않는다
+        let p = &mut self.player;
+        p.dash_left = 0;
+        // 떠 있으면 밀려나지 않는다. 제자리에 묶는 공격이나 실에 맞으면 떨어진다.
+        if p.float_left > 0 && !hit.seal && pushes {
+            return;
+        }
+        p.float_left = 0;
+        p.vx = hit.vx;
+        if hit.vy > 0.0 {
+            p.vy = hit.vy;
+            p.grounded = false;
         }
     }
 }
