@@ -1,0 +1,49 @@
+"""여러 전투를 한 번에 진행하는 시뮬레이터 바인딩."""
+
+from typing import TypedDict
+
+import numpy as np
+from numpy.typing import NDArray
+
+OBS_DIM: int
+NUM_ACTIONS: int
+ACTIONS: list[str]
+
+def obs_layout() -> list[tuple[str, int, int]]:
+    """관측 벡터의 (이름, 시작 칸, 칸 수)."""
+
+class Episode(TypedDict):
+    """끝난 전투 하나. `obs`는 새 전투로 넘어가기 전의 마지막 관측이다."""
+
+    env: int
+    seed: int
+    obs: NDArray[np.float32]
+    outcome: str
+    truncated: bool
+    seconds: float
+    boss_hp: float
+
+class VecSim:
+    num_envs: int
+    def __init__(
+        self,
+        num_envs: int,
+        seed: int = 0,
+        damage_mult: float = 1.0,
+        cooldown_cut: tuple[float, float] | None = None,
+        threads: int | None = None,
+    ) -> None:
+        """`cooldown_cut`은 (퍼센트, 초). `threads`를 비우면 코어 수에 맞춘다."""
+
+    def reset_batch(self, seed: int | None = None) -> tuple[NDArray[np.float32], NDArray[np.bool_]]:
+        """모든 전투를 새로 시작하고 (관측, 마스크)를 돌려준다."""
+
+    def step_batch(
+        self, actions: NDArray[np.int64]
+    ) -> tuple[
+        NDArray[np.float32], NDArray[np.float32], NDArray[np.bool_], NDArray[np.bool_], list[Episode]
+    ]:
+        """(관측, 보상, 끝남, 마스크, 끝난 전투들). 끝난 전투는 다음 시드로 바로 다시 시작한다."""
+
+    def scripted_actions(self) -> NDArray[np.int64]:
+        """규칙 기반 풀딜 정책이 고른 행동 (비교 기준)."""

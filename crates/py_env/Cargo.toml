@@ -1,0 +1,18 @@
+[package]
+name = "py_env"
+version = "0.1.0"
+edition = "2021"
+description = "Vectorized Python bindings for sim_core"
+
+[lib]
+name = "maple_sim"
+crate-type = ["cdylib"]
+# Python 없이는 실행 파일로 링크할 수 없다. 검사는 Python 쪽(tests/)에서 한다.
+test = false
+doctest = false
+
+[dependencies]
+sim_core = { path = "../sim_core" }
+numpy = "0.30"
+pyo3 = "0.30"
+rayon = "1"

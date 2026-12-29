@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/sim_core", "crates/wasm_viewer"]
+members = ["crates/sim_core", "crates/wasm_viewer", "crates/py_env"]
 
 [profile.release]
 opt-level = 3
