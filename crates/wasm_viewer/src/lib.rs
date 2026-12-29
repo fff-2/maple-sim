@@ -2,6 +2,7 @@
 
 use serde_json::json;
 use sim_core::{
+    policy_mlp::MlpPolicy,
     scripted::full_dps_action,
     skills::{can_cast, cooldown_left},
     ActionId, Config, CooldownCut, EnvDef, HoldKey, InputFrame, Outcome, SimEnv,
@@ -25,6 +26,8 @@ pub struct Sim {
     /// `None`이면 직업 JSON의 기본값
     cut: Option<CooldownCut>,
     auto_order: bool,
+    /// 학습된 AI
+    ai: Option<MlpPolicy>,
 }
 
 #[wasm_bindgen]
@@ -41,6 +44,7 @@ impl Sim {
             class: class.into(),
             cut: None,
             auto_order: false,
+            ai: None,
         })
     }
 
@@ -109,12 +113,32 @@ impl Sim {
 
     /// 규칙 기반 정책으로 1프레임. `frame_skip`번 부르면 `SimEnv::step` 한 번과 같다.
     pub fn tick_policy(&mut self) {
-        let first = self.policy_frame == 0;
-        if first {
+        if self.policy_frame == 0 {
             self.policy_action = self.env.masked(full_dps_action(&self.env));
         }
-        self.policy_frame = (self.policy_frame + 1) % self.env.config().env.frame_skip;
-        self.advance(InputFrame::from_action(self.policy_action, first));
+        self.advance_policy();
+    }
+
+    /// 학습된 AI의 정책 파일을 읽고, 학습한 조건을 `{class, damage_mult, nets}`로 돌려준다.
+    pub fn load_ai(&mut self, bytes: &[u8]) -> Result<String, String> {
+        let policy = MlpPolicy::from_bytes(bytes)?;
+        let info = to_json(policy.info());
+        self.ai = Some(policy);
+        Ok(info)
+    }
+
+    /// 학습된 AI로 1프레임. 정책 파일이 없거나 배우지 않은 직업이면 가만히 있는다.
+    pub fn tick_ai(&mut self) {
+        if self.policy_frame == 0 {
+            let class = &self.env.config().class.id;
+            self.policy_action = match &mut self.ai {
+                Some(p) if p.info().class == *class => {
+                    p.act(&self.env.obs(), &self.env.action_mask())
+                }
+                _ => ActionId::Idle,
+            };
+        }
+        self.advance_policy();
     }
 
     pub fn snapshot(&self) -> String {
@@ -197,6 +221,13 @@ impl Sim {
         (0..cfg.class.skills.len() as u8)
             .map(|i| f(cfg, i))
             .collect()
+    }
+
+    /// 정책이 고른 액션으로 1프레임. 다음 판단까지 남은 프레임을 센다.
+    fn advance_policy(&mut self) {
+        let first = self.policy_frame == 0;
+        self.policy_frame = (self.policy_frame + 1) % self.env.config().env.frame_skip;
+        self.advance(InputFrame::from_action(self.policy_action, first));
     }
 
     fn advance(&mut self, input: InputFrame) {

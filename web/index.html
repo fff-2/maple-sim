@@ -22,7 +22,8 @@
   <header class="toolbar">
     <div class="group" role="group" aria-label="조작 모드">
       <button id="mode-manual" aria-pressed="true">직접 플레이</button>
-      <button id="mode-bot" aria-pressed="false" title="정해진 규칙대로 움직이는 봇입니다. 학습된 AI는 아직 없습니다.">봇 관전</button>
+      <button id="mode-ai" aria-pressed="false" title="강화학습으로 배운 AI의 플레이를 봅니다. 배운 조건과 다르면 그 조건으로 새 전투를 시작합니다.">AI 관전</button>
+      <button id="mode-bot" aria-pressed="false" title="회피하지 않고 때리기만 하는 봇입니다.">봇 관전</button>
     </div>
     <span class="spacer"></span>
     <div class="dev" id="dev-tools" hidden>
@@ -99,6 +100,7 @@
             <label><input id="debug" type="checkbox"> 개발자 정보</label>
             <span class="spacer"></span>
             <button id="resume" hidden>계속하기</button>
+            <button id="watch-ai">AI 플레이 보기</button>
             <button id="start" class="primary">시작</button>
           </div>
         </div>

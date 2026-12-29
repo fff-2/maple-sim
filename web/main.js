@@ -13,7 +13,9 @@ const CUT_KEY = 'cooldown-cut';
 const CUT_PRESETS = [[0, 0], [5, 2], [6, 5]];
 const DEFAULT_CUT = [6, 5];
 const AUTO_ORDER_KEY = 'auto-order';
-const MODE_NAMES = { manual: '직접 플레이', bot: '규칙 기반 봇' };
+const MODE_NAMES = { manual: '직접 플레이', ai: '학습된 AI', bot: '규칙 기반 봇' };
+/** 학습된 AI의 신경망 가중치 */
+const AI_FILE = './ai/basic.bin';
 const SPEEDS = [0.25, 0.5, 1, 2];
 
 const $ = (id) => document.getElementById(id);
@@ -61,7 +63,7 @@ function start(Sim, Renderer) {
 
   const sim = new Sim(firstSeed, classId);
   const state = {
-    mode: 'manual', // 'manual' | 'bot'
+    mode: 'manual', // 'manual' | 'ai' | 'bot'
     seed: firstSeed,
     speed: 1,
     started: false,
@@ -79,6 +81,8 @@ function start(Sim, Renderer) {
   const input = new Input(command);
   /** 직업마다 다시 만드는 것 */
   let view = null;
+  /** 학습된 AI가 배운 조건 {class, damage_mult}. 처음 볼 때 불러온다. */
+  let ai = null;
 
   let restartTimer = null;
   let accumulator = 0;
@@ -142,6 +146,8 @@ function start(Sim, Renderer) {
   function tick() {
     if (state.mode === 'bot') {
       sim.tick_policy();
+    } else if (state.mode === 'ai') {
+      sim.tick_ai();
     } else {
       const { move, crouch, trigger, skill, hold, float } = input.sample(state.mask, state.skillMask, state.snap.player);
       sim.tick(move, crouch, trigger, skill, hold, float);
@@ -243,8 +249,45 @@ function start(Sim, Renderer) {
   function setMode(mode) {
     state.mode = mode;
     input.clear();
-    $('mode-manual').setAttribute('aria-pressed', mode === 'manual');
-    $('mode-bot').setAttribute('aria-pressed', mode === 'bot');
+    for (const id of Object.keys(MODE_NAMES)) $(`mode-${id}`).setAttribute('aria-pressed', id === mode);
+  }
+
+  async function loadAi() {
+    if (ai) return;
+    const response = await fetch(AI_FILE);
+    if (!response.ok) throw new Error(`${AI_FILE}: ${response.status}`);
+    ai = JSON.parse(sim.load_ai(new Uint8Array(await response.arrayBuffer())));
+  }
+
+  /** 학습된 AI에게 맡긴다. 배운 조건과 다르거나 `fresh`면 새 전투로 시작한다. */
+  async function watchAi(fresh) {
+    const buttons = [$('mode-ai'), $('watch-ai')];
+    buttons.forEach((b) => { b.disabled = true; });
+    try {
+      await loadAi();
+    } catch (e) {
+      console.error(e);
+      $('watch-ai').textContent = 'AI를 불러오지 못했습니다. 다시 시도';
+      if (!state.settingsOpen) openSettings();
+      return;
+    } finally {
+      buttons.forEach((b) => { b.disabled = false; });
+    }
+    $('watch-ai').textContent = 'AI 플레이 보기';
+    const ready = classId === ai.class && chosenMult === ai.damage_mult && String(chosenCut) === String(DEFAULT_CUT);
+    if (!ready) {
+      // 내가 고른 설정은 저장된 채로 두고 이번 전투에만 쓴다
+      sim.set_class(classId = ai.class);
+      sim.set_cooldown_cut(...(chosenCut = DEFAULT_CUT));
+      sim.set_damage_mult(chosenMult = ai.damage_mult);
+      settingChanged();
+    }
+    setMode('ai');
+    if (fresh || !ready || isOver()) {
+      if (ready) reset((state.seed + 1) >>> 0);
+      setPaused(false);
+      begin();
+    }
   }
 
   function reset(seed) {
@@ -276,6 +319,7 @@ function start(Sim, Renderer) {
     if (id === classId || !sim.set_class(id)) return;
     classId = id;
     save(CLASS_KEY, id);
+    if (state.mode === 'ai' && id !== ai.class) setMode('manual');
     settingChanged();
   }
 
@@ -367,6 +411,8 @@ function start(Sim, Renderer) {
 
   $('mode-manual').addEventListener('click', () => setMode('manual'));
   $('mode-bot').addEventListener('click', () => setMode('bot'));
+  $('mode-ai').addEventListener('click', () => watchAi(!state.started));
+  $('watch-ai').addEventListener('click', () => watchAi(true));
   for (const id of ['pause', 'step', 'restart']) $(id).addEventListener('click', () => command(id));
   $('open-settings').addEventListener('click', openSettings);
   $('resume').addEventListener('click', closeSettings);

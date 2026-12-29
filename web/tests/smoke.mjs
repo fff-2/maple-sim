@@ -599,6 +599,45 @@ async function altarKey() {
   check('제단 해제', false, '시드 60개에서 성공하지 못함');
 }
 
+async function watchAi() {
+  // 배운 조건(기본 캐릭터, 3배)과 다른 설정에서 눌러도 그 조건의 새 전투로 시작한다
+  await page.click('#open-settings');
+  const kept = await page.evaluate(() => [localStorage.getItem('class'), localStorage.getItem('damage-mult')]);
+  await page.click('#watch-ai');
+  await page.waitForFunction("__viewer.state.mode === 'ai' && __viewer.state.started");
+  const info = () => page.evaluate(() => [JSON.parse(__viewer.sim.class_json()).id, __viewer.sim.damage_mult()]);
+  check('AI는 배운 조건으로 싸운다', String(await info()) === 'basic,3' && !await page.isVisible('#settings'), await info());
+  check('AI를 봐도 내 설정은 그대로 저장돼 있다', String(kept) === String(await page.evaluate(() => [localStorage.getItem('class'), localStorage.getItem('damage-mult')])));
+  await key.press('p');
+  const clears = await page.evaluate(() => {
+    const { sim } = __viewer;
+    let n = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      sim.reset(seed);
+      let s;
+      do {
+        for (let i = 0; i < 60; i++) sim.tick_ai();
+        s = JSON.parse(sim.snapshot());
+      } while (s.outcome === 'running');
+      n += s.outcome === 'clear';
+    }
+    return n;
+  });
+  check('AI가 여러 판을 클리어한다', clears >= 4, `10판 중 ${clears}판`);
+  await fresh();
+  const s = await step(1800);
+  await shot('ai');
+  check('AI가 화면에서 싸운다', s.boss.hp < s.boss_max_hp && s.outcome === 'running');
+  await page.click('#mode-manual');
+  check('AI가 싸우던 전투를 이어받는다', (await step(1)).frame === s.frame + 1);
+  await page.click('#mode-ai');
+  await wait(100);
+  check('같은 조건이면 그 전투를 다시 AI에게 맡긴다', (await snap()).frame >= s.frame);
+  await page.click('#open-settings');
+  await page.click('#jobs button[value="adele"]');
+  check('배우지 않은 직업을 고르면 직접 플레이로 돌아온다', await page.evaluate(() => __viewer.state.mode) === 'manual');
+}
+
 async function modesAndButtons() {
   await fresh();
   await page.evaluate(() => { sent.length = 0; });
@@ -739,7 +778,7 @@ async function result() {
 }
 
 try {
-  const parts = [readyKeys, realTime, movementKeys, skillKeys, attackHeld, hudStates, settings, altarKey, modesAndButtons, situations, drawTime, damageMult, result, basicClass];
+  const parts = [readyKeys, realTime, movementKeys, skillKeys, attackHeld, hudStates, settings, altarKey, modesAndButtons, situations, drawTime, damageMult, result, basicClass, watchAi];
   await loading();
   if (only && !only.includes('realTime')) {
     // 뒤쪽 점검은 전투가 시작되어 멈춰 있는 상태를 전제로 한다

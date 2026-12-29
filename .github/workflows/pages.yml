@@ -42,7 +42,7 @@ jobs:
       - name: 올릴 파일만 모으기
         run: |
           mkdir site
-          cp -r web/*.html web/*.js web/*.css web/pkg site/
+          cp -r web/*.html web/*.js web/*.css web/pkg web/ai site/
           rm site/pkg/.gitignore
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5

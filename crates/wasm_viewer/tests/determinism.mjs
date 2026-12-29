@@ -8,14 +8,19 @@ const { initSync, Sim } = await import(new URL('wasm_viewer.js', pkg));
 initSync({ module: readFileSync(new URL('wasm_viewer_bg.wasm', pkg)) });
 
 let bad = 0;
-for (const { class: job, seed, inputs, checks } of JSON.parse(readFileSync(process.argv[2], 'utf8'))) {
+for (const { class: job, seed, mode, inputs, checks } of JSON.parse(readFileSync(process.argv[2], 'utf8'))) {
   const sim = new Sim(seed, job);
-  const mode = inputs.length ? 'manual' : 'policy';
+  if (mode === 'ai') {
+    sim.set_damage_mult(3);
+    sim.reset(seed);
+    sim.load_ai(readFileSync(new URL('../../../web/ai/basic.bin', import.meta.url)));
+  }
   let frame = 0;
   let mismatch = null;
   for (const check of checks) {
     for (; frame < check.frame; frame++) {
-      if (inputs.length) sim.tick(...inputs[frame]);
+      if (mode === 'manual') sim.tick(...inputs[frame]);
+      else if (mode === 'ai') sim.tick_ai();
       else sim.tick_policy();
     }
     if (sim.snapshot() !== check.snapshot) {
