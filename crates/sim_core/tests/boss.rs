@@ -106,6 +106,44 @@ fn altar_appears_after_three_candles_and_purifies_all() {
     assert_eq!(e.world.player.hp, 1.0);
 }
 
+/// 맞아서 굳어 있거나, 공격 중이거나, 공중이어도 제단 위라면 누를 수 있다.
+#[test]
+fn altar_can_be_tapped_at_any_moment() {
+    let mut e = hit_n(3);
+    wait_until(
+        &mut e,
+        300,
+        |e| matches!(&e.gimmick, GimmickState::VerusHilla(s) if s.altar.is_some()),
+    );
+    let ax = hilla(&mut e).altar.unwrap().x;
+    e.world.player.x = ax;
+
+    e.world.player.stun = 60;
+    assert!(!can(&e, ActionId::MainAttack));
+    for _ in 0..5 {
+        press(&mut e, ActionId::Interact);
+    }
+    assert!(e.world.player.stun > 0);
+    assert_eq!(hilla(&mut e).altar.unwrap().taps, 5, "경직 중");
+
+    e.world.player.stun = 0;
+    press(&mut e, ActionId::MainAttack);
+    for _ in 0..5 {
+        press(&mut e, ActionId::Interact);
+    }
+    assert!(e.world.player.act.is_some(), "공격은 끊기지 않는다");
+    assert_eq!(hilla(&mut e).altar.unwrap().taps, 10, "공격 중");
+
+    e.world.player.act = None;
+    press(&mut e, ActionId::Jump);
+    for _ in 0..5 {
+        press(&mut e, ActionId::Interact);
+    }
+    assert!(!e.world.player.grounded);
+    assert!(hilla(&mut e).altar.is_none(), "공중");
+    assert_eq!(e.world.player.hp, 1.0);
+}
+
 /// 해제한 뒤 6초 동안은 맞아도 HP가 그대로다. 경직과 밀림은 받는다.
 #[test]
 fn purifying_stops_hp_loss_for_a_while() {
