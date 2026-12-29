@@ -130,6 +130,8 @@ def test_skull_penalty_is_adjustable():
     (base, lost), (hard, same) = total(), total(skull_lost=-15.0)
     assert (lost == same).all() and lost.sum() > 0
     assert np.allclose(base - hard, 7.0 * lost, atol=1e-2)
+    # 이 정책은 배율 1에서 모두 진다
+    assert np.allclose(base - total(defeat=-100.0)[0], 60.0, atol=1e-2)
 
 
 def test_bad_arguments():
@@ -145,6 +147,8 @@ def test_bad_arguments():
         maple_sim.VecSim(1, job="nobody")
     with pytest.raises(ValueError):
         maple_sim.VecSim(1, skull_lost=1.0)
+    with pytest.raises(ValueError):
+        maple_sim.VecSim(1, defeat=1.0)
     with pytest.raises(ValueError):
         maple_sim.VecSim(1, heal_bonus=-1.0)
     with pytest.raises(ValueError):

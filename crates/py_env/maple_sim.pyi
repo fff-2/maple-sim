@@ -40,6 +40,7 @@ class VecSim:
         cooldown_cut: tuple[float, float] | None = None,
         gamma: float | None = None,
         skull_lost: float | None = None,
+        defeat: float | None = None,
         heal_bonus: float | None = None,
         late_start: tuple[float, float] = (0.0, 1.0),
         altar_start: tuple[float, int] = (0.0, 0),
@@ -48,6 +49,7 @@ class VecSim:
         """`job`은 직업 id("basic", "adele"). `cooldown_cut`은 (퍼센트, 초). `gamma`는 학습의 할인율과 같아야 한다.
         `skull_lost`는 영구히 잃은 해골 하나의 보상(0 이하, 비우면 기본값).
         `late_start`는 (보스 HP가 줄어든 시점부터 시작할 비율, 그때의 가장 낮은 HP).
+        `defeat`는 패배와 시간 초과의 보상(0 이하, 비우면 기본값).
         `heal_bonus`는 제단으로 회복한 HP 100%의 추가 보상(0 이상, 기본 0).
         `altar_start`는 제단 연습으로 시작할 (비율, 단계). 단계는 더 켜야 하는 촛불 수 0~3이고, 절반은 더 쉬운 단계로 시작한다.
         `threads`를 비우면 코어 수에 맞춘다."""

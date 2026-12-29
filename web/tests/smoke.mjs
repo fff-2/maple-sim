@@ -529,6 +529,10 @@ async function basicClass() {
   const up = (await step(2)).player;
   await key.up('ArrowUp');
   check('윗점프', up.up_jump_used && up.vy > 900, `vy ${up.vy}`);
+  await step(8);
+  await key.press('Space');
+  const again = (await step(2)).player;
+  check('윗점프 뒤에는 더 뛰지 않는다', !again.air_jump_used && again.vx === up.vx, `vx ${again.vx}`);
 
   await calm();
   await step(130); // 대시 쿨타임이 끝날 때까지

@@ -160,6 +160,23 @@ fn basic_class_can_up_jump() {
     assert!(!can(&e, ActionId::UpJump), "한 번만");
 }
 
+/// 윗점프 뒤에는 땅에 내려올 때까지 더 뛸 수 없다.
+#[test]
+fn no_jump_after_an_up_jump() {
+    for class in ["basic", "adele"] {
+        let cfg = Config::builtin(class, None, EnvDef::default()).unwrap();
+        let mut e = SimEnv::new(Arc::new(cfg), 1);
+        press(&mut e, ActionId::Jump);
+        press(&mut e, ActionId::UpJump);
+        assert!(!can(&e, ActionId::Jump), "{class}");
+        let vx = e.world.player.vx;
+        press(&mut e, ActionId::Jump);
+        assert_eq!(e.world.player.vx, vx, "{class}");
+        wait_until(&mut e, 200, |e| e.world.player.grounded);
+        assert!(can(&e, ActionId::Jump), "{class}");
+    }
+}
+
 #[test]
 fn tread_plunges_from_air() {
     let mut e = dummy();

@@ -65,7 +65,11 @@ pub fn can_jump(cfg: &Config, w: &World) -> bool {
     if w.player.grounded {
         is_free(w)
     } else {
-        cfg.class.physics.flash_jump_vy > 0.0 && can_air_move(w) && !w.player.air_jump_used
+        // 윗점프까지 쓰면 땅에 내려올 때까지 더 뛸 수 없다
+        cfg.class.physics.flash_jump_vy > 0.0
+            && can_air_move(w)
+            && !w.player.air_jump_used
+            && !w.player.up_jump_used
     }
 }
 
