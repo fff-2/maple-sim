@@ -116,9 +116,18 @@ impl VerusHillaState {
         self.candles = self.candles_needed - missing;
         self.red = self.candles.min(skulls - 1);
         self.green = skulls - self.red;
-        // 모자란 촛불만큼 실에 맞아도 지지 않을 초록 해골은 남긴다
-        self.green -= s.deaths.min(self.green - missing - 1);
         if missing == 0 {
+            self.altar_delay = d.altar.spawn_delay.max(1);
+        }
+    }
+
+    /// 실에 맞고 죽으며 빨간 해골이 쌓인 상태로 바꾼다. 촛불을 다 켤 만큼 맞았으면 곧 제단이 생긴다.
+    pub fn start_with_red(&mut self, d: &VerusHillaDef, s: RedStart) {
+        (self.green, self.red) = (s.skulls.min(d.skulls), 0);
+        self.reset_candles(d);
+        (self.green, self.red) = (s.green().max(1), s.hits);
+        self.candles = s.hits.min(self.candles_needed);
+        if self.candles == self.candles_needed {
             self.altar_delay = d.altar.spawn_delay.max(1);
         }
     }

@@ -657,14 +657,30 @@ def test_hit_damage_makes_attacks_hurt_more():
         maple_sim.VecSim(1, hit_damage=-1.0)
 
 
-def test_battles_start_on_the_brink_of_the_altar():
+def test_battles_start_with_every_mix_of_green_and_red():
     layout = {n: i for n, i, _ in maple_sim.obs_layout()}
-    sim = maple_sim.VecSim(400, seed=7, brink=1.0)
-    obs, _ = sim.reset_batch(7)
+    obs, _ = maple_sim.VecSim(4000, seed=7, brink=1.0).reset_batch(7)
     green, red = (np.rint(obs[:, layout[n]] * 5).astype(int) for n in ("green_skulls", "red_skulls"))
     hp = obs[:, layout["hp_ratio"]]
-    assert ((hp >= 0.1 - 1e-6) & (hp <= 0.4 + 1e-6)).all()
-    assert (red >= 1).all() and (green >= 1).all() and (green + red <= 5).all()
-    assert ((green == 2) & (red == 2)).mean() > 0.15  # 5개로 시작해 한 번 죽고 두 번 맞은 상태
+    assert 0.55 < (hp <= 0.4).mean() < 0.65 and hp.min() >= 0.1 - 1e-6
+    seen = {(g, r) for g, r in zip(green.tolist(), red.tolist(), strict=True)}
+    assert seen == {(g, r) for g in range(1, 5) for r in range(1, 5) if g + r <= 5}
+    assert 0.25 < ((green == 1) & (red >= 2)).mean() < 0.35
+    assert ((green == 2) & (red == 2)).mean() > 0.08
+    normal, _ = maple_sim.VecSim(400, seed=7, brink=0.3).reset_batch(7)
+    assert 0.2 < (normal[:, layout["red_skulls"]] > 0).mean() < 0.4
     with pytest.raises(ValueError):
         maple_sim.VecSim(1, brink=1.5)
+
+
+def test_battles_start_with_less_health():
+    layout = {n: i for n, i, _ in maple_sim.obs_layout()}
+    obs, _ = maple_sim.VecSim(4000, seed=7, hurt=0.5, skulls=(0.3, 2)).reset_batch(7)
+    hp, skulls = obs[:, layout["hp_ratio"]], np.rint(obs[:, layout["green_skulls"]] * 5)
+    low = hp < 1.0
+    assert 0.45 < low.mean() < 0.55 and 0.1 <= hp.min() < 0.13
+    assert abs(hp[low].mean() - 0.55) < 0.02
+    for k in (2, 5):  # 해골 수와 상관없이 섞인다
+        assert 0.4 < low[skulls == k].mean() < 0.6
+    with pytest.raises(ValueError):
+        maple_sim.VecSim(1, hurt=-0.1)

@@ -13,8 +13,8 @@ use sim_core::policy_mlp::MlpPolicy;
 use sim_core::scripted::full_dps_action;
 use sim_core::world::SimRng;
 use sim_core::{
-    ActionId, AltarStart, Config, CooldownCut, EnvDef, Outcome, RewardDef, SimEnv, WornStart,
-    NUM_ACTIONS as N_ACT, OBS_DIM as N_OBS, TICK_HZ,
+    ActionId, AltarStart, Config, CooldownCut, EnvDef, Outcome, RedStart, RewardDef, SimEnv,
+    WornStart, NUM_ACTIONS as N_ACT, OBS_DIM as N_OBS, TICK_HZ,
 };
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -145,7 +145,6 @@ impl AltarPractice {
             player_hp: rng.range(low, high),
             skulls: rng.int(Self::MIN_SKULLS[missing as usize], 5),
             missing,
-            deaths: 0,
         })
     }
 }
@@ -204,8 +203,10 @@ struct Starts {
     wear_altar: f64,
     few: FewSkulls,
     altar: AltarPractice,
-    /// 새 전투를 이 비율만큼, HP와 초록 해골이 적고 실에 한 번 더 맞으면 제단이 생기는 상태로 시작한다
+    /// 새 전투를 이 비율만큼, 실에 맞고 죽어서 빨간 해골이 쌓인 상태로 시작한다
     brink: f64,
+    /// 연습이 아닌 전투를 이 비율만큼 플레이어 HP 10~100%에서 시작한다
+    hurt: f64,
     /// 플레이어와 보스를 무작위 자리에 놓고 시작할 비율. 장면을 다시 할 때는 쓰지 않는다
     scatter: f64,
     /// 해골이 적은 채로 후반에서 시작할 때, 첫 낫까지 남은 시간도 고르게 뽑을 비율
@@ -217,19 +218,43 @@ struct Starts {
 }
 
 impl Starts {
-    /// 빨간 해골이 쌓이고 HP가 낮아 제단이 간절한 상태. 넷 중 하나는 촛불을 다 켜서 곧 제단이 생긴다.
-    fn pick_brink(&self, seed: u64) -> Option<AltarStart> {
+    /// 실제 규칙으로 나올 수 있는 초록, 빨간 해골의 조합 하나. 제단이 생기기까지에 따라 나눠 뽑는다.
+    /// 45%는 곧 제단이 생기고, 45%는 더 맞아야 생기지만 맞을 초록이 남아 있고, 10%는 맞으면 진다.
+    fn pick_brink(&self, seed: u64) -> Option<RedStart> {
         let mut rng = SimRng::new(seed ^ 0x6272_696e);
         if rng.unit() as f64 >= self.brink {
             return None;
         }
-        Some(AltarStart {
-            player_hp: rng.range(0.1, 0.4),
-            skulls: [5, 5, 4, 3][rng.int(0, 3) as usize],
-            missing: u32::from(rng.unit() >= 0.25),
-            // 셋 중 둘은 초록 해골을 남길 수 있는 만큼만 남긴다
-            deaths: if rng.unit() < 0.67 { 4 } else { 0 },
-        })
+        let player_hp = if rng.unit() < 0.6 {
+            rng.range(0.1, 0.4)
+        } else {
+            rng.range(0.4, 1.0)
+        };
+        let want = match rng.unit() {
+            x if x < 0.45 => 0,
+            x if x < 0.9 => 1,
+            _ => 2,
+        };
+        let all = (2..=MAX_SKULLS).flat_map(|skulls| {
+            (1..skulls).flat_map(move |hits| {
+                (0..skulls - hits).map(move |deaths| RedStart {
+                    player_hp,
+                    skulls,
+                    hits,
+                    deaths,
+                })
+            })
+        });
+        let mut fits = all.filter(|s| {
+            let missing = s.skulls.div_ceil(2).saturating_sub(s.hits);
+            want == if missing == 0 {
+                0
+            } else {
+                2 - u32::from(s.green() > missing)
+            }
+        });
+        let last = fits.clone().count() as u32 - 1;
+        fits.nth(rng.int(0, last) as usize)
     }
 
     /// 줄어든 채로 시작할 해골 수. `None`이면 5개 그대로다.
@@ -502,9 +527,14 @@ impl Slot {
             let few = starts.few.pick(seed).filter(|_| brink.is_none());
             self.start_hp = few.map_or_else(|| starts.late.pick(seed), |f| f.time_left);
             self.env.reset_at(seed, self.start_hp);
-            let altar = brink.or_else(|| starts.altar.pick(seed).filter(|_| few.is_none()));
+            let alone = few.is_none() && brink.is_none();
+            let altar = starts.altar.pick(seed).filter(|_| alone);
             self.altar_missing = altar.map(|a| a.missing);
-            if let Some(f) = few {
+            if let Some(b) = brink {
+                self.skulls = b.green() + b.hits;
+                self.altar_missing = Some(b.skulls.div_ceil(2).saturating_sub(b.hits));
+                self.env.start_with_red(b);
+            } else if let Some(f) = few {
                 self.few_skulls = Some(f.skulls);
                 self.skulls = f.skulls;
                 self.env.start_worn(f);
@@ -521,7 +551,6 @@ impl Slot {
                         player_hp: start.player_hp,
                         skulls: start.skulls,
                         missing: 0,
-                        deaths: 0,
                     });
                 }
             } else if let Some(skulls) = starts.pick_skulls(seed) {
@@ -533,6 +562,10 @@ impl Slot {
                     scythe_left: starts.pick_scythe(seed, self.start_hp),
                 });
             }
+        }
+        let practice = self.altar_missing.is_some() || self.few_skulls.is_some();
+        if fresh && !practice && chance(seed ^ 0x6875_7274, starts.hurt) {
+            self.env.world.player.hp = SimRng::new(seed ^ 0x6c6f_7768).range(0.1, 1.0);
         }
         if fresh && chance(seed ^ 0x7363_6174, starts.scatter) {
             let mut rng = SimRng::new(seed ^ 0x706c_6163);
@@ -675,7 +708,7 @@ impl VecSim {
 #[pymethods]
 impl VecSim {
     #[new]
-    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, job="basic", cooldown_cut=None, gamma=None, skull_lost=None, killed=None, defeat=None, hp_value=None, heal_bonus=None, survive=None, late_start=(0.0, 1.0), late_wear=0.0, late_altar=0.0, altar_start=(0.0, 0), few_skulls=(0.0, 2), skulls=(0.0, 2), mid_skulls=0.0, brink=0.0, retry_share=0.0, hard_share=0.0, random_threads=0.0, random_start=0.0, mist_damage=None, downed_damage=None, hit_damage=1.0, damage_reward=None, candle_progress=None, late_scythe=0.0, threads=None))]
+    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, job="basic", cooldown_cut=None, gamma=None, skull_lost=None, killed=None, defeat=None, hp_value=None, heal_bonus=None, survive=None, late_start=(0.0, 1.0), late_wear=0.0, late_altar=0.0, altar_start=(0.0, 0), few_skulls=(0.0, 2), skulls=(0.0, 2), mid_skulls=0.0, brink=0.0, hurt=0.0, retry_share=0.0, hard_share=0.0, random_threads=0.0, random_start=0.0, mist_damage=None, downed_damage=None, hit_damage=1.0, damage_reward=None, candle_progress=None, late_scythe=0.0, threads=None))]
     #[allow(clippy::too_many_arguments)] // Python에서는 이름으로 넘긴다
     fn new(
         num_envs: usize,
@@ -698,6 +731,7 @@ impl VecSim {
         skulls: (f64, u32),
         mid_skulls: f64,
         brink: f64,
+        hurt: f64,
         retry_share: f64,
         hard_share: f64,
         random_threads: f64,
@@ -731,6 +765,7 @@ impl VecSim {
             skulls,
             mid_skulls,
             brink,
+            hurt,
             wear: late_wear,
             wear_altar: late_altar,
             late: LateStart::new(late_start.0, late_start.1, 1.0)?,
@@ -741,8 +776,8 @@ impl VecSim {
             scatter: random_start,
             late_scythe,
         };
-        if !(0.0..=1.0).contains(&brink) {
-            return Err(PyValueError::new_err("brink는 0~1"));
+        if ![brink, hurt].iter().all(|p| (0.0..=1.0).contains(p)) {
+            return Err(PyValueError::new_err("brink와 hurt는 0~1"));
         }
         if !(0.0..=1.0).contains(&late_scythe) {
             return Err(PyValueError::new_err("late_scythe는 0~1"));
