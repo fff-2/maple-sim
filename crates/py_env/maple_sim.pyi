@@ -22,6 +22,7 @@ class Episode(TypedDict):
     seconds: float
     boss_hp: float
     start_hp: float
+    few_skulls: int | None
     altar_missing: int | None
     retry: float | None
     truncated: bool
@@ -42,6 +43,7 @@ class VecSim:
         cooldown_cut: tuple[float, float] | None = None,
         gamma: float | None = None,
         skull_lost: float | None = None,
+        killed: float | None = None,
         defeat: float | None = None,
         hp_value: float | None = None,
         heal_bonus: float | None = None,
@@ -50,11 +52,13 @@ class VecSim:
         late_wear: float = 0.0,
         late_altar: float = 0.0,
         altar_start: tuple[float, int] = (0.0, 0),
+        few_skulls: tuple[float, int] = (0.0, 2),
         retry_share: float = 0.0,
         threads: int | None = None,
     ) -> None:
         """`job`은 직업 id("basic", "adele"). `cooldown_cut`은 (퍼센트, 초). `gamma`는 학습의 할인율과 같아야 한다.
         `skull_lost`는 영구히 잃은 해골 하나의 보상(0 이하, 비우면 기본값).
+        `killed`는 죽을 때마다 `skull_lost`에 더하는 보상(0 이하, 기본 0).
         `late_start`는 (보스 HP가 줄어든 시점부터 시작할 비율, 그때의 가장 낮은 HP).
         `late_wear`는 후반 시작 가운데 해골, HP, 남은 시간도 실제로 싸워 온 것처럼 줄여 놓을 비율(0~1).
         `late_altar`는 그렇게 줄여 놓은 전투 가운데 빨간 해골과 촛불을 채워 곧 제단이 생기게 할 비율(0~1).
@@ -63,6 +67,8 @@ class VecSim:
         `heal_bonus`는 제단으로 회복한 HP 100%의 추가 보상(0 이상, 기본 0).
         `survive`를 주면 살아 있는 시간만 점수로 준다(제한시간을 다 버티면 이 점수). 피해, 클리어, 해골, 패배의 기본 점수는 0이 된다.
         `altar_start`는 제단 연습으로 시작할 (비율, 단계). 단계는 더 켜야 하는 촛불 수 0~3이고, 절반은 더 쉬운 단계로 시작한다.
+        `few_skulls`는 목숨 연습으로 시작할 (비율, 해골 수). 해골 수는 2, 4, 5이고 절반은 더 적은 해골로 시작한다.
+        보스 HP와 남은 시간은 80~100%, 플레이어 HP는 30~70%라 회복하지 않으면 이기기 어렵다. 후반 시작과 제단 연습보다 먼저 고른다.
         `retry_share`는 죽은 장면을 다시 하는 데 쓸 스텝의 비율(0 이상 1 미만). 죽기 5초 전에서 시작하고, 또 죽으면 10, 20, 40초 전으로 간다.
         그 뒤의 전개는 새로 뽑고, 원래 죽은 시점보다 5초 더 살거나 죽으면 `truncated`로 끊는다. 이때 `outcome`은 "running"이다.
         `threads`를 비우면 코어 수에 맞춘다."""
@@ -72,6 +78,9 @@ class VecSim:
 
     def set_altar_start(self, chance: float, level: int) -> None:
         """제단 연습의 비율과 단계를 바꾼다. 다음에 시작하는 전투부터 적용한다."""
+
+    def set_few_skulls(self, chance: float, skulls: int) -> None:
+        """목숨 연습의 비율과 해골 수를 바꾼다. 다음에 시작하는 전투부터 적용한다."""
 
     def set_heal_bonus(self, bonus: float) -> None:
         """제단 회복의 추가 보상을 바꾼다. 진행 중인 전투에도 바로 적용한다."""

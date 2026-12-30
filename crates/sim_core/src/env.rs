@@ -339,6 +339,7 @@ impl SimEnv {
         s.damage / self.cfg.boss.hp * r.damage_total
             + r.time_per_step
             + s.lost as f64 * r.skull_lost
+            + s.deaths as f64 * r.killed
             + s.healed as f64 * r.heal_bonus
             + r.shaping_gamma * after
             - before

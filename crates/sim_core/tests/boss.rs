@@ -232,6 +232,7 @@ fn scythe_removes_only_red_skulls() {
     assert_eq!((s.green, s.red, s.candles), (3, 0, 0));
     assert_eq!(s.scythe_left, 9000);
     assert_eq!(e.world.stats.lost, 2);
+    assert_eq!(e.world.stats.deaths, 0);
     assert_eq!(e.outcome, Outcome::Running);
     assert_eq!(s.candles_needed, 2, "해골 3개면 촛불 2개");
 }
@@ -659,6 +660,7 @@ fn death_costs_one_skull_and_respawns() {
     assert_eq!((s.green, s.red), (4, 0), "빨간 해골부터 잃는다");
     assert_eq!(s.candles_needed, 3, "사망해도 필요한 촛불 수는 그대로");
     assert_eq!(e.world.stats.lost, 1);
+    assert_eq!(e.world.stats.deaths, 1);
     assert_eq!(e.world.player.hp, 1.0);
     assert!(!can(&e, ActionId::MoveLeft) && !can(&e, ActionId::Guard));
     wait(&mut e, 120);

@@ -105,6 +105,7 @@ impl VerusHillaState {
             self.green = self.green.saturating_sub(1);
         }
         w.stats.lost += 1;
+        w.stats.deaths += 1;
     }
 
     pub fn tick(&mut self, d: &VerusHillaDef, cfg: &Config, w: &mut World) {

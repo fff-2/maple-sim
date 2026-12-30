@@ -27,6 +27,8 @@ struct Finished {
     seconds: f64,
     boss_hp: f32,
     start_hp: f64,
+    /// 목숨 연습이면 시작할 때의 해골 수
+    few_skulls: Option<u32>,
     /// 제단 연습이면 시작할 때 모자랐던 촛불 수
     altar_missing: Option<u32>,
     /// 다시 하기면 원래 죽기 몇 초 전에서 시작했는지
@@ -140,6 +142,46 @@ impl AltarPractice {
     }
 }
 
+/// 목숨에 여유가 없는 채로 시작하는 전투의 비율과 해골 수. 회복하지 않으면 이기기 어렵다.
+#[derive(Clone, Copy)]
+struct FewSkulls {
+    chance: f64,
+    skulls: u32,
+}
+
+impl FewSkulls {
+    /// 해골 3개는 촛불 2개를 켜면 초록이 하나만 남아 4개보다 위험하므로 단계에서 뺀다.
+    const STAGES: [u32; 3] = [2, 4, 5];
+
+    fn new(chance: f64, skulls: u32) -> PyResult<Self> {
+        if !(0.0..=1.0).contains(&chance) || !Self::STAGES.contains(&skulls) {
+            return Err(PyValueError::new_err("few_skulls는 비율 0~1, 해골 2, 4, 5"));
+        }
+        Ok(Self { chance, skulls })
+    }
+
+    /// 시드만으로 정해진다. 절반은 지금 단계, 나머지는 잊지 않도록 더 적은 해골로 연습한다.
+    /// 보스 HP는 많고 플레이어 HP는 적게 두어, 제단 없이 버티다 이기지 못하게 한다.
+    fn pick(&self, seed: u64) -> Option<WornStart> {
+        let mut rng = SimRng::new(seed ^ 0x6665_7773);
+        if rng.unit() as f64 >= self.chance {
+            return None;
+        }
+        let easier = Self::STAGES.iter().filter(|s| **s < self.skulls).count() as u32;
+        let skulls = if easier == 0 || rng.unit() < 0.5 {
+            self.skulls
+        } else {
+            Self::STAGES[rng.int(0, easier - 1) as usize]
+        };
+        Some(WornStart {
+            player_hp: rng.range(0.3, 0.7),
+            skulls,
+            time_left: rng.range(0.8, 1.0) as f64,
+            scythe_left: rng.range(0.8, 1.0) as f64,
+        })
+    }
+}
+
 /// 새 전투를 어떤 상태에서 시작할지.
 #[derive(Clone, Copy)]
 struct Starts {
@@ -148,6 +190,7 @@ struct Starts {
     wear: f64,
     /// 줄여 놓은 전투 가운데 빨간 해골과 촛불을 채워 곧 제단이 생기게 할 비율
     wear_altar: f64,
+    few: FewSkulls,
     altar: AltarPractice,
     /// 전체 스텝에서 죽은 장면을 다시 하는 데 쓸 비율
     retry: f64,
@@ -263,6 +306,7 @@ struct Slot {
     env: SimEnv,
     seed: u64,
     start_hp: f64,
+    few_skulls: Option<u32>,
     /// 제단 연습이면 시작할 때 모자랐던 촛불 수
     altar_missing: Option<u32>,
     retry: Option<Retry>,
@@ -277,6 +321,7 @@ impl Slot {
             env: SimEnv::new(cfg, seed),
             seed,
             start_hp: 1.0,
+            few_skulls: None,
             altar_missing: None,
             retry: None,
             failures: Failures::default(),
@@ -290,6 +335,7 @@ impl Slot {
     fn reset(&mut self, seed: u64, starts: Starts) {
         self.seed = seed;
         self.altar_missing = None;
+        self.few_skulls = None;
         self.failures.recent.clear();
         let scene = self.failures.pick(seed, starts.retry);
         self.retry = scene.as_ref().map(|s| s.1);
@@ -298,11 +344,16 @@ impl Slot {
             self.env = env;
             self.start_hp = self.env.world.boss_hp_ratio(self.env.config()) as f64;
         } else {
-            self.start_hp = starts.late.pick(seed);
+            // 목숨 연습은 남은 시간과 같은 비율의 보스 HP에서 시작한다
+            let few = starts.few.pick(seed);
+            self.start_hp = few.map_or_else(|| starts.late.pick(seed), |f| f.time_left);
             self.env.reset_at(seed, self.start_hp);
-            let altar = starts.altar.pick(seed);
+            let altar = starts.altar.pick(seed).filter(|_| few.is_none());
             self.altar_missing = altar.map(|a| a.missing);
-            if let Some(a) = altar {
+            if let Some(f) = few {
+                self.few_skulls = Some(f.skulls);
+                self.env.start_worn(f);
+            } else if let Some(a) = altar {
                 self.env.start_near_altar(a);
             } else if self.start_hp < 1.0 && chance(seed ^ 0x7765_6172, starts.wear) {
                 let mult = self.env.config().env.damage_mult;
@@ -370,6 +421,7 @@ impl Slot {
             seconds: (self.env.world.frame - self.start_frame) as f64 / TICK_HZ as f64,
             boss_hp: self.env.world.boss_hp_ratio(self.env.config()),
             start_hp: self.start_hp,
+            few_skulls: self.few_skulls,
             altar_missing: self.altar_missing,
             retry: self.retry.map(|r| r.back),
             truncated: running,
@@ -434,7 +486,7 @@ impl VecSim {
 #[pymethods]
 impl VecSim {
     #[new]
-    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, job="basic", cooldown_cut=None, gamma=None, skull_lost=None, defeat=None, hp_value=None, heal_bonus=None, survive=None, late_start=(0.0, 1.0), late_wear=0.0, late_altar=0.0, altar_start=(0.0, 0), retry_share=0.0, threads=None))]
+    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, job="basic", cooldown_cut=None, gamma=None, skull_lost=None, killed=None, defeat=None, hp_value=None, heal_bonus=None, survive=None, late_start=(0.0, 1.0), late_wear=0.0, late_altar=0.0, altar_start=(0.0, 0), few_skulls=(0.0, 2), retry_share=0.0, threads=None))]
     #[allow(clippy::too_many_arguments)] // Python에서는 이름으로 넘긴다
     fn new(
         num_envs: usize,
@@ -444,6 +496,7 @@ impl VecSim {
         cooldown_cut: Option<(f64, f64)>,
         gamma: Option<f64>,
         skull_lost: Option<f64>,
+        killed: Option<f64>,
         defeat: Option<f64>,
         hp_value: Option<f64>,
         heal_bonus: Option<f64>,
@@ -452,6 +505,7 @@ impl VecSim {
         late_wear: f64,
         late_altar: f64,
         altar_start: (f64, u32),
+        few_skulls: (f64, u32),
         retry_share: f64,
         threads: Option<usize>,
     ) -> PyResult<Self> {
@@ -469,6 +523,7 @@ impl VecSim {
             wear_altar: late_altar,
             late: LateStart::new(late_start.0, late_start.1, 1.0)?,
             altar: AltarPractice::new(altar_start.0, altar_start.1)?,
+            few: FewSkulls::new(few_skulls.0, few_skulls.1)?,
             retry: self::retry_share(retry_share)?,
         };
         let mut env = EnvDef {
@@ -500,6 +555,12 @@ impl VecSim {
                 return Err(PyValueError::new_err("skull_lost는 0 이하"));
             }
             env.reward.skull_lost = v;
+        }
+        if let Some(v) = killed {
+            if !(v.is_finite() && v <= 0.0) {
+                return Err(PyValueError::new_err("killed는 0 이하"));
+            }
+            env.reward.killed = v;
         }
         if let Some(v) = defeat {
             if !(v.is_finite() && v <= 0.0) {
@@ -553,6 +614,12 @@ impl VecSim {
     /// 제단 연습의 비율과 단계(모자란 촛불 수)를 바꾼다. 다음에 시작하는 전투부터 적용한다.
     fn set_altar_start(&mut self, chance: f64, level: u32) -> PyResult<()> {
         self.starts.altar = AltarPractice::new(chance, level)?;
+        Ok(())
+    }
+
+    /// 목숨 연습의 비율과 해골 수를 바꾼다. 다음에 시작하는 전투부터 적용한다.
+    fn set_few_skulls(&mut self, chance: f64, skulls: u32) -> PyResult<()> {
+        self.starts.few = FewSkulls::new(chance, skulls)?;
         Ok(())
     }
 
@@ -639,6 +706,7 @@ impl VecSim {
             d.set_item("seconds", f.seconds)?;
             d.set_item("boss_hp", f.boss_hp)?;
             d.set_item("start_hp", f.start_hp)?;
+            d.set_item("few_skulls", f.few_skulls)?;
             d.set_item("altar_missing", f.altar_missing)?;
             d.set_item("retry", f.retry)?;
             d.set_item("truncated", f.truncated)?;

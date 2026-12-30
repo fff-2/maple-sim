@@ -829,6 +829,8 @@ pub struct RewardDef {
     pub damage_total: f64,
     pub time_per_step: f64,
     pub skull_lost: f64,
+    /// 죽을 때마다 `skull_lost`에 더하는 보상. 목숨을 회복 수단으로 쓰지 않게 하는 학습 실험용이다.
+    pub killed: f64,
     pub clear: f64,
     /// 남은 시간 비율에 곱하는 추가 보너스
     pub clear_time_bonus: f64,
@@ -850,6 +852,7 @@ impl Default for RewardDef {
             damage_total: 100.0,
             time_per_step: -0.003,
             skull_lost: -8.0,
+            killed: 0.0,
             clear: 50.0,
             clear_time_bonus: 50.0,
             death: -40.0,
@@ -1199,7 +1202,9 @@ impl EventBuf {
 pub struct StepStats {
     pub damage: f64,
     pub reddened: u32,
+    /// 영구히 잃은 해골. 낫과 사망을 모두 센다.
     pub lost: u32,
+    pub deaths: u32,
     pub purified: u32,
     /// 제단을 끝까지 해제한 횟수. 빨간 해골이 없어도 센다.
     pub altars: u32,

@@ -134,6 +134,52 @@ def test_skull_penalty_is_adjustable():
     assert np.allclose(base - total(defeat=-100.0)[0], 60.0, atol=1e-2)
 
 
+def test_every_death_can_cost_more():
+    def total(**kw):
+        sim = maple_sim.VecSim(48, seed=5, **kw)
+        sim.reset_batch(5)
+        reward, ends = np.zeros(48), {}
+        while len(ends) < 48:
+            _, r, _, _, ended = sim.step_batch(sim.scripted_actions())
+            reward += r * [i not in ends for i in range(48)]
+            for e in ended:
+                ends.setdefault(e["env"], e)
+        return reward, ends
+
+    (base, ends), (hard, _) = total(), total(killed=-40.0)
+    deaths = np.array([ends[i]["deaths"] for i in range(48)])
+    assert deaths.sum() > 48
+    assert np.allclose(base - hard, 40.0 * deaths, atol=1e-2)
+
+
+def test_few_skulls_start_hurt_against_a_nearly_full_boss():
+    at = {name: i for name, i, _ in maple_sim.obs_layout()}
+
+    def first(**kw):
+        return maple_sim.VecSim(4000, seed=9, late_start=(0.5, 0.2), **kw).reset_batch(9)[0]
+
+    plain, mixed = first(), first(few_skulls=(0.5, 5))
+    changed = (plain != mixed).any(axis=1)
+    assert 0.45 < changed.mean() < 0.55
+    few = mixed[changed]
+    skulls = np.rint(few[:, at["green_skulls"]] * 5)
+    assert set(skulls) == {2, 4, 5}
+    assert 0.45 < np.mean(skulls == 5) < 0.55 and (few[:, at["red_skulls"]] == 0).all()
+    assert (few[:, at["boss_hp_ratio"]] >= 0.8).all() and few[:, at["hp_ratio"]].max() <= 0.7
+    assert np.allclose(few[:, at["time_left"]], few[:, at["boss_hp_ratio"]], atol=1e-3)
+    assert np.array_equal(first(few_skulls=(0.5, 5), threads=1), mixed)
+
+
+def test_few_skulls_are_reported_and_can_change():
+    sim = maple_sim.VecSim(64, few_skulls=(1.0, 2))
+    sim.reset_batch(0)
+    sim.set_few_skulls(0.0, 2)
+    ended = [e for _ in range(3000) for e in sim.step_batch(sim.scripted_actions())[4]]
+    assert {e["few_skulls"] for e in ended if e["seed"] < 64} == {2}
+    assert all(e["skulls_lost"] <= 2 for e in ended if e["seed"] < 64)
+    assert {e["few_skulls"] for e in ended if e["seed"] >= 64} == {None}
+
+
 def test_hp_value_scales_the_penalty_when_hurt():
     hp = {name: i for name, i, _ in maple_sim.obs_layout()}["hp_ratio"]
 
@@ -220,6 +266,10 @@ def test_bad_arguments():
         maple_sim.VecSim(1, skull_lost=1.0)
     with pytest.raises(ValueError):
         maple_sim.VecSim(1, defeat=1.0)
+    with pytest.raises(ValueError):
+        maple_sim.VecSim(1, killed=1.0)
+    with pytest.raises(ValueError):
+        maple_sim.VecSim(1, few_skulls=(0.5, 3))
     with pytest.raises(ValueError):
         maple_sim.VecSim(1, hp_value=-1.0)
     with pytest.raises(ValueError):
