@@ -428,12 +428,13 @@ function gem(ctx, x, y, size) {
   ctx.fill();
 }
 
-/** 눈 하나. dir은 눈꼬리가 있는 쪽(-1 왼쪽, 1 오른쪽)이고, 눈꺼풀을 조금 내리깔았다. */
+/** 눈 하나. dir은 눈꼬리가 있는 쪽(-1 왼쪽, 1 오른쪽)이다. 눈꼬리가 치켜 올라가고 윗눈꺼풀이 눈동자를 덮는다. */
 function eye(ctx, x, y, w, h, dir, charging) {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(dir, 1); // 이제 눈꼬리는 늘 +x에 있다
-  const shape = new Path2D(`M${-w * 0.48} ${h * 0.1} C${-w * 0.3} ${-h * 0.4} ${w * 0.22} ${-h * 0.48} ${w * 0.52} ${-h * 0.14} C${w * 0.42} ${h * 0.36} ${-w * 0.2} ${h * 0.62} ${-w * 0.48} ${h * 0.1}Z`);
+  ctx.rotate(-0.17);
+  const shape = new Path2D(`M${-w * 0.48} ${h * 0.1} C${-w * 0.28} ${-h * 0.26} ${w * 0.2} ${-h * 0.36} ${w * 0.56} ${-h * 0.12} C${w * 0.4} ${h * 0.34} ${-w * 0.16} ${h * 0.5} ${-w * 0.48} ${h * 0.1}Z`);
   ctx.fillStyle = charging ? '#fff6cf' : '#fff4f2';
   ctx.fill(shape);
   ctx.save();
@@ -443,23 +444,22 @@ function eye(ctx, x, y, w, h, dir, charging) {
   const ix = -w * 0.03 * dir;
   ctx.fillStyle = g;
   ctx.beginPath();
-  ctx.ellipse(ix, -h * 0.02, w * 0.31, h * 0.52, 0, 0, TAU);
+  ctx.ellipse(ix, 0, w * 0.27, h * 0.44, 0, 0, TAU);
   ctx.fill();
   ctx.fillStyle = charging ? '#5a2a00' : '#2c0212';
   ctx.beginPath();
-  ctx.ellipse(ix, -h * 0.04, w * 0.1, h * 0.22, 0, 0, TAU);
+  ctx.ellipse(ix, 0, w * 0.07, h * 0.26, 0, 0, TAU);
   ctx.fill();
   ctx.fillStyle = 'rgba(70,10,50,.32)'; // 눈꺼풀이 드리운 그늘
-  ctx.fillRect(-w, -h * 0.6, w * 2, h * 0.3);
+  ctx.fillRect(-w, -h * 0.6, w * 2, h * 0.42);
   ctx.restore();
   ctx.fillStyle = '#fff';
   ctx.beginPath();
-  ctx.arc(ix + 1.1 * dir, -h * 0.17, w * 0.1, 0, TAU);
-  ctx.arc(ix - 1.2 * dir, h * 0.2, w * 0.05, 0, TAU);
+  ctx.arc(ix + 1.1 * dir, -h * 0.1, w * 0.075, 0, TAU);
   ctx.fill();
   // 위 속눈썹은 눈꼬리로 갈수록 굵고 살짝 올라간다
   ctx.fillStyle = '#3a0a22';
-  ctx.fill(new Path2D(`M${-w * 0.52} ${h * 0.12} C${-w * 0.32} ${-h * 0.5} ${w * 0.18} ${-h * 0.72} ${w * 0.56} ${-h * 0.3} L${w * 0.78} ${-h * 0.4} Q${w * 0.7} ${-h * 0.08} ${w * 0.5} ${-h * 0.02} C${w * 0.22} ${-h * 0.4} ${-w * 0.26} ${-h * 0.32} ${-w * 0.52} ${h * 0.12}Z`));
+  ctx.fill(new Path2D(`M${-w * 0.56} ${h * 0.2} C${-w * 0.3} ${-h * 0.36} ${w * 0.18} ${-h * 0.62} ${w * 0.58} ${-h * 0.32} L${w * 0.9} ${-h * 0.46} Q${w * 0.76} ${-h * 0.06} ${w * 0.5} ${h * 0.02} C${w * 0.22} ${-h * 0.28} ${-w * 0.24} ${-h * 0.2} ${-w * 0.56} ${h * 0.2}Z`));
   ctx.strokeStyle = 'rgba(170,70,92,.55)';
   ctx.lineWidth = 0.6;
   ctx.stroke(new Path2D(`M${-w * 0.1} ${h * 0.47} Q${w * 0.3} ${h * 0.4} ${w * 0.5} ${-h * 0.08}`));
@@ -481,7 +481,7 @@ function head({ ctx, grad }, look, charging) {
   ctx.fill(new Path2D('M-14 -214 L26 -214 L25 -194 Q18 -200 11 -202 Q0 -199 -5 -190 Q-8 -180 -3 -171 L-14 -168Z'));
   for (const [x, y, w] of [[-1.5, -177.6, 5.4], [18.4, -177.8, 3.8]]) {
     const g = ctx.createRadialGradient(x, y, 0, x, y, w);
-    g.addColorStop(0, 'rgba(244,96,120,.26)');
+    g.addColorStop(0, 'rgba(244,96,120,.14)');
     g.addColorStop(1, 'rgba(244,96,120,0)');
     ctx.fillStyle = g;
     ctx.fillRect(x - w, y - w, w * 2, w * 2);
@@ -490,18 +490,17 @@ function head({ ctx, grad }, look, charging) {
   eye(ctx, 0.2, -183.6, 12, 9.2, -1, charging);
   eye(ctx, 17.2, -183.9, 8.8, 8.8, 1, charging);
   ctx.lineCap = 'round';
-  ctx.strokeStyle = 'rgba(134,30,54,.85)'; // 눈썹
-  ctx.lineWidth = 0.9;
-  ctx.stroke(new Path2D('M-7 -192.2 Q-1.4 -194.9 5 -192 M13.8 -192.2 Q17.8 -194.8 22 -192.8'));
-  // 코는 그늘 한 점, 입은 가는 선과 옅은 아랫입술
+  ctx.fillStyle = 'rgba(112,18,44,.95)'; // 눈썹: 미간으로 내려오며 굵어진다
+  ctx.fill(new Path2D('M6 -189.9 Q-1.4 -193.2 -8.6 -194 Q-1.8 -195.2 5.8 -191.4Z M13.4 -189.9 Q17.8 -193.2 22.8 -194 Q18.2 -195.4 13.5 -191.4Z'));
+  // 코는 그늘 한 점, 입은 한쪽 끝만 올라간 짙은 입술
   ctx.strokeStyle = 'rgba(190,90,104,.8)';
   ctx.lineWidth = 0.9;
   ctx.stroke(new Path2D('M12.2 -176.6 L13.4 -176.2'));
-  ctx.fillStyle = '#d8485e';
-  ctx.fill(new Path2D('M8 -171.6 Q9.8 -172.9 11 -172.2 Q12.2 -172.9 13.8 -171.7 Q11 -168.8 8 -171.6Z'));
-  ctx.strokeStyle = '#8c1c38';
+  ctx.fillStyle = '#b3203f';
+  ctx.fill(new Path2D('M7.6 -171.3 Q9.6 -172.7 10.9 -172 Q12.2 -172.9 14.6 -172.4 Q11.6 -168.7 7.6 -171.3Z'));
+  ctx.strokeStyle = '#6e1029';
   ctx.lineWidth = 0.7;
-  ctx.stroke(new Path2D('M7.2 -172 Q11 -170.7 14.5 -172.2'));
+  ctx.stroke(new Path2D('M7 -171.5 Q11 -170.9 15.4 -173.2'));
   ctx.lineCap = 'butt';
 
   // 앞머리: 가르마에서 양옆으로 갈라져 볼을 감싼다
