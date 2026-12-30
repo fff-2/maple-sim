@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>직업 도감</title>
+  <meta name="description" content="직업의 특징과 스킬을 움직이는 장면으로 볼 수 있습니다.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="patterns.css">
+</head>
+<body>
+  <header>
+    <h1 class="books"><a href="patterns.html">보스 도감</a><a href="jobs.html" aria-current="page">직업 도감</a></h1>
+    <a class="button" href="./">직접 싸우기</a>
+  </header>
+
+  <div class="page">
+    <nav aria-label="목록" class="with-jump">
+      <div class="group" id="jobs" role="group" aria-label="직업"></div>
+      <button class="intro" id="intro">소개</button>
+      <select id="jump" aria-label="스킬 고르기"></select>
+      <div id="list"></div>
+    </nav>
+
+    <article id="overview" hidden>
+      <div class="hero">
+        <canvas id="art" role="img"></canvas>
+        <div class="hero-text">
+          <h2 id="job-name"></h2>
+          <p class="job-title" id="job-title"></p>
+          <p class="lead" id="job-intro"></p>
+          <dl class="stats" id="job-facts"></dl>
+        </div>
+      </div>
+      <section>
+        <h3>주요 메커니즘</h3>
+        <div class="traits" id="traits"></div>
+      </section>
+      <section>
+        <h3>스킬</h3>
+        <p class="muted">스킬을 누르면 쓰는 모습과 설명이 나옵니다.</p>
+        <div class="skill-groups" id="skill-groups"></div>
+      </section>
+    </article>
+
+    <main>
+      <div class="title" aria-live="polite">
+        <h2 id="name"></h2>
+        <p id="summary"></p>
+      </div>
+
+      <div class="screen">
+        <canvas id="game" role="img"></canvas>
+        <div class="status">
+          <span class="hp" id="hp"><i id="hp-fill"></i><b id="hp-text"></b></span>
+          <span id="skulls" hidden></span>
+          <span id="resource"></span>
+          <span id="buffs"></span>
+        </div>
+        <p id="say" aria-hidden="true"></p>
+        <button id="big-play" aria-label="재생" hidden></button>
+      </div>
+
+      <div class="controls">
+        <div class="group" id="plays" role="group" aria-label="보여 줄 모습"></div>
+        <span class="spacer"></span>
+        <button id="slow" aria-pressed="false">느리게</button>
+        <button id="pause">멈춤</button>
+      </div>
+      <div class="timeline">
+        <div id="stages" role="group" aria-label="진행 단계. 누르면 그 순간부터 본다"></div>
+        <i id="cursor"></i>
+      </div>
+      <p class="hint">막대를 누르면 해당 시점부터 재생됩니다.</p>
+    </main>
+
+    <aside>
+      <section>
+        <h3>설명</h3>
+        <p id="detail"></p>
+      </section>
+      <section id="how">
+        <h3>쓰는 법</h3>
+        <ol id="dodge"></ol>
+      </section>
+      <section>
+        <h3>수치</h3>
+        <dl id="facts"></dl>
+        <p class="muted" id="note"></p>
+      </section>
+      <div class="move">
+        <button id="prev"></button>
+        <button id="next"></button>
+      </div>
+      <p class="muted">시뮬레이터에서 재생한 장면입니다. 쿨타임은 감소를 적용하기 전의 값입니다.</p>
+    </aside>
+  </div>
+  <div id="fatal" hidden></div>
+  <script type="module" src="jobs.js"></script>
+</body>
+</html>

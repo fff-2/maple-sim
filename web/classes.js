@@ -74,6 +74,10 @@ const PETAL = 'M12 11C9.6 8.2 9.6 5.6 12 2.8c2.4 2.8 2.4 5.4 0 8.2z';
 const WAVE = 'c3-2.6 6 2.6 9 0s6 2.6 9 0';
 const ICONS = {
   jump: '<path d="M12 19V6M6 12l6-6 6 6"/>',
+  walk: '<path d="M4 12h15M13 6l6 6-6 6"/>',
+  air_jump: '<path d="M4 18C6 11 11 8 19 8M14 3.5L19.5 8 14 12.5M4 21h4"/>',
+  up_jump: '<path d="M12 20V9M7 13.5L12 8.5l5 5M7 8l5-5 5 5"/>',
+  crouch: '<path d="M12 4v10M7 9.5l5 5 5-5M4 19.5h16"/>',
   interact: '<path d="M12 3c2.2 2.4 3 3.9 3 5.4a3 3 0 0 1-6 0C9 6.9 9.8 5.4 12 3zM5 15.5h14M8 15.5V20M16 15.5V20M4.5 20.5h15"/>',
   attack: SWORD,
   dash: CHEVRONS,
@@ -102,6 +106,19 @@ const ICONS = {
   erda_nova: '<circle cx="12" cy="12" r="2.6" fill="currentColor"/><circle cx="12" cy="12" r="6"/><path d="M12 1.5V4M12 20v2.5M1.5 12H4M20 12h2.5M4.6 4.6l1.7 1.7M17.7 17.7l1.7 1.7M4.6 19.4l1.7-1.7M17.7 6.3l1.7-1.7"/>',
   will_of_erda: '<path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z"/><circle cx="12" cy="12" r="3"/>',
   lef_will: '<path d="M12 21v-9M12 13C12 8.5 9 6 3.5 6 3.5 10.5 6.5 13 12 13zM12 10.5C12 6 15 3.5 20.5 3.5c0 4.5-3 7-8.5 7zM8 21h8"/>',
+  einheit: '<path d="M12 2.5l2 4V15h-4V6.5zM8.5 15h7M12 15v5"/><path d="M5 5l1.3 2.5V13M19 5l-1.3 2.5V13M3 21c5-2 13-2 18 0"/>',
+  ruefe: '<circle cx="12" cy="12" r="3.2"/><path d="M12 3a9 9 0 0 1 9 9M12 21a9 9 0 0 1-9-9M12 3l3-1.5M12 3l2 3M12 21l-3 1.5M12 21l-2-3"/>',
+  nobility: '<path d="M4 18.5h16M5 15.5L3.5 7l5 3.5L12 4.5l3.5 6 5-3.5L19 15.5z"/>',
+  body_of_steel: '<path d="M12 3L4.5 6v5c0 5 3 8 7.5 10 4.5-2 7.5-5 7.5-10V6z"/><path d="M12 7v10M8 11h8"/><path d="M8 14.5h8"/>',
+  aura_weapon: '<path d="M13.5 2.5l1.5 3V15h-3V5.5zM10.5 15h6M13.5 15v5"/><path d="M8 5C4.5 8.5 4.5 14 8 18M5 8.5c-1.5 2.5-1.5 4.5 0 7M19 6c2 3.5 2 7 0 10"/>',
+  overdrive: '<circle cx="12" cy="12" r="9"/><path d="M13.5 5L8 13h4l-1.5 6L16 11h-4z"/>',
+  blessing: '<path d="M12 21V9M12 9c0-3-1.5-5-4-6 0 3 1 5 4 6zM12 9c0-3 1.5-5 4-6 0 3-1 5-4 6zM12 14c-3 0-5.5-1-7-4 3.5-.5 6 1 7 4zM12 14c3 0 5.5-1 7-4-3.5-.5-6 1-7 4zM8 21h8"/>',
+  race_of_god: '<circle cx="12" cy="8" r="4"/><path d="M12 1.5V2.5M5 8H4M20 8h-1M7 3l.7.7M17 3l-.7.7M6 21c0-4 2.5-6.5 6-6.5s6 2.5 6 6.5"/>',
+  creation: '<path d="M4 20L15.5 8.5l1-4.5 4.5-1-1 4.5L8.5 19M4 14.5L12 6.5M9.5 20l8-8"/>',
+  shard: '<path d="M7 3l2.5 5L7 13 4.5 8zM16.5 4l2.5 4.5-2.5 4.5L14 8.5zM12 11.5l2.5 4.700L12 21l-2.5-4.800z"/>',
+  hecate: '<path d="M15 3.5a9 9 0 1 0 5.5 12A7.5 7.5 0 0 1 15 3.5z"/><path d="M18 4v4M16 6h4"/>',
+  aura_wave: '<path d="M4 4c8 1 11 4.5 11 8s-3 7-11 8c4-2.5 6-5 6-8S8 6.5 4 4zM18 7c1.5 3 1.5 7 0 10M21 9c.8 2 .8 4 0 6"/>',
+  spell_storm: '<path d="M12 2.5l-2 4.5h4l-3 5M5.5 9l-1.5 4h3l-2 4.5M18.5 9L17 13h3l-2 4.5"/><path d="M6 21h12"/>',
 };
 const DIAMOND = '<path d="M12 4l6 8-6 8-6-8z"/>';
 export const iconOf = (id) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${ICONS[id] ?? DIAMOND}</svg>`;

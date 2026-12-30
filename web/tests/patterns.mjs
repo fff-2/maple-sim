@@ -1,7 +1,8 @@
 // 패턴 도감의 장면이 설명대로 되는지 브라우저 없이 확인한다.
 // 사용법: scripts/build_web.sh 실행 후  node web/tests/patterns.mjs
 import { readFileSync } from 'node:fs';
-import { describe, findStart, FIRST_HIT, GROUPS, PATTERNS, phasesOf, Player } from '../patterns-data.js';
+import { describe, FIRST_HIT, GROUPS, PATTERNS, phasesOf } from '../patterns-data.js';
+import { findStart, Player } from '../scene-kit.js';
 
 const pkg = new URL('../pkg/', import.meta.url);
 const { initSync, Sim } = await import(new URL('wasm_viewer.js', pkg));
@@ -26,8 +27,7 @@ function run(entry, play) {
   let before = null;
   const out = { hp: 0, red: 0, lost: 0, healed: null, redAt: null, first: null, running: true };
   for (let t = 1 - start; t <= end; t++) {
-    const [move, crouch, trigger] = t >= 0 ? player.input(t, snap) : [0, false, -1];
-    sim.tick(move, crouch, trigger, -1, -1, false);
+    sim.tick(...player.input(t, snap));
     snap = JSON.parse(sim.snapshot());
     const now = { hp: snap.player.hp, green: snap.gimmick.green, red: snap.gimmick.red };
     if (t >= 0 && before) {

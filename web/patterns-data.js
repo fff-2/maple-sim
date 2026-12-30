@@ -1,31 +1,12 @@
 // 패턴 도감의 내용: 설명과, 시뮬레이터에서 그 패턴만 되풀이하게 하는 장면.
 // `hit`은 맞았을 때의 장면에 띄우는 말이다. 수치는 여기 적지 않고 보스 JSON에서 읽는다. 피하는 동작과 맞는 동작이 정말 그렇게 되는지는 tests/patterns.mjs가 확인한다.
 
-const NEVER = 36000;
-
-/** 전투에서 필요 없는 것을 모두 끈 보스. */
-function quiet(boss, bossX, playerX) {
-  const b = structuredClone(boss);
-  Object.assign(b, { spawn_x: bossX, player_spawn_x: playerX, mist: null, idle_frames: [NEVER, NEVER], walk_speed: 0 });
-  b.gimmick.threads.volley_cooldown = NEVER;
-  return b;
-}
+import { bossStarts, NEVER, onlyBoss, quiet } from './scene-kit.js';
 
 /** 실 다발을 이 간격마다, 늘 순서표의 첫 번째 모양으로 내린다. */
 const fixedThreads = (b, every) => Object.assign(b.gimmick.threads, {
   volley_cooldown: every, volley_chance: 1, volleys: b.gimmick.threads.volleys.slice(0, 1),
 });
-
-/** 보스가 이 패턴만 쓴다. */
-function onlyBoss(boss, id, bossX, playerX) {
-  const b = quiet(boss, bossX, playerX);
-  b.idle_frames = [90, 90];
-  for (const p of b.patterns) {
-    if (p.id === id) Object.assign(p, { weight: 1, min_phase: 0, max_phase: null });
-    else p.weight = 0;
-  }
-  return b;
-}
 
 /** 소환수 하나가 이 패턴만 쓴다. 보기 쉽게 한 마리만 부른다. */
 function onlyMinion(boss, summon, id, bossX, playerX) {
@@ -37,7 +18,6 @@ function onlyMinion(boss, summon, id, bossX, playerX) {
   return b;
 }
 
-const bossStarts = (id) => (snap, boss) => boss.patterns[snap.boss.actor.pattern].id === id && snap.boss.actor.phase === 'telegraph';
 const minionStarts = (id) => (snap, boss) => snap.minions.some(
   (m) => m && m.actor.phase === 'telegraph' && boss.minions[m.kind].patterns[m.actor.pattern].id === id,
 );
@@ -53,7 +33,7 @@ const minionStages = (id, ...say) => (boss) => phases(boss.minions.flatMap((m) =
 /** 고정한 다발에서 x = 900에 서 있으면 실에 맞는 프레임 */
 export const FIRST_HIT = 125;
 
-const sec = (frames) => `${+(frames / 60).toFixed(1)}초`;
+export const sec = (frames) => `${+(frames / 60).toFixed(1)}초`;
 const pct = (v) => `${+(v * 100).toFixed(1)}%`;
 
 /** 패턴 정의에서 읽은 수치 [이름, 값] */
@@ -76,6 +56,15 @@ export function phasesOf(entry, boss) {
   return kind ? [boss.patterns.find((p) => p.summon === kind.id).min_phase, last] : [0, last];
 }
 
+/** 이 페이즈(0부터)에 처음 나오는 항목과, 앞 페이즈까지만 나온 항목 */
+export function newIn(phase, boss) {
+  const at = PATTERNS.map((entry) => [entry, ...phasesOf(entry, boss)]);
+  return {
+    added: at.filter(([, from]) => from === phase).map(([entry]) => entry),
+    gone: at.filter(([, , to]) => to === phase - 1).map(([entry]) => entry),
+  };
+}
+
 /** 화면에 보여 줄 이름과 수치 */
 export function describe(entry, boss) {
   const p = [...boss.patterns, ...boss.minions.flatMap((m) => m.patterns)].find((x) => x.id === entry.source);
@@ -88,11 +77,7 @@ export const GROUPS = [
   { id: 'minion', name: '소환수', hint: '보스가 불러내는 적' },
 ];
 
-/**
- * 동작(steps)은 패턴이 시작된 때(0)부터 센 프레임에 맞춰 한다.
- *   go: 보스 앞쪽을 +로 하는 거리만큼 떨어진 곳으로 걷기, walk: 맵의 x로 걷기,
- *   press: 한 번 누르기(every를 주면 되풀이), crouch: 이 프레임 수만큼 엎드리기
- */
+/** 동작(plays)의 뜻은 scene-kit.js의 Player에 있다. */
 export const PATTERNS = [
   {
     id: 'forward_slash', group: 'attack', source: 'forward_slash',
@@ -388,60 +373,3 @@ export const PATTERNS = [
     plays: { dodge: [{ at: 6, away: 190 }], hit: [] },
   },
 ];
-
-const ACTIONS = { jump: 3, up_jump: 4, attack: 5, dash: 6, guard: 7, interact: 9 };
-
-/** 정해 둔 동작을 한 프레임씩 입력으로 바꾼다. 상태를 보고 목적지까지 걷는 것 말고는 판단하지 않는다. */
-export class Player {
-  constructor(steps) {
-    this.steps = steps;
-    this.target = null;
-    this.done = new Set();
-  }
-
-  /** `t`는 패턴이 시작된 뒤의 프레임. sim.tick에 넘길 [이동, 엎드리기, 누름]. */
-  input(t, snap) {
-    const { x } = snap.player;
-    let crouch = false;
-    let trigger = -1;
-    this.steps.forEach((s, i) => {
-      if (t < s.at) return;
-      if (s.crouch) crouch ||= t < s.at + s.crouch;
-      else if (s.press) {
-        if (s.every ? (t - s.at) % s.every === 0 : t === s.at) trigger = ACTIONS[s.press];
-      } else if (s.to === 'altar') {
-        if (snap.gimmick.altar) this.target = snap.gimmick.altar.x;
-      } else if (!this.done.has(i)) {
-        this.done.add(i);
-        this.target = this.#place(s, snap);
-      }
-    });
-    const gap = this.target === null ? 0 : this.target - x;
-    return [Math.abs(gap) < 12 ? 0 : Math.sign(gap), crouch, trigger];
-  }
-
-  #place(s, { player, boss, minions }) {
-    if ('walk' in s) return s.walk;
-    if ('go' in s) return boss.actor.x + boss.actor.facing * s.go;
-    const from = minions.find(Boolean).actor.x;
-    return from + (player.x >= from ? 1 : -1) * s.away;
-  }
-}
-
-/** 패턴이 시작되기 전에 보여 줄 시간 */
-export const LEAD = 40;
-
-/** 장면을 처음부터 돌려 패턴이 시작되는 프레임을 찾는다. */
-export function findStart(Sim, entry, bossJson) {
-  const boss = entry.scene(bossJson);
-  const sim = Sim.with_boss(entry.seed ?? 1, 'basic', JSON.stringify(boss));
-  for (let f = 1; f < 4000; f++) {
-    sim.tick(0, false, -1, -1, -1, false);
-    if (entry.starts(JSON.parse(sim.snapshot()), boss)) {
-      sim.free();
-      return { boss, start: f };
-    }
-  }
-  sim.free();
-  throw new Error(`${entry.id}: 패턴이 시작되지 않음`);
-}
