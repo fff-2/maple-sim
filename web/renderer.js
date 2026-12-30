@@ -81,6 +81,8 @@ export class Renderer {
     this.room = null;
     /** 위쪽에서 잘려 보이지 않는 높이, 카메라가 맵 밖으로 나갈 수 있는 거리 [왼쪽, 오른쪽] */
     this.crop = 0;
+    /** 캐릭터의 발 위로 비워 두는 높이. 이보다 높이 뛰면 카메라가 올라간다 */
+    this.over = 150;
     this.beyond = [0, 0];
     this.cam = { x: 0, y: 0 };
     // 데미지 종류 → 그 데미지를 내는 스킬 id (그림을 고르는 데 쓴다)
@@ -172,7 +174,7 @@ export class Renderer {
   /** 플레이어를 부드럽게 따라간다. 지난 프레임 수로만 계산해 배속과 무관하게 같은 화면이 나온다. */
   moveCamera(p, frames) {
     const x = this.#lookAt(p.x);
-    const y = Math.max(0, p.y + 150 - FLOOR + this.crop); // 위로 벗어날 때만 올라간다
+    const y = Math.max(0, p.y + this.over - FLOOR + this.crop); // 위로 벗어날 때만 올라간다
     const t = frames === null || Math.abs(x - this.cam.x) > 600 ? 1 : 1 - 0.86 ** frames;
     this.cam.x = mix(this.cam.x, x, t);
     this.cam.y = mix(this.cam.y, y, t);
@@ -203,7 +205,9 @@ export class Renderer {
       this.viewW = w / this.k;
       this.ox = 0;
       this.oy = Math.min(h - bottom, room.top * dpr + FLOOR * this.k) - FLOOR * this.k;
-      this.beyond = [room.left, room.right].map((v) => (v * dpr) / this.k);
+      const [l, r] = [room.left, room.right].map((v) => (v * dpr) / this.k);
+      const spare = Math.max(0, this.viewW - this.arenaW - l - r) / 2; // 맵보다 넓게 보이면 맵을 가운데에 둔다
+      this.beyond = [l + spare, r + spare];
     } else {
       this.viewW = viewW;
       this.k = Math.min(w / viewW, h / VIEW_H);
@@ -212,6 +216,7 @@ export class Renderer {
       this.beyond = [0, 0];
     }
     this.crop = room ? Math.max(0, -this.oy / this.k) : 0;
+    this.over = room ? Math.max(150, 90 + (room.hud * dpr - Math.max(0, this.oy)) / this.k) : 150;
     this.cam.x = this.#lookAt(center);
     const [before, after] = this.beyond;
     this.layers = LAYERS.map(({ paint, speed, vertical }) => {
@@ -1103,14 +1108,16 @@ export class Renderer {
     const half = this.boss.body.width / 2;
     if (!snap.boss.away) this.edgeArrow(snap.boss.actor.x, half, sy(150), '#ff5a6a', this.boss.name ?? '보스');
     const altar = snap.gimmick?.altar;
-    if (altar) this.edgeArrow(altar.x, 40, sy(60), '#ffe08a', '제단');
+    if (altar) this.edgeArrow(altar.x, 40, sy(60), '#ffe08a', '제단', true);
   }
 
-  edgeArrow(x, half, y, color, label) {
+  edgeArrow(x, half, y, color, label, clear = false) {
     const { ctx, f } = this;
-    const dir = x + half < this.left ? -1 : x - half > this.right ? 1 : 0;
+    const [l, r] = [this.left + this.beyond[0], this.right - this.beyond[1]]; // 버튼 사이의 보이는 자리
+    const [from, to] = clear ? [l, r] : [this.left, this.right];
+    const dir = x + half < from ? -1 : x - half > to ? 1 : 0;
     if (!dir) return;
-    const tip = (dir < 0 ? this.left + 16 : this.right - 16) + dir * Math.sin(f * 0.12) * 4;
+    const tip = (dir < 0 ? l + 16 : r - 16) + dir * Math.sin(f * 0.12) * 4;
     ctx.fillStyle = color;
     ctx.strokeStyle = 'rgba(4,8,6,.85)';
     ctx.lineWidth = 4;
@@ -1123,7 +1130,7 @@ export class Renderer {
     ctx.closePath();
     ctx.stroke();
     ctx.fill();
-    const away = Math.round((dir < 0 ? this.left - x : x - this.right) / 10) * 10;
+    const away = Math.round((dir < 0 ? from - x : x - to) / 10) * 10;
     this.text(`${label} ${away}`, tip - dir * 30, y + 5, 15, color, dir < 0 ? 'left' : 'right');
   }
 

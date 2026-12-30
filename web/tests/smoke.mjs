@@ -828,6 +828,11 @@ const HIDES = `window.hides = () => {
       if (hit) out.push(x + ' ' + (e.dataset.id ?? e.id ?? '') + e.className);
     }
   }
+  // 가장 높이 뛰어도 위쪽 표시 아래에 있다 (발 높이 403은 윗점프의 꼭대기)
+  r.moveCamera({ ...state.snap.player, x: 896, y: 403 }, null);
+  const head = (r.oy + (690 - 403 - 80 + r.cam.y) * r.k) / px;
+  const hud = document.querySelector('.fight');
+  if (head < at(hud)[3] - 4) out.push('윗점프 ' + Math.round(head) + ' < ' + at(hud)[3]);
   r.moveCamera(state.snap.player, null);
   return out;
 };`;

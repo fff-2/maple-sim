@@ -672,8 +672,8 @@ details > * + * { margin-top: 10px !important; }
 /* 관전할 때는 버튼을 치우고 전투를 크게 보여준다 */
 .touch.watching .pad, .touch.watching .actions-pad, .touch.watching .slots { display: none; }
 
-/* 세로 화면으로 관전하면 전투를 가운데로 내리고, 전투 아래에 자리가 있으면 효과를 그리로 옮긴다 */
-.touch.watching:not(.side) { grid-template: "modes commands" auto ". ." 1fr "stage stage" minmax(0, calc(var(--width) * .885 + 14px)) "vitals vitals" 44px ". ." 2fr / auto auto; }
+/* 세로 화면으로 관전할 때 전투 아래에 자리가 있으면 효과를 그리로 옮긴다 */
+.touch.watching:not(.side) { grid-template: "modes commands" auto "stage stage" minmax(0, calc(var(--width) * .885 + 14px)) "vitals vitals" 44px ". ." 1fr / auto auto; }
 @container (max-aspect-ratio: 6 / 5) {
   .touch.watching:not(.side) .buffs { left: 0; top: calc(100% + 68px); width: 100%; grid-template-columns: 1fr 1fr; gap: 0 20px; font-size: 13px; line-height: 24px; }
   .touch.watching:not(.side) .buffs span { padding: 0; background: none; }
@@ -725,14 +725,14 @@ details > * + * { margin-top: 10px !important; }
 .touch.side.watching #modes { flex-direction: column; }
 /* HP는 방향 패드 위의 빈자리에. 관전할 때는 패드가 없으므로 전투 화면의 바닥 아래에 겹쳐 둔다 */
 .touch.side .vitals { grid-area: 1 / 1 / -1 / 2; align-self: start; width: var(--pad); padding-top: 52px; pointer-events: none; }
-.touch.side.watching .vitals { grid-area: stage; align-self: end; z-index: 1; width: min(46%, 300px); padding: 0 0 4px 10px; gap: 1px; pointer-events: none; }
+.touch.side.watching .vitals { grid-area: stage; align-self: end; z-index: 1; width: min(46%, 300px); padding: 0 0 max(0px, 12px - max(8px, var(--edge-bottom))) 10px; gap: 1px; pointer-events: none; }
 .touch.side.watching .hp b { font-size: 16px; line-height: 16px; }
 /* 남은 시간과 해골이 보이게 설명을 낮춘다 */
 .touch.side #skill-tip { padding: 9px 16px 8px; margin-bottom: 4px; }
 .touch.side #skill-tip :is(#skill-tip-text, dl) { gap: 2px 16px; margin-top: 0; }
 .touch.side #skill-tip a { margin: -2px 0 -8px; }
 /* 점프 버튼과 떨어지게 가운데에 둔다. 관전할 때는 왼쪽 아래에 HP가 있어 오른쪽에 둔다 */
-.touch.side #handover { right: 50%; translate: 50% 0; top: auto; bottom: 5px; height: 30px; }
+.touch.side #handover { right: 50%; translate: 50% 0; top: auto; bottom: max(-5px, 13px - max(8px, var(--edge-bottom))); height: 30px; }
 .touch.side.watching #handover { right: 6px; translate: none; }
 .touch.side #handover::after { content: ''; position: absolute; inset: -9px 0 -5px; }
 /* 설정은 왼쪽에 고를 것, 오른쪽에 버튼 */
@@ -752,3 +752,19 @@ details > * + * { margin-top: 10px !important; }
 .touch.side #result dl div:last-child dd { font-size: 13px; }
 .touch.side #result-sources { width: min(560px, 100%); grid-template-columns: 1fr 1fr; gap: 6px 24px; margin-top: 4px; }
 .touch.side .choices { margin-top: 10px; }
+/* 보스 이름 줄이 좁으면 간격과 글자를 줄여 HP 숫자가 밀려나지 않게 한다 */
+.touch #boss-state:empty { display: none; }
+@container (max-width: 350px) {
+  .touch .boss-title { gap: 4px; }
+}
+@container (max-width: 270px) {
+  .touch :is(.boss-hp, .win b) { font-size: 12px; }
+  .touch .win:not([hidden]) + .boss-hp { margin-left: 4px; }
+}
+.touch.watching:not(.side) #notice { top: 44%; }
+/* 시작과 설정 화면도 노치를 피한다 */
+.touch { --edge-left: env(safe-area-inset-left); --edge-right: env(safe-area-inset-right); --edge-bottom: env(safe-area-inset-bottom); }
+.touch.turned { --edge-left: env(safe-area-inset-top); --edge-right: env(safe-area-inset-bottom); --edge-bottom: env(safe-area-inset-left); }
+.touch .sheet { padding-left: max(20px, var(--edge-left)); }
+.touch:not(.side) .sheet { padding-right: max(20px, var(--edge-right)); }
+.touch.side .actions { padding-right: max(20px, var(--edge-right)); width: calc(216px + max(20px, var(--edge-right))); }

@@ -219,9 +219,10 @@ function start(Sim, Renderer) {
     };
     const [pad, buttons, slots] = [box('.pad'), box('.actions-pad'), box('.slots')];
     const height = body.clientHeight;
+    const hud = $('frame').offsetTop + document.querySelector('.boss-hud').offsetTop + 78; // 위쪽 표시의 아래 끝
     view.renderer.room = !state.touch ? null : body.classList.contains('side')
-      ? { left: pad ? pad.right + 12 : 0, right: buttons ? body.clientWidth - buttons.left + 12 : 0, top: 0, bottom: slots ? height - slots.top + 4 : UNDER }
-      : { left: 0, right: 0, top: $('frame').offsetTop, bottom: height - box('.vitals').top + 8 };
+      ? { left: pad ? pad.right + 12 : 0, right: buttons ? body.clientWidth - buttons.left + 12 : 0, top: 0, bottom: slots ? height - slots.top + 4 : UNDER, hud }
+      : { left: 0, right: 0, top: $('frame').offsetTop, bottom: height - box('.vitals').top + 8, hud };
     dirty = true;
   }
 
@@ -661,6 +662,8 @@ function start(Sim, Renderer) {
     if (input.fighting && input.ctrlDown) e.preventDefault();
   });
   new ResizeObserver(() => { dirty = true; }).observe($('game'));
+  const parts = new ResizeObserver(makeRoom); // 버튼 줄이 늘거나 글꼴이 바뀌어도 자리를 다시 잰다
+  for (const el of document.querySelectorAll('.commands, .vitals, .slots, .pad, .actions-pad')) parts.observe(el);
 
   // 숫자를 입력하는 동안에는 게임 키로 받지 않는다
   const applyCut = () => setCut($('cut-percent').valueAsNumber, $('cut-seconds').valueAsNumber);
