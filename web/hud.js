@@ -370,7 +370,10 @@ export class Hud {
       const since = frame - slot.readyAt;
       const ready = usable && since >= 0 && since < READY_FRAMES;
       const casting = act !== null && (act.skill === slot.skill || act.root === slot.skill);
-      if (this.touch && slot.id === 'jump') setText(slot.name, this.input.layout.upJump && !grounded && this.input.held.has('up') ? '윗점프' : '점프');
+      if (slot.id === 'jump') {
+        const { upJump, names } = this.input.layout;
+        setText(slot.name, upJump && !grounded && this.input.held.has('up') ? names.up_jump ?? '윗점프' : MOVE_NAMES.jump);
+      }
       setClass(slot.el, `slot${slot.id === 'interact' && !gimmick.altar ? ' away' : ''}${left > 0 ? ' cooling' : ''}${usable ? ' usable' : ''}${casting ? ' casting' : ''}${ready ? ' ready' : ''}${this.input.held.has(slot.id) ? ' held' : ''}`);
     }
   }

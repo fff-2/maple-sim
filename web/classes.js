@@ -33,7 +33,7 @@ const LAYOUTS = {
   basic: {
     storage: 'boss-sim.keys.basic',
     keys: { attack: 'KeyR', dash: 'ShiftLeft', guard: 'KeyE' },
-    slots: [['attack', 'dash', 'guard']],
+    slots: [['attack', 'jump', 'dash', 'guard']],
     touch: ['attack', 'dash', 'guard'],
     help: [[['up', 'jump'], '윗점프'], [['dash'], '대시'], [['guard'], '무적']],
   },
@@ -59,7 +59,7 @@ const LAYOUTS = {
     // 극딜 시퀀스가 켜 주는 버프는 칸을 두지 않는다. 키로는 따로 쓸 수 있다.
     // 첫 묶음은 늘 보는 스킬이라 크게, 둘째 묶음은 그림과 키만 두 줄로 작게 놓는다.
     slots: [
-      ['divide', 'burst', 'semi_burst', 'order', 'gathering', 'bloom', 'glint', 'dike'],
+      ['divide', 'burst', 'semi_burst', 'order', 'gathering', 'bloom', 'jump', 'glint', 'dike'],
       ['territory', 'marker', 'storm', 'infinite', 'ruin', 'restore', 'grave', 'maestro', 'styx', 'squall', 'erda_nova', 'tread', 'feather', 'blink', 'will_of_erda', 'lef_will'],
     ],
     // 휴대전화의 칸에 들어가는 이름
@@ -67,6 +67,7 @@ const LAYOUTS = {
       infinite: '인피니트', restore: '리스토어', grave: '그레이브', will_of_erda: '에르다',
     },
     names: {
+      up_jump: '윗볼트',
       einheit: '아인하이트', ruefe: '뤼페', burst: '극딜', semi_burst: '준극딜', maestro: '마에스트로',
       erda_nova: '노바', will_of_erda: '에르다 의지', lef_will: '레프 의지',
       aura_weapon: '오라웨폰', overdrive: '풀드라이브', blessing: '여신 축복', race_of_god: '레이스 오브갓', body_of_steel: '바오스',
@@ -138,7 +139,7 @@ function plainLayout({ id, skills, auto_rules: rules }) {
   return {
     storage: `boss-sim.keys.${id}`,
     keys: Object.fromEntries(own.map((s, i) => [s, SPARE_KEYS[i]])),
-    slots: [own.slice(0, 12)],
+    slots: [[...own.slice(0, 1), 'jump', ...own.slice(1, 12)]],
     touch: own.slice(0, 3),
   };
 }
@@ -157,7 +158,7 @@ export function layoutFor(classDef) {
     slots: own.slots,
     /** 손가락 조작에서 오른쪽에 크게 놓을 스킬. 첫 번째가 가장 크다. 나머지는 화면 아래의 칸에 남는다. */
     touch: own.touch,
-    touchSlots: own.touchSlots ?? own.slots.flat().filter((id) => !own.touch.includes(id)),
+    touchSlots: own.touchSlots ?? own.slots.flat().filter((id) => id !== 'jump' && !own.touch.includes(id)),
     names: own.names ?? {},
     short: own.short ?? {},
     bindings: [...MOVES.filter((b) => b.id !== 'up' || upJump), ...skills, ...COMMANDS],

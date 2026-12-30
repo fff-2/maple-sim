@@ -499,7 +499,7 @@ async function basicClass() {
   check('아델 화면', adele.job === 'adele' && adele.shown === 'resource-bar,cut-setting,auto-order-setting' && adele.help.includes('극딜'), adele);
   await loading('basic');
   const basic = await look();
-  check('기본 캐릭터 화면', basic.job === 'basic' && basic.slots === '기본공격,대시,무적' && basic.shown === '' && !basic.help.includes('극딜'), basic);
+  check('기본 캐릭터 화면', basic.job === 'basic' && basic.slots === '기본공격,점프,대시,무적' && basic.shown === '' && !basic.help.includes('극딜'), basic);
   await page.reload();
   await page.waitForFunction('window.__viewer');
   check('고른 직업이 남는다', (await look()).job === 'basic');
