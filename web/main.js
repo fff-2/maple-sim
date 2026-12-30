@@ -25,7 +25,6 @@ const CUT_KEY = 'cooldown-cut';
 /** 쿨타임 감소 [퍼센트, 초] */
 const CUT_PRESETS = [[0, 0], [5, 2], [6, 5]];
 const DEFAULT_CUT = [6, 5];
-const AUTO_ORDER_KEY = 'auto-order';
 const FACING_KEY = 'facing';
 const MODE_NAMES = { manual: '직접 플레이', ai: '학습된 AI', bot: '규칙 기반 봇' };
 /** 학습된 AI의 신경망 가중치 */
@@ -173,7 +172,6 @@ function start(Sim, Renderer) {
     view.renderer.skullRow = $('skulls');
     keyEditor.show();
     $('cut-setting').hidden = !classDef.skills.some((s) => s.cooldown > 0 && !s.no_cooldown_cut);
-    $('auto-order-setting').hidden = !classDef.auto_rules.some((r) => r.optional);
   }
 
   /** 손가락 조작이면 버튼을 화면 밖에 따로 두고, 설정과 결과를 화면 전체에 띄운다. */
@@ -514,12 +512,6 @@ function start(Sim, Renderer) {
     settingChanged();
   }
 
-  function setAutoOrder(on) {
-    sim.set_auto_order(on);
-    $('auto-order').checked = on;
-    save(AUTO_ORDER_KEY, on);
-  }
-
   /** 진행 중인 전투는 잠깐 안에 한 번 더 눌러야 다시 시작한다. */
   function askRestart() {
     if (isOver() || restartTimer !== null) {
@@ -655,12 +647,10 @@ function start(Sim, Renderer) {
       if (e.key === 'Enter') field.blur();
     });
   }
-  for (const [id, apply] of [['auto-order', setAutoOrder], ['debug', setDebug]]) {
-    $(id).addEventListener('change', (e) => {
-      apply(e.target.checked);
-      e.target.blur();
-    });
-  }
+  $('debug').addEventListener('change', (e) => {
+    setDebug(e.target.checked);
+    e.target.blur();
+  });
   $('jobs').append(...classButtons);
   $('levels').append(...levelButtons);
   $('mult-presets').append(...multButtons);
@@ -672,7 +662,6 @@ function start(Sim, Renderer) {
 
   let savedCut = null;
   try { savedCut = JSON.parse(saved(CUT_KEY)); } catch { /* 값이 깨짐 */ }
-  setAutoOrder(saved(AUTO_ORDER_KEY) === 'true');
   setExtreme(saved(EXTREME_KEY) === 'true');
   setCut(...(Array.isArray(savedCut) ? savedCut : DEFAULT_CUT));
   setMult(Number(saved(MULT_KEY) ?? 1));

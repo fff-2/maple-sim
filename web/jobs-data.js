@@ -30,6 +30,12 @@ const SWORDS = swordsFrom(-150);
 /** 블로섬을 누를 때 검이 모두 보스에게서 떨어져 있도록 맞춘 때 */
 const SPREAD = swordsFrom(-165);
 
+/** 극딜에서 누르는 차례와 프레임. 앞 스킬의 동작이 끝나는 때에 맞췄다. */
+const BURST_ORDER = [
+  ['styx', 46], ['infinite', 48], ['storm', 74], ['squall', 111], ['ruin', 153], ['marker', 190], ['territory', 224],
+  ['gathering', 250], ['bloom', 270], ['order', 280], ['einheit', 288],
+];
+
 const cast = (frames, name = '시전', say) => ({ kind: 'cast', name, frames, say });
 const strike = (frames, name = '타격', say) => ({ kind: 'strike', name, frames, say });
 const rest = (frames, name = '쉼', say) => ({ kind: 'rest', name, frames, say });
@@ -66,20 +72,6 @@ const swings = (name) => (cls, id) => {
   const frames = motion(find(cls, id));
   return fill(100, ...name.map((n) => strike(frames, n)));
 };
-
-/** 시퀀스 안에서 이 스킬이 차지하는 프레임 */
-function stepFrames(s) {
-  if (s.free_cast) return 0;
-  return s.sequence_frames ?? motion(s) + (s.hold ? s.hold.max - s.active : 0);
-}
-/** 시퀀스를 큰 구간으로 묶는다. ids는 그 구간의 마지막 스킬이다. */
-function sequence(cls, id, parts) {
-  const steps = [...find(cls, id).sequence];
-  return parts.map(([lastId, kind, name]) => {
-    const frames = steps.splice(0, steps.indexOf(lastId) + 1).reduce((sum, k) => sum + stepFrames(find(cls, k)), 0);
-    return { kind, name, frames };
-  });
-}
 
 /** 두 직업이 같이 쓰는 이동 항목. 직업마다 부르는 이름만 다르다. */
 const moves = ({ air, up }) => [
@@ -179,30 +171,34 @@ const ADELE = {
     { name: '에테르와 검', text: [
       '[divide]를 맞히면 에테르가 찹니다. [order]는 에테르를 써서 검을 두 자루씩 뽑고, 뽑은 검은 알아서 보스를 때리다가 시간이 지나면 사라집니다.',
       '검은 여섯 자루까지 나옵니다. 모자라면 에테르가 모이는 대로 뽑고, 다 있으면 에테르가 가득 찼을 때만 한 번씩 씁니다. 에테르가 많이 남아 있어야 디바이드와 함께 나가는 [creation]이 세집니다.',
-      '오더가 번거로우면 전투 준비 화면에서 오더 자동 사용을 켭니다. 에테르가 가득 찰 때마다 저절로 나갑니다.',
     ] },
     { name: '전투 시작', ordered: true, text: [
-      ['에테르가 가득 찬 채로 시작하니 [order]를 세 번 눌러 검 여섯 자루를 뽑습니다.', '보스에게 붙어서 [burst]를 누릅니다. [grave] 표식도 이때 같이 남습니다.'],
-      '극딜을 아껴 두고 싸울 때는 그레이브부터 맞힙니다. 표식이 있어야 게더링이 검을 보스에게 모읍니다. 한 번 남기면 전투가 끝날 때까지 갑니다.',
+      ['에테르가 가득 찬 채로 시작하니 [order]를 세 번 눌러 검 여섯 자루를 뽑습니다.', '보스에게 붙어서 [grave]를 맞힙니다. 표식은 전투가 끝날 때까지 갑니다.', '[burst]로 버프를 켜고 바로 극딜에 들어갑니다.'],
+      '표식이 있어야 게더링이 검을 보스에게 모읍니다. 극딜을 아껴 두고 싸울 때도 그레이브는 먼저 맞힙니다.',
     ] },
     { name: '평소', text: [
       '[divide]를 누르고 있으면서 사이사이에 다른 스킬을 끼웁니다.',
       [
         '[bloom]이 돌아오면 [gathering]으로 검을 보스에게 모으고 바로 이어 누릅니다. 블로섬은 보스 가까이에 있는 검만 맞아서 그냥 쓰면 많이 빗나갑니다. 게더링이 먼저 돌아와도 블로섬을 기다립니다.',
+        '블로섬을 누른 직후에 [order]를 누르면 남은 동작이 끊겨 다음 공격이 빨리 나갑니다. 오더로 끊을 수 있는 스킬은 블로섬뿐입니다.',
         '[territory]는 돌아올 때마다 씁니다.',
-        '[order]는 디바이드를 누른 채로 누릅니다. 디바이드의 남은 동작이 짧아져서 다음 공격이 빨리 나갑니다.',
+        '[storm], [ruin], [marker], [styx]도 극딜을 기다리지 않고 돌아올 때마다 씁니다. 바로바로 쓰면 다음 극딜 전에 다시 돌아옵니다.',
       ],
-      '마커와 루인은 따로 쓰지 말고 시퀀스에 맡깁니다.',
     ] },
-    { name: '극딜', text: [
-      '검 여섯 자루를 채우고 보스에게 붙어서 [burst]를 누릅니다. 버프, 바인드, 극딜기가 끝까지 이어지고, 그동안 걷거나 뛸 수 없습니다. 맞아도 끊기지 않지만 HP는 깎이고, 붉은 실에 맞으면 빨간 해골도 생깁니다. 바인드 중에도 소환수와 영혼베기는 멈추지 않으니 위험하면 [dike]로 끊습니다.',
-      '[einheit], [maestro], [ruefe]는 극딜과 돌아오는 때가 어긋납니다. 극딜을 미루면서 기다리지 말고, 빠진 스킬은 돌아오는 대로 따로 누릅니다. 다이크로 끊어서 못 나간 스킬도 하나씩 눌러 쓸 수 있습니다.',
-      '극딜에서 켜진 [restore]가 남아 있는 동안에는 검이 여덟 자루까지 나오고 에테르도 빨리 찹니다. 이때는 오더를 더 자주 씁니다.',
-      '[erda_nova]를 쓰면 저항이 생겨 극딜의 스콜 바인드가 걸리지 않습니다. 극딜이 가까우면 아낍니다.',
-    ] },
-    { name: '준극딜', text: [
-      '극딜과 극딜 사이에 [semi_burst]를 한 번 씁니다. [ruin]이 돌아오자마자 눌러야 다음 극딜 때 루인이 다시 준비됩니다. 극딜이 루인보다 먼저 돌아올 것 같으면 건너뜁니다.',
-      '이때도 검을 채우고 보스와 겹쳐 서서 누릅니다. 극딜과 달리 경직되면 끊기니 보스의 공격을 피한 직후에 누릅니다.',
+    { name: '극딜', ordered: true, text: [
+      '[burst]는 버프만 켭니다. 공격 스킬은 그다음에 하나씩 직접 누릅니다. 검 여섯 자루를 채우고 보스에게 붙어서 시작합니다.',
+      [
+        '[burst]로 버프를 켭니다.',
+        '[styx], [infinite], [storm], [squall]을 차례로 누릅니다.',
+        '보스가 묶여 있는 동안 [ruin], [marker], [territory]를 씁니다.',
+        '[gathering]으로 검을 모으고 [bloom]을 이어 누릅니다.',
+        '[einheit], [maestro], [ruefe]를 씁니다.',
+        '남는 시간에는 디바이드를 누르고 있습니다.',
+      ],
+      '아인하이트와 마에스트로는 버프보다 조금 늦게 돌아올 때가 있습니다. 극딜을 미루면서 기다리지 말고, 버프가 켜져 있는 동안 돌아오는 대로 누릅니다.',
+      '[restore]가 켜져 있는 동안에는 검이 여덟 자루까지 나오고 에테르도 빨리 찹니다. 이때는 오더를 더 자주 씁니다.',
+      '바인드 중에도 소환수와 영혼베기는 멈추지 않습니다. 위험하면 먼저 피하고 남은 스킬을 이어서 씁니다.',
+      '[erda_nova]를 쓰면 저항이 생겨 스콜 바인드가 걸리지 않습니다. 극딜이 가까우면 아낍니다.',
     ] },
     { name: '피할 때', text: [
       '디바이드를 쓰는 동안 걸을 수는 없지만 [air_jump]와 [glint]는 함께 나갑니다. 볼트는 점프한 뒤 공중에서 점프를 한 번 더 누르면 나갑니다. 디바이드는 멀리까지 닿으니 보스에게서 조금 떨어져도 됩니다. 보스를 지나쳤으면 보스 쪽 방향키를 눌러 돌아섭니다.',
@@ -244,7 +240,7 @@ const ADELE = {
     },
     {
       id: 'divide', group: 'main', skill: 'divide',
-      how: ['키를 누르고 있으면 계속 나갑니다.', '때린 직후에 오더를 누르면 후딜이 줄어듭니다.'],
+      how: ['키를 누르고 있으면 계속 나갑니다.'],
       ...near,
       plays: { use: [divides(0, 60)] },
       stages: (cls) => swings(['강화', '보통', '보통'])(cls, 'divide'),
@@ -261,21 +257,21 @@ const ADELE = {
     },
     {
       id: 'territory', group: 'main', skill: 'territory',
-      how: ['쿨타임이 돌 때마다 보스 발밑에 깝니다.', '깔고 나서 오더를 누르면 후딜이 줄어듭니다.'],
+      how: ['쿨타임이 돌 때마다 보스 발밑에 깝니다.'],
       ...near,
       plays: { use: [{ at: 0, skill: 'territory' }] },
       stages: lasting('territory', 100),
     },
     {
       id: 'grave', group: 'main', skill: 'grave',
-      how: ['극딜 시퀀스에 들어 있습니다. 극딜보다 먼저 때리기 시작할 때만 따로 씁니다.'],
+      how: ['전투를 시작하면 먼저 한 번 맞힙니다.', '표식이 남아 있으면 다시 쓰지 않습니다.'],
       ...near,
       plays: { use: [{ at: 0, skill: 'grave' }] },
       stages: single('grave', 90),
     },
     {
       id: 'order', group: 'sword', skill: 'order',
-      how: ['검이 여섯 자루보다 적으면 바로 쓰고, 다 있으면 에테르가 가득 찼을 때 씁니다.', '디바이드 뒤에 눌러 후딜을 끊습니다.'],
+      how: ['검이 여섯 자루보다 적으면 바로 쓰고, 다 있으면 에테르가 가득 찼을 때 씁니다.', '블로섬을 누른 직후에 눌러 남은 동작을 끊습니다.'],
       ...near,
       plays: { use: [0, 32, 64].map((at) => ({ at, skill: 'order' })) },
       stages: () => [strike(32, '두 자루'), strike(32, '네 자루'), strike(116, '여섯 자루')],
@@ -305,8 +301,26 @@ const ADELE = {
       },
     },
     {
+      id: 'burst', group: 'burst', skill: 'burst', wide: true,
+      how: ['검 여섯 자루를 뽑고, 보스와 가까이 있을 때 켭니다.', '켠 다음에는 쉬지 말고 극딜기를 이어서 누릅니다.'],
+      note: '버프를 켜고 아인하이트까지 이어 쓰는 순서입니다.',
+      ...near,
+      plays: { use: [
+        { at: -190, skill: 'grave' }, ...SWORDS, { at: 0, skill: 'burst' },
+        ...BURST_ORDER.map(([skill, at]) => ({ at, skill })),
+      ] },
+      stages: (cls) => {
+        const at = Object.fromEntries(BURST_ORDER);
+        const end = at.einheit + motion(find(cls, 'einheit'));
+        return [
+          cast(at.styx, '버프'), strike(at.squall - at.styx, '인피니트, 스톰'), cast(at.ruin - at.squall, '스콜'),
+          strike(at.gathering - at.ruin, '루인, 마커, 테리토리'), strike(at.einheit - at.gathering, '게더링, 블로섬'), strike(end - at.einheit, '아인하이트'), rest(20),
+        ];
+      },
+    },
+    {
       id: 'storm', group: 'burst', skill: 'storm', wide: true,
-      how: ['검 여섯 자루를 뽑고 씁니다.', '켜 둔 동안은 보스에게 붙어 있습니다.'],
+      how: ['검 여섯 자루를 뽑고, 돌아올 때마다 씁니다.', '켜 둔 동안은 보스에게 붙어 있습니다.'],
       note: '앞부분만 보여 줍니다.',
       ...near,
       plays: { use: [...SWORDS, { at: 0, skill: 'storm' }] },
@@ -316,7 +330,7 @@ const ADELE = {
       id: 'restore', group: 'burst', skill: 'restore',
       how: ['다른 극딜 버프와 같이 켭니다.', '주위를 때리는 데미지도 있으니 보스 가까이에서 씁니다.'],
       ...near,
-      plays: { use: [{ at: 0, skill: 'restore' }, divides(36, 126), ...[70, 102, 134].map((at) => ({ at, skill: 'order' }))] },
+      plays: { use: [{ at: 0, skill: 'restore' }, ...[36, 72, 108].flatMap((at) => [{ at, skill: 'order' }, { at: at + 5, skill: 'divide' }])] },
       stages: (cls) => {
         const s = find(cls, 'restore');
         const from = firstHit(s, fields(s)[0]);
@@ -333,7 +347,7 @@ const ADELE = {
     },
     {
       id: 'marker', group: 'burst', skill: 'marker',
-      how: ['떨어지는 데 시간이 걸리니 바인드를 걸고 씁니다.'],
+      how: ['돌아올 때마다 씁니다.', '떨어지는 데 시간이 걸리니 보스가 묶여 있거나 멈춰 있을 때 누릅니다.'],
       ...facing(1000, 940),
       plays: { use: [{ at: 0, skill: 'marker' }] },
       stages: (cls) => {
@@ -344,7 +358,7 @@ const ADELE = {
     },
     {
       id: 'ruin', group: 'burst', skill: 'ruin', wide: true,
-      how: ['바인드를 걸고 깔아야 다 맞습니다. 깔고 나면 디바이드를 이어 씁니다.'],
+      how: ['돌아올 때마다 씁니다. 극딜에서는 바인드를 걸고 깔아야 다 맞습니다.'],
       ...near,
       plays: { use: [{ at: 0, skill: 'ruin' }] },
       stages: (cls) => {
@@ -356,7 +370,7 @@ const ADELE = {
     },
     {
       id: 'einheit', group: 'burst', skill: 'einheit', wide: true,
-      how: ['바인드를 건 다음에 씁니다.'],
+      how: ['버프를 켜고 바인드를 건 다음에 씁니다.'],
       ...near,
       plays: { use: [{ at: 0, skill: 'einheit' }] },
       stages: (cls) => {
@@ -389,32 +403,8 @@ const ADELE = {
       },
     },
     {
-      id: 'semi_burst', group: 'burst', skill: 'semi_burst', wide: true,
-      how: ['루인이 돌아올 때마다 씁니다. 검을 먼저 뽑아 둡니다.', '극딜이 곧 돌아오면 아껴 둡니다.'],
-      ...near,
-      plays: { use: [...SWORDS, { at: 0, skill: 'semi_burst' }] },
-      stages: (cls) => {
-        const parts = sequence(cls, 'semi_burst', [['storm', 'cast', '그레이브와 스틱스'], ['marker', 'strike', '마커'], ['ruin', 'strike', '루인']]);
-        const ruin = find(cls, 'ruin');
-        return [...parts, strike(lastHit(ruin, fields(ruin)[1]) + 1 - motion(ruin), '남은 타격'), rest(20)];
-      },
-    },
-    {
-      id: 'burst', group: 'burst', skill: 'burst', wide: true,
-      how: ['검 여섯 자루를 뽑고, 보스와 가까이 있을 때 누릅니다.', '다이크로 끊으면 남은 스킬은 저절로 나가지 않습니다.'],
-      ...near,
-      plays: { use: [...SWORDS, { at: 0, skill: 'burst' }] },
-      stages: (cls) => [
-        ...sequence(cls, 'burst', [
-          ['nobility', 'cast', '버프'], ['squall', 'cast', '바인드'], ['einheit', 'strike', '아인하이트'], ['ruin', 'strike', '마커와 루인'],
-          ['territory', 'strike', '블로섬'], ['maestro', 'strike', '마에스트로'], ['ruefe', 'strike', '뤼페'],
-        ]),
-        rest(40),
-      ],
-    },
-    {
       id: 'squall', group: 'guard', skill: 'squall',
-      how: ['극딜기를 쓰기 직전에 겁니다.'],
+      how: ['버프를 켠 다음 극딜기와 함께 씁니다.'],
       ...slashed,
       plays: { use: [{ at: 10, skill: 'squall' }] },
       stages: (cls) => {
@@ -431,7 +421,7 @@ const ADELE = {
     },
     {
       id: 'styx', group: 'guard', skill: 'styx',
-      how: ['극딜과 준극딜 시퀀스에 들어 있습니다. 급할 때 따로 눌러 보스의 공격을 끊을 수도 있지만, 그러면 다음 시퀀스에서 빠질 수 있습니다.'],
+      how: ['공격하면서 돌아올 때마다 씁니다.', '보스가 위험한 공격을 시작할 때 누르면 그 공격이 끊깁니다.'],
       ...slashed,
       plays: { use: [{ at: 20, skill: 'styx' }] },
       stages: () => [rest(20, '예고'), strike(140, '바인드')],
@@ -490,7 +480,7 @@ const ADELE = {
     },
     {
       id: 'blessing', group: 'buff', skill: 'blessing',
-      how: ['다른 버프를 다 켠 다음 극딜기 직전에 켭니다.'],
+      how: ['극딜을 시작할 때 다른 버프와 같이 켭니다.'],
       ...near,
       plays: { use: [{ at: 0, skill: 'blessing' }, divides(24, 84)] },
       stages: buffed('blessing', 120, 24),

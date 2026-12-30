@@ -19,8 +19,6 @@ function check(name, ok, detail = '') {
 const broken = (v) => /NaN|undefined|null|\[object/.test(v);
 
 const boss = JSON.parse(new Sim(1, 'basic').boss_json());
-/** 도감에 없는 스킬과 그 이유 */
-const HIDDEN = { bloom_combo: 'AI의 행동 하나로 묶으려고 만든 것이라 키도 칸도 없다' };
 
 /** 장면을 끝까지 돌려 보이는 구간에 일어난 일을 모은다. */
 function run(job, entry, play) {
@@ -108,7 +106,7 @@ for (const job of JOBS) {
     check(`${job.id}: ${g.name} 묶음`, count > 0 && count <= 10, `${count}개`);
   }
   check(`${job.id}: 모두 묶음에 들어 있다`, job.entries.every((e) => job.groups.some((g) => g.id === e.group)));
-  const missing = cls.skills.filter((s) => !(s.id in HIDDEN) && !job.entries.some((e) => e.skill === s.id)).map((s) => s.id);
+  const missing = cls.skills.filter((s) => !job.entries.some((e) => e.skill === s.id)).map((s) => s.id);
   check(`${job.id}: 빠진 스킬이 없다`, missing.length === 0, missing.join());
 
   for (const entry of job.entries) {
@@ -182,13 +180,10 @@ for (const job of JOBS) {
   check('페더: 한 번에 뒤로 옮겨 간다', Math.max(...jumps) > 400 && jumps.filter((d) => d > 1).length === 1, show(feather.use));
   check('블링크: 공중에 떠 있다', blink.use.float > 100 && blink.use.sources.length > 0, show(blink.use));
   check('블링크: 땅에서는 자리가 바뀐다', blink.plain.ymax === 0 && Math.abs(blink.plain.xs.at(-1) - blink.plain.xs[0]) > 200, show(blink.plain));
-  for (const id of ['burst', 'semi_burst']) {
-    const steps = cls.skills.find((s) => s.id === id).sequence;
-    const went = new Set(results[id].use.started.map(([k]) => k));
-    check(`${id}: 모든 단계가 나간다`, steps.every((k) => went.has(k)), steps.filter((k) => !went.has(k)).join());
-    const ends = results[id].use.started.filter(([k]) => steps.includes(k)).map(([k, t]) => `${k}@${t}`);
-    if (verbose) console.log('    ', ends.join(' '));
-  }
+  const burst = results.burst.use;
+  const steps = [...cls.skills.find((s) => s.id === 'burst').sequence, ...['styx', 'infinite', 'storm', 'squall', 'ruin', 'marker', 'territory', 'gathering', 'bloom', 'einheit']];
+  const went = new Set(burst.started.map(([k]) => k));
+  check('극딜: 버프와 극딜기가 모두 나가고 쉬는 틈이 없다', steps.every((k) => went.has(k)) && burst.bound !== null, burst.started.map(([k, t]) => `${k}@${t}`).join(' '));
   for (const [auto, buff] of [['aura_wave', 'aura_weapon'], ['spell_storm', 'overdrive']]) {
     check(`${buff}: 켜고 때리면 ${auto}가 나간다`, results[buff].use.started.some(([k]) => k === auto) && results[auto].use.started.some(([k, t]) => k === auto && t >= 0));
   }

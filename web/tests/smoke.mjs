@@ -168,10 +168,8 @@ async function readyKeys() {
   await page.fill('#cut-percent', '99');
   await key.press('Enter');
   check('범위를 벗어난 쿨감은 되돌림', await cut() === '5,0,57', await cut());
-  await page.check('#auto-order');
   await loading();
-  check('쿨감과 자동 오더 설정이 남는다', await cut() === '5,0,57' && await page.isChecked('#auto-order'), await cut());
-  await page.uncheck('#auto-order');
+  check('쿨감 설정이 남는다', await cut() === '5,0,57', await cut());
   await page.click('#cut-presets button[value="6,5"]');
   check('기본값으로 되돌린다', await keyOf('left') === 'ArrowLeft' && await row('왼쪽 이동').textContent() === '←');
 }
@@ -307,7 +305,7 @@ async function movementKeys() {
 async function skillKeys() {
   const keys = {
     maestro: 'q', einheit: 'w', ruefe: 'e', divide: 'r', marker: 'a', infinite: 's', bloom: 'd', storm: 'f',
-    gathering: 'z', ruin: 'x', restore: 'c', burst: 'v', semi_burst: 'b', squall: 'm',
+    gathering: 'z', ruin: 'x', restore: 'c', burst: 'v', squall: 'b',
     dike: '3', grave: '4', tread: '5', glint: 'ShiftLeft', order: 't', territory: 'g', feather: 'y', blink: '-',
     styx: '1', erda_nova: '2',
     aura_weapon: 'u', overdrive: 'i', blessing: 'o', race_of_god: 'h', nobility: 'j', body_of_steel: 'k',
@@ -334,30 +332,29 @@ async function skillKeys() {
   }
   check('임페일·레조넌스가 없다', await skillIndex('impale') === -1 && await skillIndex('resonance') === -1);
 
-  // 극딜은 버프까지 한 번에 켜져야 한다
-  for (const [name, code, last] of [['극딜', 'v', 'ruefe'], ['준극딜', 'b', 'ruin']]) {
-    await fresh();
-    await key.press(code);
-    const ran = await page.evaluate(() => {
-      const steps = new Set();
-      let buffs = 0;
-      for (let i = 0; i < 1800; i++) {
-        __viewer.step(1);
-        const { act, buffs: b } = __viewer.state.snap.player;
-        if (!act || act.step === null) break;
-        steps.add(classDef.skills[act.skill].id);
-        buffs = Math.max(buffs, b.filter(Boolean).length);
-      }
-      return { steps: [...steps], buffs };
-    });
-    check(`${name} 시퀀스가 끝까지 이어진다`, ran.steps.includes(last), ran);
-  }
+  // 극딜 시퀀스는 버프를 한 번에 켠다
+  await fresh();
+  await key.press('v');
+  const ran = await page.evaluate(() => {
+    const steps = new Set();
+    let frames = 0;
+    for (; frames < 600; frames++) {
+      __viewer.step(1);
+      const { act } = __viewer.state.snap.player;
+      if (!act || act.step === null) break;
+      steps.add(classDef.skills[act.skill].id);
+    }
+    return { steps: [...steps].join(), frames, wanted: classDef.skills.find((s) => s.id === 'burst').sequence.join() };
+  });
+  check('극딜 시퀀스가 버프를 모두 금방 켠다', ran.steps === ran.wanted && ran.frames < 60, ran);
 
-  // 디바이드 도중 오더를 쓰면 남은 후딜이 사라진다
-  const length = async (cancel) => {
+  // 블로섬 도중 오더를 쓰면 남은 후딜이 사라진다. 다른 스킬은 끊기지 않는다
+  const length = async (code, cancel) => {
     await fresh();
-    await key.press('r');
-    await step(12);
+    await key.press('t');
+    await step(45);
+    await key.press(code);
+    await step(9);
     if (cancel) await key.press('t');
     return page.evaluate(() => {
       let n = 0;
@@ -365,8 +362,8 @@ async function skillKeys() {
       return n;
     });
   };
-  const [plain, cut] = [await length(false), await length(true)];
-  check('오더로 후딜이 끊긴다', cut <= 6 && plain >= 15, { plain, cut });
+  const [plain, cut, divide, uncut] = [await length('d', false), await length('d', true), await length('r', false), await length('r', true)];
+  check('오더로 블로섬의 후딜만 끊긴다', cut < plain && divide === uncut, { plain, cut, divide, uncut });
 
   // 블링크: 공중에서 누르고 있으면 떠 있고, 떼면 떨어진다
   await calm();
@@ -406,7 +403,7 @@ async function skillKeys() {
 /** 공격 키를 누른 채로 하는 조작 */
 async function attackHeld() {
   // 공격을 누른 채 다른 스킬을 누르고 있으면 지금 동작이 끝나자마자 나간다
-  for (const [code, id] of [['v', 'burst'], ['b', 'semi_burst'], ['a', 'marker'], ['x', 'ruin']]) {
+  for (const [code, id] of [['v', 'burst'], ['b', 'squall'], ['a', 'marker'], ['x', 'ruin']]) {
     const index = await skillIndex(id);
     const lost = [];
     for (let offset = 0; offset < 30; offset += 3) {
@@ -452,7 +449,7 @@ async function hudStates() {
   await fresh();
   await key.press('v');
   await step(5);
-  check('시퀀스 진행 표시', (await page.innerText('#cast')).includes('1/20') && await page.locator('.slot.casting').count() >= 1,
+  check('시퀀스 진행 표시', (await page.innerText('#cast')).includes('1/7') && await page.locator('.slot.casting').count() >= 1,
     await page.innerText('#cast'));
   await shot('burst');
 
@@ -492,11 +489,11 @@ async function basicClass() {
   const look = () => page.evaluate(() => ({
     job: JSON.parse(__viewer.sim.class_json()).id,
     slots: [...document.querySelectorAll('.slot:not(.away) .name')].map((e) => e.textContent).join(),
-    shown: ['resource-bar', 'cut-setting', 'auto-order-setting'].filter((id) => !document.getElementById(id).hidden).join(),
+    shown: ['resource-bar', 'cut-setting'].filter((id) => !document.getElementById(id).hidden).join(),
     help: document.getElementById('help').textContent,
   }));
   const adele = await look();
-  check('아델 화면', adele.job === 'adele' && adele.shown === 'resource-bar,cut-setting,auto-order-setting' && adele.help.includes('극딜'), adele);
+  check('아델 화면', adele.job === 'adele' && adele.shown === 'resource-bar,cut-setting' && adele.help.includes('극딜'), adele);
   await loading('basic');
   const basic = await look();
   check('기본 캐릭터 화면', basic.job === 'basic' && basic.slots === '기본공격,점프,대시,무적' && basic.shown === '' && !basic.help.includes('극딜'), basic);
@@ -662,8 +659,9 @@ async function winFile() {
 }
 /** 예상 승률. 적는 방법은 값을 정해서 넣고 본다. */
 async function winChance() {
-  await page.click('#mode-manual');
+  await loading('basic');
   await page.waitForSelector('#win:not([hidden])', { timeout: 5000 }).catch(() => {});
+  await page.evaluate(() => __viewer.sim.set_damage_mult(1.5));
   await fresh();
   const start = await page.evaluate(() => __viewer.sim.win_chance());
   check('예상 승률: 하드 시작은 높다', start > 0.7 && start <= 1, start);

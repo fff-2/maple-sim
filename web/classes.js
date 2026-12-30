@@ -43,36 +43,36 @@ const LAYOUTS = {
     keys: {
       glint: 'ShiftLeft', maestro: 'KeyQ', einheit: 'KeyW', ruefe: 'KeyE', divide: 'KeyR',
       marker: 'KeyA', infinite: 'KeyS', bloom: 'KeyD', storm: 'KeyF',
-      gathering: 'KeyZ', ruin: 'KeyX', restore: 'KeyC', burst: 'KeyV', semi_burst: 'KeyB', squall: 'KeyM',
+      gathering: 'KeyZ', ruin: 'KeyX', restore: 'KeyC', burst: 'KeyV', squall: 'KeyB',
       dike: 'Digit3', grave: 'Digit4', tread: 'Digit5', order: 'KeyT', territory: 'KeyG', feather: 'KeyY', blink: 'Minus',
       styx: 'Digit1', erda_nova: 'Digit2',
       aura_weapon: 'KeyU', overdrive: 'KeyI', blessing: 'KeyO', race_of_god: 'KeyH', nobility: 'KeyJ', body_of_steel: 'KeyK',
       will_of_erda: 'KeyL', lef_will: 'Semicolon',
     },
     touch: ['divide', 'glint', 'dike'],
-    // 휴대전화에서 작은 칸을 놓는 순서. 한 쪽에 눕히면 7개, 세우면 11개가 보인다. 극딜 시퀀스가 써 주는 스킬은 뒤에 둔다.
+    // 휴대전화에서 작은 칸을 놓는 순서. 한 쪽에 눕히면 7개, 세우면 11개가 보인다. 눕혔을 때 둘째 쪽이 극딜에서 차례로 누르는 스킬이다.
     touchSlots: [
-      'burst', 'semi_burst', 'order', 'gathering', 'bloom', 'territory', 'erda_nova',
-      'will_of_erda', 'blink', 'feather', 'tread', 'lef_will', 'marker', 'storm',
-      'infinite', 'ruin', 'restore', 'grave', 'maestro', 'styx', 'squall',
+      'order', 'gathering', 'bloom', 'territory', 'burst', 'erda_nova', 'will_of_erda',
+      'grave', 'styx', 'infinite', 'storm', 'squall', 'ruin', 'marker',
+      'einheit', 'maestro', 'ruefe', 'feather', 'blink', 'tread', 'lef_will',
     ],
     // 극딜 시퀀스가 켜 주는 버프는 칸을 두지 않는다. 키로는 따로 쓸 수 있다.
-    // 첫 묶음은 늘 보는 스킬이라 크게, 둘째 묶음은 그림과 키만 두 줄로 작게 놓는다.
+    // 첫 묶음은 늘 보는 스킬이라 크게, 둘째 묶음은 그림과 키만 두 줄로 작게, 극딜에서 누르는 차례대로 놓는다.
     slots: [
-      ['divide', 'burst', 'semi_burst', 'order', 'gathering', 'bloom', 'jump', 'glint', 'dike'],
-      ['territory', 'marker', 'storm', 'infinite', 'ruin', 'restore', 'grave', 'maestro', 'styx', 'squall', 'erda_nova', 'tread', 'feather', 'blink', 'will_of_erda', 'lef_will'],
+      ['divide', 'burst', 'order', 'territory', 'gathering', 'bloom', 'jump', 'glint', 'dike'],
+      ['grave', 'styx', 'infinite', 'storm', 'squall', 'ruin', 'marker', 'einheit', 'maestro', 'ruefe', 'erda_nova', 'tread', 'feather', 'blink', 'will_of_erda', 'lef_will'],
     ],
     // 휴대전화의 칸에 들어가는 이름
     short: {
-      infinite: '인피니트', restore: '리스토어', grave: '그레이브', will_of_erda: '에르다',
+      infinite: '인피니트', einheit: '아인', grave: '그레이브', will_of_erda: '에르다',
     },
     names: {
       up_jump: '윗볼트',
-      einheit: '아인하이트', ruefe: '뤼페', burst: '극딜', semi_burst: '준극딜', maestro: '마에스트로',
+      einheit: '아인하이트', ruefe: '뤼페', burst: '극딜', maestro: '마에스트로',
       erda_nova: '노바', will_of_erda: '에르다 의지', lef_will: '레프 의지',
       aura_weapon: '오라웨폰', overdrive: '풀드라이브', blessing: '여신 축복', race_of_god: '레이스 오브갓', body_of_steel: '바오스',
     },
-    help: [[['up', 'jump'], '윗볼트'], [['burst'], '극딜'], [['semi_burst'], '준극딜']],
+    help: [[['up', 'jump'], '윗볼트'], [['burst'], '극딜 버프'], [['order'], '오더']],
   },
 };
 
@@ -94,7 +94,6 @@ const ICONS = {
   guard: SHIELD,
   divide: '<path d="M4 19.5C12 18 18 12.5 20 3.5c1 10.5-6 16.5-16 16z" fill="currentColor"/><path d="M4 12.5c4-1 7.5-4 9-8.5"/>',
   burst: '<path d="M12 2.5l2 5.8 5-3.3-2.8 5.2 5.3 1.8-5.3 1.8 2.8 5.2-5-3.3-2 5.8-2-5.8-5 3.3 2.8-5.2L2.5 12l5.3-1.8L5 5l5 3.3z"/>',
-  semi_burst: '<path d="M12 3l2.3 6.7L21 12l-6.7 2.3L12 21l-2.3-6.7L3 12l6.7-2.3z"/>',
   order: '<path d="M12 3l1.8 3.5V16h-3.6V6.5zM12 16v4.5M5 7.5l1.4 2.7V16H3.6v-5.8zM5 16v3M19 7.5l1.4 2.7V16h-2.8v-5.8zM19 16v3"/>',
   gathering: '<path d="M4 4l5.5 5.5M20 4l-5.5 5.5M4 20l5.5-5.5M20 20l-5.5-5.5M9.5 5.5v4h-4M14.5 5.5v4h4M9.5 18.5v-4h-4M14.5 18.5v-4h4"/>',
   bloom: `<path d="${PETAL}"/><path d="${PETAL}" transform="rotate(72 12 12)"/><path d="${PETAL}" transform="rotate(144 12 12)"/><path d="${PETAL}" transform="rotate(216 12 12)"/><path d="${PETAL}" transform="rotate(288 12 12)"/>`,
