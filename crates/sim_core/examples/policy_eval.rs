@@ -1,4 +1,4 @@
-//! 뽑아낸 정책 파일의 클리어율. 사용법: policy_eval <파일> [전투 수] [첫 시드] [배율]
+//! 뽑아낸 정책 파일의 클리어율. 사용법: policy_eval <파일> [전투 수] [첫 시드] [배율] [extreme]
 use sim_core::{policy_mlp::MlpPolicy, Config, EnvDef, Outcome, SimEnv};
 use std::{sync::Arc, thread};
 
@@ -8,10 +8,11 @@ fn main() {
     let bytes = std::fs::read(args.first().expect("정책 파일")).expect("파일 읽기");
     let info = MlpPolicy::from_bytes(&bytes).unwrap().info().clone();
     let (n, seed) = (num(1, 512.0) as u64, num(2, 3e9) as u64);
-    let env = EnvDef {
+    let mut env = EnvDef {
         damage_mult: num(3, info.damage_mult),
         ..EnvDef::default()
     };
+    env.set_extreme(args.get(4).is_some_and(|a| a == "extreme"));
     let cfg = Arc::new(Config::builtin(&info.class, None, env).unwrap());
     let threads = 4;
     let clears: u32 = thread::scope(|s| {

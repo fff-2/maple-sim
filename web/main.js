@@ -331,9 +331,8 @@ function start(Sim, Renderer) {
   /** 지금 전투를 그대로 AI에게 넘긴다. */
   function takeOver() {
     setMode('ai');
-    const trained = `하드 ${ai.damage_mult}배`;
-    const hard = extreme || chosenMult < ai.damage_mult;
-    notice(`AI가 이 상황에서 이어서 싸웁니다${hard ? ` (연습한 ${trained}보다 어려운 전투입니다)` : ''}`);
+    const hard = chosenMult < ai.damage_mult;
+    notice(`AI가 이 상황에서 이어서 싸웁니다${hard ? ` (연습한 데미지 ${ai.damage_mult}배보다 어려운 전투입니다)` : ''}`);
   }
 
   function notice(text) {
@@ -370,7 +369,7 @@ function start(Sim, Renderer) {
     ai = JSON.parse(sim.load_ai(new Uint8Array(await response.arrayBuffer())));
   }
 
-  /** 학습된 AI에게 맡긴다. 싸우던 전투는 이어받고, `fresh`이거나 배우지 않은 직업이면 배운 조건의 새 전투로 시작한다. */
+  /** 학습된 AI에게 맡긴다. 싸우던 전투는 이어받고, `fresh`이거나 배우지 않은 직업이면 배운 직업과 배율의 새 전투로 시작한다. 난이도는 고른 대로 둔다. */
   async function watchAi(fresh) {
     const buttons = [$('mode-ai'), $('watch-ai')];
     buttons.forEach((b) => { b.disabled = true; });
@@ -390,11 +389,10 @@ function start(Sim, Renderer) {
       return;
     }
     if (!fresh && canResume()) notice('AI가 배우지 않은 직업이라 새 전투를 시작합니다');
-    const ready = classId === ai.class && !extreme && chosenMult === ai.damage_mult && String(chosenCut) === String(DEFAULT_CUT);
+    const ready = classId === ai.class && chosenMult === ai.damage_mult && String(chosenCut) === String(DEFAULT_CUT);
     if (!ready) {
       // 내가 고른 설정은 저장된 채로 두고 이번 전투에만 쓴다
       sim.set_class(classId = ai.class);
-      sim.set_extreme(extreme = false);
       sim.set_cooldown_cut(...(chosenCut = DEFAULT_CUT));
       sim.set_damage_mult(chosenMult = ai.damage_mult);
       settingChanged();

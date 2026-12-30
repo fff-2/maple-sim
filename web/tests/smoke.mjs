@@ -606,7 +606,37 @@ async function altarKey() {
   check('제단 해제', false, '시드 60개에서 성공하지 못함');
 }
 
+/** 새 전투 10판을 끝까지 AI에게 맡기고 이긴 판을 센다. */
+const aiClears = () => page.evaluate(() => {
+  const { sim } = __viewer;
+  let n = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    sim.reset(seed);
+    let s;
+    do {
+      for (let i = 0; i < 60; i++) sim.tick_ai();
+      s = JSON.parse(sim.snapshot());
+    } while (s.outcome === 'running');
+    n += s.outcome === 'clear';
+  }
+  return n;
+});
+
 async function watchAi() {
+  const poison = () => page.evaluate(() => JSON.parse(__viewer.sim.boss_json()).mist.damage_per_second);
+  const normal = await poison();
+  await page.click('#open-settings');
+  await page.click('#levels button[value="true"]');
+  await page.click('#watch-ai');
+  await page.waitForFunction("__viewer.state.mode === 'ai' && __viewer.state.started");
+  check('익스트림을 고르면 AI도 익스트림에서 싸운다', await poison() > normal * 2.9, await poison());
+  await key.press('p');
+  const hardClears = await aiClears();
+  check('AI가 익스트림도 클리어한다', hardClears >= 8, `10판 중 ${hardClears}판`);
+  await page.click('#open-settings');
+  await page.click('#levels button[value="false"]');
+  await page.click('#start');
+  await key.press('p');
   // 배운 조건(기본 캐릭터, 1.5배)과 다른 설정에서 눌러도 그 조건의 새 전투로 시작한다
   await page.click('#open-settings');
   const kept = await page.evaluate(() => [localStorage.getItem('class'), localStorage.getItem('damage-mult')]);
@@ -616,20 +646,7 @@ async function watchAi() {
   check('AI는 배운 조건으로 싸운다', String(await info()) === 'basic,1.5' && !await page.isVisible('#settings'), await info());
   check('AI를 봐도 내 설정은 그대로 저장돼 있다', String(kept) === String(await page.evaluate(() => [localStorage.getItem('class'), localStorage.getItem('damage-mult')])));
   await key.press('p');
-  const clears = await page.evaluate(() => {
-    const { sim } = __viewer;
-    let n = 0;
-    for (let seed = 1; seed <= 10; seed++) {
-      sim.reset(seed);
-      let s;
-      do {
-        for (let i = 0; i < 60; i++) sim.tick_ai();
-        s = JSON.parse(sim.snapshot());
-      } while (s.outcome === 'running');
-      n += s.outcome === 'clear';
-    }
-    return n;
-  });
+  const clears = await aiClears();
   check('AI가 여러 판을 클리어한다', clears >= 8, `10판 중 ${clears}판`);
   await fresh();
   const s = await step(1800);
