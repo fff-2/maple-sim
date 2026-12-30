@@ -287,10 +287,10 @@ export const PATTERNS = [
     summary: '일정 시간마다 맵 전체를 베어 빨간 해골을 없앱니다.',
     detail: '피할 수 없는 공격입니다. HP와 초록 해골에는 영향이 없지만 빨간 해골은 모두 사라지고, 촛불과 제단도 초기화됩니다. 보스는 잠시 사라졌다가 돌아오며, 돌아온 직후에는 데미지를 받지 않습니다.',
     dodge: ['화면 위쪽에 표시되는 남은 시간을 확인합니다.', '빨간 해골이 있으면 시간이 다 되기 전에 제단으로 되돌립니다.'],
-    tip: '보스의 HP가 줄면 간격이 짧아집니다. 남은 시간이 얼마 없을 때는 실에 맞지 않도록 주의하세요.',
+    tip: '남은 시간이 얼마 없을 때는 실에 맞지 않도록 주의하세요.',
     facts: ({ gimmick: { scythe, scythe_away: away, scythe_guard: guard } }) => [
       ['피해', '빨간 해골 전부'],
-      ...scythe.map((s, i) => [i === 0 ? '처음 간격' : `보스 HP ${pct(scythe[i - 1].hp_above)} 이하`, sec(s.frames)]),
+      ...scythe.map((s, i) => [scythe.length === 1 ? '간격' : i === 0 ? '처음 간격' : `보스 HP ${pct(scythe[i - 1].hp_above)} 이하`, sec(s.frames)]),
       ['보스가 사라지는 시간', sec(away)], ['그 뒤 피해 없음', sec(guard)],
     ],
     stages: () => [

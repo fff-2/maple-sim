@@ -19,6 +19,9 @@ pub const NEAR_GAP: f32 = 8.0;
 /// 정화 버프 키. 스킬 인덱스와 겹치지 않는다.
 const ALTAR_BUFF_KEY: u8 = u8::MAX;
 
+/// 관측에서 낫 타이머를 나누는 값(프레임). 주기를 줄여도 같은 값은 같은 시간을 뜻한다.
+const SCYTHE_SCALE: f32 = 9000.0;
+
 fn scythe_period(d: &VerusHillaDef, hp_ratio: f32) -> u32 {
     d.scythe
         .iter()
@@ -415,8 +418,7 @@ pub fn write_obs<S: ObsSink>(
         "candle_ratio",
         s.candles as f32 / s.candles_needed.max(1) as f32,
     );
-    let longest = d.scythe.iter().map(|p| p.frames).max().unwrap_or(1);
-    out.put("scythe_timer", s.scythe_left as f32 / longest as f32);
+    out.put("scythe_timer", s.scythe_left as f32 / SCYTHE_SCALE);
     out.put("altar_active", s.altar.is_some() as u8 as f32);
     out.put(
         "altar_rel_x",

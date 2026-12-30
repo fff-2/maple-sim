@@ -230,7 +230,7 @@ fn scythe_removes_only_red_skulls() {
     wait(&mut e, 1);
     let s = hilla(&mut e).clone();
     assert_eq!((s.green, s.red, s.candles), (3, 0, 0));
-    assert_eq!(s.scythe_left, 9000);
+    assert_eq!(s.scythe_left, 3600);
     assert_eq!(e.world.stats.lost, 2);
     assert_eq!(e.world.stats.deaths, 0);
     assert_eq!(e.outcome, Outcome::Running);
@@ -261,7 +261,15 @@ fn scythe_period_follows_boss_hp() {
         (0.3, 6000),
         (0.05, 6000),
     ] {
-        let mut e = quiet();
+        let mut e = env_with(|cfg| {
+            let GimmickDef::VerusHilla(d) = &mut cfg.boss.gimmick else {
+                unreachable!()
+            };
+            d.scythe = [(0.5, 9000), (0.35, 7500), (0.0, 6000)]
+                .map(|(hp_above, frames)| ScythePeriod { hp_above, frames })
+                .to_vec();
+        });
+        mute(&mut e);
         e.world.boss.hp = e.config().boss.hp * hp;
         assert_eq!(hilla(&mut e).scythe_left, 9000, "진행 중인 주기는 그대로");
         hilla(&mut e).scythe_left = 1;
@@ -271,20 +279,20 @@ fn scythe_period_follows_boss_hp() {
 }
 
 #[test]
-fn first_scythe_happens_at_150_seconds() {
+fn scythe_happens_every_minute() {
     let mut e = quiet();
-    let mut cut = 0;
-    for f in 1..=9000 {
+    let mut cuts = vec![];
+    for f in 1..=7200 {
         wait(&mut e, 1);
         if e.world
             .events
             .iter()
             .any(|v| matches!(v, Event::ScytheCut { .. }))
         {
-            cut = f;
+            cuts.push(f);
         }
     }
-    assert_eq!(cut, 9000);
+    assert_eq!(cuts, [3600, 7200]);
 }
 
 #[test]

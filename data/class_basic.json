@@ -38,7 +38,7 @@
       "active": 4,
       "recovery": 20,
       "hitbox": { "front": 220, "back": 20, "up": 90, "down": 60 },
-      "effects": [{ "type": "damage", "dmg": { "percent": 901, "hits": 1 } }]
+      "effects": [{ "type": "damage", "dmg": { "percent": 913, "hits": 1 } }]
     },
     {
       "id": "dash",
