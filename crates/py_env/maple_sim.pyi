@@ -59,6 +59,8 @@ class VecSim:
         hard_share: float = 0.0,
         random_threads: float = 0.0,
         random_start: float = 0.0,
+        mist_damage: float | None = None,
+        downed_damage: float | None = None,
         threads: int | None = None,
     ) -> None:
         """`job`은 직업 id("basic", "adele"). `cooldown_cut`은 (퍼센트, 초). `gamma`는 학습의 할인율과 같아야 한다.
@@ -81,6 +83,7 @@ class VecSim:
         `retry_share`는 죽은 장면을 다시 하는 데 쓸 스텝의 비율(0 이상 1 미만). 죽기 5초 전에서 시작하고, 또 죽으면 10, 20, 40초 전으로 간다.
         그 뒤의 전개는 새로 뽑고, 원래 죽은 시점보다 5초 더 살거나 죽으면 `truncated`로 끊는다. 이때 `outcome`은 "running"이다.
         `hard_share`는 `keep_scenes`로 골라 준 장면을 연습하는 데 쓸 스텝의 비율(0 이상 1 미만). 20초 뒤에 `truncated`로 끊고 `retry`는 0이다.
+        `mist_damage`는 독 안개의 초당 피해, `downed_damage`는 쓰러진 잔영에 닿았을 때의 피해다(HP 비율 0~1, 비우면 보스 JSON의 값).
         `threads`를 비우면 코어 수에 맞춘다."""
 
     def set_late_start(self, chance: float, min_hp: float, max_hp: float = 1.0) -> None:

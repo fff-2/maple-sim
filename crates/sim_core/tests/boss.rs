@@ -963,3 +963,30 @@ fn minion_attacks_do_not_stagger() {
         assert_eq!(pushed > 0, id == "summon_lotus", "{id}: {pushed}");
     }
 }
+
+/// 학습용으로 독 안개와 쓰러진 잔영만 더 아프게 할 수 있다. 다른 피해는 그대로다.
+#[test]
+fn chip_damage_can_be_raised() {
+    let base = Config::default_adele_hilla();
+    let with = |mist, downed| {
+        let env = EnvDef {
+            mist_damage: mist,
+            downed_damage: downed,
+            ..EnvDef::default()
+        };
+        Config::new(base.class.clone(), base.boss.clone(), env)
+    };
+    let hard = with(Some(0.3), Some(0.4)).unwrap();
+    assert_eq!(hard.boss.mist.as_ref().unwrap().damage_per_second, 0.3);
+    for (now, old) in hard.boss.minions.iter().zip(&base.boss.minions) {
+        let falls = old.downed_touch_damage > 0.0;
+        let want = if falls { 0.4 } else { 0.0 };
+        assert_eq!(now.downed_touch_damage, want, "{}", old.id);
+        let damage = |m: &MinionDef| m.patterns.iter().map(|p| p.damage).collect::<Vec<_>>();
+        assert_eq!(damage(now), damage(old));
+    }
+    assert_eq!(with(None, None).unwrap().boss, base.boss);
+    for bad in [-0.1, 1.5, f32::NAN] {
+        assert!(with(Some(bad), None).is_err() && with(None, Some(bad)).is_err());
+    }
+}

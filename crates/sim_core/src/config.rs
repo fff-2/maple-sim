@@ -118,6 +118,18 @@ impl Config {
 
     pub fn new(mut class: ClassDef, mut boss: BossDef, env: EnvDef) -> Result<Self, ConfigError> {
         validate_class(&class)?;
+        for v in [env.mist_damage, env.downed_damage].into_iter().flatten() {
+            ensure(unit(v), || "mist_damage와 downed_damage는 0~1".into())?;
+        }
+        if let (Some(v), Some(mist)) = (env.mist_damage, &mut boss.mist) {
+            mist.damage_per_second = v;
+        }
+        if let Some(v) = env.downed_damage {
+            let falls = |m: &&mut MinionDef| m.downed_touch_damage > 0.0;
+            for m in boss.minions.iter_mut().filter(falls) {
+                m.downed_touch_damage = v;
+            }
+        }
         validate_boss(&boss)?;
         ensure(env.frame_skip >= 1, || "frame_skip은 1 이상".into())?;
 

@@ -203,6 +203,25 @@ def test_random_threads_change_the_battle_only_when_asked():
         maple_sim.VecSim(1, random_threads=1.5)
 
 
+def test_chip_damage_can_be_raised():
+    def lost(**kwargs):
+        sim = maple_sim.VecSim(64, seed=4, damage_mult=0.1, **kwargs)
+        sim.reset_batch(4)
+        at = {name: start for name, start, _ in maple_sim.obs_layout()}["hp_ratio"]
+        hp, total = np.ones(64), 0.0
+        for _ in range(600):
+            obs = sim.step_batch(np.zeros(64, np.int64))[0]
+            total += np.maximum(hp - obs[:, at], 0).sum()
+            hp = obs[:, at].copy()
+        return total
+
+    assert lost(mist_damage=0.5) > lost() * 1.1
+    with pytest.raises(ValueError):
+        maple_sim.VecSim(1, mist_damage=2.0)
+    with pytest.raises(ValueError):
+        maple_sim.VecSim(1, downed_damage=-0.1)
+
+
 def test_few_skulls_are_reported_and_can_change():
     sim = maple_sim.VecSim(64, few_skulls=(1.0, 2))
     sim.reset_batch(0)

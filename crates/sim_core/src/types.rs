@@ -876,6 +876,10 @@ pub struct EnvDef {
     pub damage_mult: f64,
     /// 실 다발을 이 비율만큼 순서표 대신 무작위로 내린다. 배치를 외우지 않게 하는 학습용이며 실제 규칙은 0이다.
     pub random_threads: f64,
+    /// 독 안개의 초당 피해와 쓰러진 소환수에 닿았을 때의 피해. 비우면 보스 JSON의 값이다.
+    /// 제단으로 회복하지 않으면 이길 수 없는 전투를 만드는 학습용이다.
+    pub mist_damage: Option<f32>,
+    pub downed_damage: Option<f32>,
 }
 
 impl Default for EnvDef {
@@ -886,6 +890,8 @@ impl Default for EnvDef {
             dummy_boss: false,
             damage_mult: 1.0,
             random_threads: 0.0,
+            mist_damage: None,
+            downed_damage: None,
         }
     }
 }
