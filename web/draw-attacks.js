@@ -155,7 +155,6 @@ const ATTACKS = {
   echo_attack(r, o) {
     const { t, a, L, H, color } = o;
     const { ctx } = r;
-    const cuts = [['#1c2606', 25], ['#a4cc34', 15], ['#fbffdc', 5.5]];
     for (const [n, side] of [1, -1].entries()) {
       const old = n ? 1 : mix(1, 0.3, clamp((t - 3) / 4)); // 두 번째 할퀴기가 나오면 첫 자국은 식는다
       ctx.save();
@@ -165,8 +164,8 @@ const ATTACKS = {
         const g = easeOut(clamp((t + 3 - n * 3 - k * 0.5) / 4));
         const [x0, y0] = [L * (0.72 - k * 0.27), -H * (0.98 - Math.abs(k - 1.5) * 0.05)];
         const [x1, y1] = [x0 - L * 0.34, -H * (0.03 + Math.abs(k - 1.5) * 0.05)];
-        for (const [c, w] of n ? [['#3a0410', 25], ['#e8283a', 15], ['#ffeadc', 5.5]] : cuts) {
-          ctx.globalAlpha = clamp(a * old * (w > 20 ? 0.7 : 1));
+        for (const [c, w] of [['#1c2606', 17], [n ? '#c8e85a' : '#a4cc34', 9.5], ['#fbffdc', 3]]) {
+          ctx.globalAlpha = clamp(a * old * (w > 12 ? 0.5 : 1));
           ctx.fillStyle = c;
           ctx.beginPath();
           ribbon(ctx, [x0, y0, mix(x0, x1, -0.2 * g), mix(y0, y1, 0.35 * g), mix(x0, x1, 0.3 * g), mix(y0, y1, 0.75 * g), mix(x0, x1, g), mix(y0, y1, g)], 1, w * g);

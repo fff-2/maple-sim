@@ -79,7 +79,7 @@ function paintMound() {
   return c;
 }
 
-/** 흙을 뚫고 나온 뼈 손. (x, 0)이 땅, up만큼 나온다. */
+/** 흙을 뚫고 나온 뼈 손. (x, 0)이 땅, up만큼 나온다. 땅 아래로는 그리지 않는다. */
 export function boneHand(ctx, x, up, lean, grip, [dark, mid, light] = ['#1a1420', '#cfc6a6', '#fff8de']) {
   if (up <= 0) return;
   const bone = (w, color, d) => {
@@ -89,7 +89,7 @@ export function boneHand(ctx, x, up, lean, grip, [dark, mid, light] = ['#1a1420'
   };
   ctx.save();
   ctx.beginPath();
-  ctx.rect(x - 60, -90, 120, 92);
+  ctx.rect(x - 60, -90, 120, 86);
   ctx.clip();
   ctx.translate(x, (1 - up) * 56);
   ctx.rotate(lean);
@@ -107,14 +107,15 @@ export function boneHand(ctx, x, up, lean, grip, [dark, mid, light] = ['#1a1420'
 /** 몸이 땅에서 나온 정도 0..1. 다 나오면 1. */
 export const emerged = (age) => (age >= RISEN ? 1 : easeOut(clamp((age - EMERGE) / (RISEN - EMERGE))));
 
-/** 몸 뒤에 서는 묘비와 새어 나오는 빛 */
-export function graveBack(r, x, age, id, sinking) {
+/** 몸 뒤에 서는 묘비와 새어 나오는 빛. fade: 투명도에 곱하는 값 */
+export function graveBack(r, x, age, id, sinking, fade = 1) {
   const { ctx } = r;
   const show = sinking ?? Math.min(easeOut(clamp(age / 16)), 1 - smooth(clamp((age - 78) / (GRAVE_END - 78))));
   if (show <= 0) return;
   const [glow, color] = LIGHT[id] ?? LIGHT.greed_echo;
   tomb ??= paintTomb();
   ctx.save();
+  ctx.globalAlpha = fade;
   ctx.beginPath();
   ctx.rect(x - 140, FLOOR - 260, 280, 264);
   ctx.clip();
@@ -125,23 +126,23 @@ export function graveBack(r, x, age, id, sinking) {
   // 갈라진 땅에서 올라오는 빛
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  ctx.globalAlpha = 0.75 * show;
+  ctx.globalAlpha = 0.75 * show * fade;
   ctx.drawImage(r.glow[glow], x - 90, FLOOR - 120, 180, 160);
   ctx.restore();
   for (let k = 0; k < 9; k++) {
     const p = (hash(k) + age * 0.022) % 1;
     const px = x + (hash(k + 4) - 0.5) * 120;
-    r.streak(px, FLOOR - p * 130 + 12, px, FLOOR - p * 130 - 12, 2.6, show * Math.sin(p * Math.PI) * 0.8, color);
+    r.streak(px, FLOOR - p * 130 + 12, px, FLOOR - p * 130 - 12, 2.6, show * fade * Math.sin(p * Math.PI) * 0.8, color);
   }
 }
 
 /** 몸 앞의 흙더미, 손, 튀는 흙 */
-export function graveFront(r, x, age, sinking) {
+export function graveFront(r, x, age, sinking, fade = 1) {
   const { ctx } = r;
   const show = sinking ?? Math.min(easeOut(clamp(age / 10)), 1 - smooth(clamp((age - 74) / (GRAVE_END - 74))));
   if (show <= 0) return;
   mound ??= paintMound();
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = fade;
   ctx.save();
   ctx.translate(x, FLOOR + 4);
   const h = 40 * show;
@@ -161,7 +162,7 @@ export function graveFront(r, x, age, sinking) {
       const py = FLOOR - Math.max(0, t * (3.4 + hash(s + 3) * 4.4) - t * t * 0.24);
       const q = 2.4 + hash(s + 5) * 5;
       ctx.fillStyle = ['#5e4a4c', '#2a2028', '#8a746a'][k % 3];
-      ctx.globalAlpha = clamp((34 - t) / 8);
+      ctx.globalAlpha = fade * clamp((34 - t) / 8);
       ctx.beginPath();
       ctx.moveTo(px - q, py);
       ctx.lineTo(px - q * 0.2, py - q * 0.9);

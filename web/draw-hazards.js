@@ -396,7 +396,7 @@ export function hazardImages(ctx) {
     vein: makeVein(),
     crackImg: sprite(-32, -4, 64, 20, paintCrack),
     shardImg: sprite(-22, -22, 44, 44, paintShard),
-    soulSkull: sprite(-14, -14, 28, 28, (x) => paintSkull(x, '#ffffff', '#dcf5d2', '#5f9a72', '#0a1f14')),
+    soulSkull: sprite(-14, -14, 28, 28, (x) => paintSkull(x, '#fff4e6', '#e6cdb8', '#7a3a3c', '#1c060a')),
   };
 }
 
@@ -622,10 +622,10 @@ export function drawMist(r, m) {
   const yt = sy(y0 + high);
   ctx.rect(m.x - hw, yt, hw * 2, high);
   ctx.clip();
-  ctx.globalAlpha = fade * 0.5;
   for (let i = 11; i >= 0; i--) {
+    ctx.globalAlpha = fade * [0.55, 0.45, 0.32][Math.floor(i / 4)]; // 위로 갈수록 옅다
     // 4칸 x 3줄에 고르게 놓고 조금씩 흔든다. 위쪽 줄부터 그려 아래쪽이 앞에 온다.
-    const size = (64 + hash(i) * 26) * (warn ? 0.7 + p * 0.3 : 1);
+    const size = (52 + hash(i) * 30) * (warn ? 0.7 + p * 0.3 : 1);
     const x = m.x + (((i % 4) + 0.5) / 2 - 1) * (hw - 6) + Math.sin(f * 0.02 + i * 1.9) * 14;
     const y = sy(y0 + 22 + Math.floor(i / 4) * (high / 3) * p + hash(i + 11) * 26) + Math.cos(f * 0.017 + i) * 9;
     ctx.drawImage(r.mistImg[i % 3], x - size, y - size, size * 2, size * 2);
@@ -973,12 +973,12 @@ export function drawProjectile(r, p) {
   } else {
     // 해골: 뒤로 흐르는 혼불
     const dir = p.vx < 0 ? -1 : 1;
-    r.drawGlow('green', 0, 0, 46, 0.75);
+    r.drawGlow('red', 0, 0, 42, 0.75);
     ctx.scale((dir * p.half_width) / 22, p.half_height / 14);
     ctx.save();
     ctx.rotate(-Math.PI / 2);
     ctx.globalCompositeOperation = 'lighter';
-    drawFlame(r, 'green', 0, -2, 30, 66, 1, 0.75);
+    drawFlame(r, 'red', 0, -2, 30, 66, 1, 0.8);
     ctx.restore();
     ctx.rotate(0.12 + Math.sin(f * 0.2) * 0.05);
     ctx.scale(1.85, 1.65);

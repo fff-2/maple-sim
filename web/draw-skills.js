@@ -8,13 +8,14 @@ export const PALETTES = {
   ether: ['#12358f', '#3d8dff', '#b8e8ff'],
   blood: ['#4a0416', '#d0182f', '#ff9a84'],
   rose: ['#54186a', '#cf66e2', '#ffd6f6'],
-  spirit: ['#1d3a8a', '#6f9dff', '#dfeaff'], // 부활한 넋
+  steel: ['#2b3350', '#aebbd6', '#f4f8ff'], // 기본 캐릭터의 검
+  spirit: ['#3a4468', '#b9c4e6', '#f4f7ff'], // 부활한 몸을 감싼 은빛
   // 적의 공격
   azure: ['#10308f', '#3f86ff', '#d4e8ff'],
   violet: ['#3a0f74', '#a24bff', '#f0d4ff'],
   venom: ['#2f4208', '#9cc42c', '#f2ffb0'],
-  green: ['#0a2c20', '#35c983', '#d8ffe6'],
-  purple: ['#220d48', '#9a52ec', '#f0dcff'],
+  green: ['#0a2c20', '#2d9c69', '#bfe4c9'],
+  purple: ['#220d48', '#7f47c8', '#d6c0ea'],
 };
 
 // ── 미리 그려 두는 그림 ──
@@ -293,8 +294,8 @@ function paintFang(x, [dark, mid, light], seed) {
     x.closePath();
   };
   // 옆으로 갈라져 나온 가시
-  for (let k = 0; k < 5; k++) {
-    const u = 0.12 + k * 0.14 + hash(seed * 7 + k) * 0.06;
+  for (let k = 0; k < 3; k++) {
+    const u = 0.14 + k * 0.21 + hash(seed * 7 + k) * 0.08;
     const d = (k + seed) % 2 ? 1 : -1;
     const [bx, by, l] = [at(u) + d * half(u) * 0.8, 640 - u * 636, 34 + hash(seed + k * 3) * 30];
     x.beginPath();
@@ -304,7 +305,7 @@ function paintFang(x, [dark, mid, light], seed) {
     x.fillStyle = d < 0 ? light : mid;
     x.fill();
     x.strokeStyle = dark;
-    x.lineWidth = 3;
+    x.lineWidth = 2;
     x.stroke();
   }
   const g = x.createLinearGradient(34, 0, 126, 0);
@@ -313,7 +314,7 @@ function paintFang(x, [dark, mid, light], seed) {
   x.fillStyle = g;
   x.fill();
   x.strokeStyle = dark;
-  x.lineWidth = 4;
+  x.lineWidth = 2.6;
   x.stroke();
   edge(0.15, 1); // 그늘진 면
   x.fillStyle = dark;
@@ -321,11 +322,11 @@ function paintFang(x, [dark, mid, light], seed) {
   x.fill();
   edge(-0.72, -0.42);
   x.fillStyle = '#ffffff';
-  x.globalAlpha = 0.75;
+  x.globalAlpha = 0.45;
   x.fill();
   // 마디와 금
   x.strokeStyle = dark;
-  x.globalAlpha = 0.75;
+  x.globalAlpha = 0.6;
   for (let k = 0; k < 9; k++) {
     const u = 0.05 + k * 0.095;
     const [cx, w, y] = [at(u), half(u), 640 - u * 636];
@@ -372,7 +373,7 @@ function paintSoul(x, [dark, mid, light]) {
     x.stroke();
   }
   // 울부짖는 얼굴
-  x.globalAlpha = 0.95;
+  x.globalAlpha = 0.8;
   x.fillStyle = light;
   x.beginPath();
   x.moveTo(228, 40);
@@ -384,16 +385,11 @@ function paintSoul(x, [dark, mid, light]) {
   x.fillStyle = dark;
   x.globalAlpha = 1;
   x.beginPath();
-  x.ellipse(258, 56, 9, 12, -0.4, 0, TAU);
-  x.ellipse(284, 56, 6.5, 11, 0.3, 0, TAU);
+  x.ellipse(257, 58, 12, 8, 0.5, 0, TAU); // 안쪽이 처진 빈 눈구멍
+  x.ellipse(285, 58, 8.5, 6.5, -0.5, 0, TAU);
   x.fill();
   x.beginPath();
-  x.ellipse(273, 86, 7.5, 13, 0.1, 0, TAU);
-  x.fill();
-  x.fillStyle = '#ffffff';
-  x.beginPath();
-  x.arc(260, 56, 3, 0, TAU);
-  x.arc(284, 56, 2.6, 0, TAU);
+  x.ellipse(272, 89, 6.5, 17, 0.1, 0, TAU);
   x.fill();
 }
 
@@ -488,12 +484,15 @@ export function sprite(name, color = 'ether') {
 /** 전투 중에 멈칫하지 않도록 이 직업이 쓸 그림을 미리 그린다. */
 export function prepareSkills({ long }) {
   sprite('flare', 'gold');
-  sprite('swipe', long ? 'ether' : 'gold');
-  if (!long) for (const name of ['sigil', 'beam']) sprite(name, 'gold');
-  if (!long) return sprite('sword');
-  for (const name of ['wave', 'slash', 'cut', 'spike', 'sigil', 'flare', 'beam']) sprite(name);
   for (const name of ['sigil', 'beam']) sprite(name, 'gold');
-  return sprite('cut', 'rose') && sprite('sword');
+  if (!long) {
+    for (const name of ['flare', 'swipe']) sprite(name, 'steel');
+    return sprite('sword');
+  }
+  sprite('swipe', 'ether');
+  for (const name of ['wave', 'slash', 'cut', 'spike', 'sigil', 'flare', 'beam']) sprite(name);
+  sprite('cut', 'rose');
+  return sprite('sword');
 }
 
 // ── 찍는 도구 ──
@@ -578,7 +577,7 @@ const GOLD_BUFFS = /nobility|race_of_god|blessing|body_of_steel/;
 
 export function drawSkill(r, id, box, t, active, x, y, dir) {
   const { ctx, look } = r;
-  const main = look.long ? 'ether' : 'gold';
+  const main = look.long ? 'ether' : 'steel';
   const light = PALETTES[main][2];
   const a = clamp(1 - (t - active) / 10); // 판정이 끝나면 10프레임에 걸쳐 사라진다
   ctx.save();
@@ -601,7 +600,7 @@ export function drawSkill(r, id, box, t, active, x, y, dir) {
     const ground = 36 + y; // 이 좌표에서 바닥의 높이
     switch (id) {
       case 'attack':
-        sweep(r, main, front * 0.96, late, a * 0.4, { flat: 0.42, tilt: -0.1 });
+        sweep(r, main, front * 0.96, late, a * 0.25, { flat: 0.42, tilt: -0.1 });
         sweep(r, main, front, g, a * 0.95, { flat: 0.38, tilt: -0.1 });
         stamp(r, sprite('flare', main), front * 0.8, -20 + g * 22, 92, 92, t * 0.05, a * (1 - late) * 0.8);
         shards(r, 9, front * 0.62, -18, -0.7, 0.9, front * 0.45, g, a, light, 3);

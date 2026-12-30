@@ -20,7 +20,7 @@ export function bossGradients(lin) {
 }
 
 /** 돌기 시작하는 때와 다 멈추는 때 (판정의 앞뒤 프레임), 도는 빠르기 (프레임마다 도) */
-const SPIN_UP = 24;
+export const SPIN_UP = 24;
 const SPIN_SPEED = 30;
 
 /**
@@ -35,7 +35,7 @@ export function spinTurn(t, active) {
   const turn = lap * up * up + SPIN_SPEED * clamp(t, 0, active) + lap * (1 - (1 - slow) ** 2);
   // 빠를수록 낫은 바닥처럼 눕고 크게 돈다
   const speed = smooth(t < 0 ? up : 1 - slow);
-  return { turn: rad(turn), a: rad(turn - 200), speed };
+  return { turn: rad(turn), a: rad(turn - 200 + 120 * smooth(slow)), speed };
 }
 
 // 몸에서 움직이지 않는 부분 [왼쪽, 위, 폭, 높이]
@@ -65,7 +65,7 @@ function swayingBody(r, time, flinch, charging) {
     stillCollar(r);
     gown(r, look);
     torso(r);
-    arm(r, -13, -151, 11, -111, null, true);
+    arm(r, -13, -151, -30, -98, null, true);
   };
   still(r, `body-${step}`, BODY, () => body(CALM.rim, 0));
   if (flinch > 0) {
@@ -101,6 +101,9 @@ function spinFigure(r, pose, time, look, charging) {
   ctx.scale(wide, 1);
   // 치마와 머리카락은 돌아가는 힘에 바깥으로 뜬다
   look.flow = -1.5 * speed;
+  const grip = (Math.atan2(Math.sin(a) * flat, Math.cos(a) / wide) * 180) / Math.PI;
+  const near = () => arm(r, 16, -150, hx / wide, hy, grip, false);
+  if (behind) near(); // 낫이 등 뒤를 지날 때는 쥔 팔도 뒤에 있다
   backHair(r, look);
   stillCollar(r);
   ctx.save();
@@ -112,7 +115,7 @@ function spinFigure(r, pose, time, look, charging) {
   stillTorso(r);
   stillHead(r, charging);
   arm(r, -13, -151, (hx / wide) * 0.55, hy + 5, null, true);
-  arm(r, 16, -150, hx / wide, hy, 0, false);
+  if (!behind) near();
   ctx.restore();
   if (!behind) blade();
 }
@@ -152,7 +155,7 @@ export function bossFigure(r, pose, time, charging, bound) {
     arm(r, -13, -151, -38, -96, null, true);
   } else {
     stillTorso(r);
-    arm(r, -13, -151, 11, -111, null, true);
+    arm(r, -13, -151, -30, -98, null, true);
   }
   stillHead(r, charging);
   if (pose.grow > 0) hood(r, pose.grow, time, pose.flow);
@@ -572,8 +575,8 @@ function arm(r, x0, y0, x1, y1, grip, far) {
   ctx.quadraticCurveTo(mx, my + 12, mx, my);
   ctx.fill();
   // 겉소매
-  ctx.fillStyle = far ? '#2c1236' : grad.sleeve;
-  ctx.strokeStyle = far ? 'rgba(150,70,130,.5)' : '#c26a9a';
+  ctx.fillStyle = far ? '#3b1a48' : grad.sleeve;
+  ctx.strokeStyle = far ? 'rgba(150,70,130,.8)' : '#c26a9a';
   ctx.lineWidth = 1.2;
   ctx.beginPath();
   taper(ctx, x0, y0, 13, mx, my, 10);

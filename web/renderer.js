@@ -2,7 +2,7 @@
 // 이미지는 쓰지 않고, 모든 그림을 캔버스 도형으로 직접 만든다.
 import { clamp, dropStills, easeOut, elbow, FLOOR, hash, makeCanvas, mix, rad, smooth, sy, TAU, VIEW_H } from './draw-kit.js';
 import { drawBossBind, drawTied, drawTiedBack, hangLift } from './draw-bind.js';
-import { bossFigure, bossGradients, spinTurn } from './draw-boss.js';
+import { bossFigure, bossGradients, SPIN_UP, spinTurn } from './draw-boss.js';
 import { prepareAttacks } from './draw-attacks.js';
 import { drawGuarded, drawMissed, drawPassed, drawShield, drawShieldBack, drawSpirit, drawSpiritBack, spiritAlpha, GUARD_GAP, GUARD_LIFE, prepareGuard } from './draw-guard.js';
 import { AFTER, drawAltar, drawHands, drawMist, drawProjectile, drawStrikes, drawThreads, drawZones, eachZone, hazardImages, trackHands, zonePath } from './draw-hazards.js';
@@ -11,7 +11,7 @@ import { LOOKS, makeBlade, playerFigure, playerGradients } from './draw-player.j
 import { drawAct, drawFields, drawSkill, drawSwords, prepareSkills } from './draw-skills.js';
 import { drawAir, LAYERS, paintVignette } from './draw-stage.js';
 import { drawSouls, soulSkull, takenSouls, trackSouls } from './draw-souls.js';
-import { drawReaper, drawReturn, drawVeil, reaperTime, rising, shroud } from './draw-reaper.js';
+import { asOne, drawReaper, drawReturn, drawVeil, reaperTime, rising, shroud } from './draw-reaper.js';
 
 /** 보이는 폭의 기본값. 캔버스의 비율이 다르면 높이는 그대로 두고 폭만 바꾼다. */
 const VIEW_W = 1366;
@@ -27,12 +27,12 @@ const ETHER = '#9fdcff';
 const REST = { hx: 40, hy: -104, a: -80, lean: 0 };
 const POSES = {
   forward_slash: [{ hx: -34, hy: -132, a: -165, lean: -9 }, { hx: 68, hy: -88, a: -20, lean: 13 }],
-  downward_slash: [{ hx: 4, hy: -186, a: -140, lean: -13 }, { hx: 74, hy: -58, a: -36, lean: 18 }],
+  downward_slash: [{ hx: 40, hy: -216, a: -152, lean: -13 }, { hx: 74, hy: -58, a: -36, lean: 18 }],
   bind_volley: [{ hx: 44, hy: -150, a: -100, lean: -5 }, { hx: 62, hy: -138, a: -55, lean: 7 }],
   bind_swing: [{ hx: -44, hy: -108, a: -190, lean: -12 }, { hx: 74, hy: -96, a: -14, lean: 14 }],
-  wave: [{ hx: 26, hy: -178, a: -92, lean: -6 }, { hx: 44, hy: -66, a: -84, lean: 9 }],
-  spinning_slash: [{ hx: -30, hy: -100, a: -200, lean: -8 }, { hx: 40, hy: -98, a: 160, lean: 0 }],
-  cast: [{ hx: 30, hy: -182, a: -92, lean: -4 }, { hx: 34, hy: -188, a: -80, lean: -7 }],
+  wave: [{ hx: 47, hy: -178, a: -92, lean: -6 }, { hx: 44, hy: -66, a: -84, lean: 9 }],
+  spinning_slash: [{ hx: -30, hy: -100, a: -200, lean: -8 }, { hx: 6, hy: -98, a: -80, lean: 0 }],
+  cast: [{ hx: 47, hy: -180, a: -92, lean: -4 }, { hx: 50, hy: -186, a: -80, lean: -7 }],
 };
 const poseFor = (id) =>
   POSES[id] ?? (/wave/.test(id) ? POSES.wave : /summon|teleport/.test(id) ? POSES.cast : POSES.forward_slash);
@@ -83,6 +83,7 @@ export class Renderer {
       red: makeGlow(255, 50, 60),
       purple: makeGlow(180, 90, 255),
       gold: makeGlow(255, 214, 120),
+      steel: makeGlow(190, 208, 240),
       smoke: makeGlow(14, 6, 18),
     };
     this.swordImg = prepareSkills(this.look);
@@ -568,9 +569,11 @@ export class Renderer {
       return { ...blend(wind, strike, t), swing: t, from: wind.a };
     }
     const done = pat.recovery - left;
-    const t = clamp((done - 12) / Math.max(1, pat.recovery - 12));
+    // 벤 자세로 잠깐 멈췄다가 돌아온다. 회전 베기는 회전이 다 멈춘 뒤부터다
+    const hold = pat.id === 'spinning_slash' ? SPIN_UP : Math.min(12, pat.recovery * 0.3);
+    const t = smooth(clamp((done - hold) / Math.max(1, pat.recovery - hold)));
     const end = { ...strike, a: strike.a > 90 ? strike.a - 360 : strike.a };
-    return { ...blend(end, REST, t * t), swing: clamp(1 - done / 10), from: wind.a, to: strike.a };
+    return { ...blend(end, REST, t), swing: clamp(1 - done / 10), from: wind.a, to: strike.a };
   }
 
   drawBoss(b) {
@@ -588,7 +591,8 @@ export class Renderer {
     let alpha = 1;
     if (pat?.teleport === 'active' && !bound) {
       if (phase === 'telegraph') alpha = clamp(actor.left / pat.telegraph, 0.12, 1);
-      if (phase === 'recovery') alpha = clamp((pat.recovery - actor.left) / 14, 0.2, 1);
+      if (phase === 'active') alpha = 0.12;
+      if (phase === 'recovery') alpha = clamp((pat.recovery - actor.left) / 14, 0.12, 1);
       if (phase !== 'idle' && alpha < 1) {
         for (let k = 0; k < 9; k++) {
           const y = 20 + ((hash(k) * 200 + f * 3) % 210);
@@ -614,12 +618,14 @@ export class Renderer {
     ctx.save();
     ctx.translate(actor.x, FLOOR + hover);
     ctx.scale(actor.facing < 0 ? -1 : 1, 1);
-    ctx.globalAlpha = alpha;
     ctx.rotate(rad(pose.lean) * 0.5);
     const charging = phase === 'telegraph' && !bound;
     // 예고 중에는 노란 눈과 낫이 묻히지 않게 번쩍임을 줄인다
     const flinch = clamp(1 - (f - this.flinchAt) / 7) * (charging ? 0.35 : 1);
-    bossFigure(this, { ...pose, grow, flinch }, time, charging, bound);
+    const figure = () => bossFigure(this, { ...pose, grow, flinch }, time, charging, bound);
+    // 흐릴 때는 한 장으로 합쳐 얹어, 겹친 옷과 머리카락이 서로 비치지 않게 한다
+    if (alpha < 1) asOne(this, figure, alpha);
+    else figure();
     ctx.restore();
     ctx.globalAlpha = 1;
 

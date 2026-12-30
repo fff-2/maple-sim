@@ -118,12 +118,51 @@ function solid(ctx, fill, path, line = 2.4) {
   ctx.fill();
 }
 
+/** 반투명한 몸을 불투명하게 먼저 그려 두는 캔버스와, 거기에 그려진 그림 */
+const REACH = 118; // 몸 가운데에서 칼끝까지 들어가는 반지름
+const MID = 45; // 발에서 몸 가운데까지
+let layer = null;
+let drawn = {};
+
 export function playerFigure(r, p, x, y, alpha) {
+  if (alpha >= 1) {
+    paintFigure(r, p, x, y);
+    return;
+  }
+  if (!(alpha > 0)) return;
+  // 겹친 외곽선이 비치지 않게 한 장으로 그린 뒤 한 번에 얹는다. 화면과 같은 배율이라 흐려지지 않는다
+  const { ctx, f } = r;
+  const { a, b, c, d, e, f: g } = ctx.getTransform();
+  const half = Math.ceil(REACH * Math.max(Math.hypot(a, b), Math.hypot(c, d)));
+  const size = half * 2;
+  const same = drawn.r === r && drawn.p === p && drawn.f === f && drawn.a === a && drawn.b === b && drawn.c === c && drawn.d === d;
+  if (!same) {
+    layer ??= makeCanvas(size, size);
+    if (layer.width < size) layer.width = layer.height = size;
+    const own = layer.getContext('2d');
+    own.setTransform(1, 0, 0, 1, 0, 0);
+    own.clearRect(0, 0, layer.width, layer.height);
+    own.setTransform(a, b, c, d, half + c * MID, half + d * MID);
+    r.ctx = own;
+    paintFigure(r, p, 0, 0);
+    r.ctx = ctx;
+    drawn = { r, p, f, a, b, c, d };
+  }
+  const left = Math.round(a * x + c * (y - MID) + e) - half;
+  const top = Math.round(b * x + d * (y - MID) + g) - half;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(layer, 0, 0, size, size, left, top, size, size);
+  ctx.restore();
+}
+
+function paintFigure(r, p, x, y) {
   const { ctx, f, look } = r;
   const stunned = p.stun > 0;
   const act = p.act;
   const pose = p.crouching ? CROUCH : bodyPose(r, p);
-  const swing = act && swingPose(r, act, pose.hand);
+  const swing = act && swingPose(r, act, pose);
   const flow = clamp(-p.vx * p.facing * 0.03, -18, 8);
   const lift = p.grounded ? 0 : clamp(p.vy * 0.045, -30, 8);
   ctx.save();
@@ -132,13 +171,14 @@ export function playerFigure(r, p, x, y, alpha) {
   // 묶이면 쓰러지지 않고 선 채로 버둥거린다
   if (r.tied && stunned) ctx.rotate(Math.sin(f * 0.5) * 0.05);
   else if (stunned) ctx.rotate(-0.28);
-  else ctx.rotate(pose.lean + (swing?.lean ?? 0));
+  const lean = stunned ? 0 : pose.lean + (swing?.lean ?? 0);
+  ctx.rotate(lean);
   ctx.scale(pose.sx, pose.sy);
-  ctx.globalAlpha = alpha;
+  ctx.globalAlpha = 1;
   ctx.lineJoin = 'round';
 
   // 엎드리면 상체와 머리를 다리 쪽으로 내린다
-  const [dx, dy] = p.crouching ? [5, 13] : [0, 0];
+  const [dx, dy] = p.crouching ? [5, 13] : [0, pose.bob ?? 0];
   const breath = p.grounded && !act ? Math.sin(f * 0.07) * 0.6 : 0;
   const at = (ox, oy, paint) => {
     ctx.save();
@@ -153,14 +193,23 @@ export function playerFigure(r, p, x, y, alpha) {
     } else {
       scarf(r, flow, lift);
     }
-    if (!act && !stunned) sleeve(r, -6, -40, pose.free[0], pose.free[1] + breath, true);
+    const free = swing ? swing.free : pose.free;
+    if (!stunned) sleeve(r, -6, -40, free[0], free[1] + breath, true);
   });
-  legs(r, pose.legs, p.crouching);
+  ctx.save();
+  if (p.grounded && lean) {
+    // 몸을 기울여도 발은 바닥에 붙어 있다
+    ctx.scale(1 / pose.sx, 1 / pose.sy);
+    ctx.rotate(-lean);
+    ctx.scale(pose.sx, pose.sy);
+  }
+  legs(r, swing && pose.still ? lunge(pose.legs, swing.step, pose.still) : pose.legs);
+  ctx.restore();
   at(dx, dy, () => body(r, flow, p.crouching));
 
   let hand = pose.hand;
   if (swing) hand = swing.hand;
-  else if (stunned) hand = r.tied ? [8, -30, 2.0] : [10, -18, 2.6];
+  else if (stunned) hand = r.tied ? [8, -30, 2.0] : [12, -20, 2.2];
   at(dx, dy, () => {
     ctx.save();
     ctx.translate(hand[0], hand[1] + breath);
@@ -178,6 +227,17 @@ export function playerFigure(r, p, x, y, alpha) {
 const CROUCH = {
   legs: [[-15, -9, -19, -3], [15, -12, 11, -3]], hand: [19, -27, 1.35], free: [-10, -22], sx: 1.02, sy: 0.64, lean: 0,
 };
+
+/** 휘두를 때 앞발을 내딛는다. step은 0..1이고 still은 멈춰 선 정도 */
+function lunge(from, step, still) {
+  const to = [[-9, -12, -13, -4], [16.5, -14, 18, -4]];
+  const t = step * still;
+  return from.map((leg, k) => {
+    const [kx, ky, fx, fy] = leg.map((v, i) => mix(v, to[k][i], t));
+    const up = k ? Math.sin(Math.PI * t) * 3.5 : 0; // 옮기는 동안만 든다
+    return [kx, ky - up * 0.6, fx, fy - up];
+  });
+}
 
 function legs({ ctx, look }, all) {
   all.forEach(([kx, ky, fx, fy], k) => {
@@ -457,9 +517,37 @@ function scarf({ ctx, grad, look, f }, flow, lift) {
   ctx.fill();
 }
 
+/** 두 걸음(한 바퀴)에 나아가는 거리 */
+const STRIDE = 50;
+
+/**
+ * 서 있거나 걷는 자세. 때가 아니라 자리로 다리를 움직여, 디딘 발이 어느 속도에서도 바닥에서 밀리지 않는다.
+ * 뒤로 걸으면 저절로 거꾸로 돈다.
+ */
+function walkPose(p) {
+  const go = p.stun > 0 ? 0 : smooth(clamp((Math.abs(p.vx) - 10) / 70)); // 0은 선 자세
+  const turn = (p.x * p.facing) / STRIDE;
+  const leg = (x, shift) => {
+    const t = turn + shift - Math.floor(turn + shift);
+    // 앞 절반은 디딘 채 뒤로 밀리고, 뒤 절반은 들어서 앞으로 옮긴다
+    const u = t * 2 - 1;
+    const at = t < 0.5 ? 1 - t * 4 : -Math.cos(Math.PI * u);
+    const up = t < 0.5 ? 0 : Math.sin(Math.PI * u);
+    return [x + go * (at * 7 + up * 3), -13 - go * up * 3, x + go * at * (STRIDE / 4), -4 - go * up * 6];
+  };
+  const swing = Math.cos(turn * TAU) * go; // 팔은 다리와 반대로 흔든다
+  return {
+    legs: [leg(mix(-6, -3, go), 0.5), leg(mix(6, 3, go), 0)],
+    hand: [15 - swing * 2, -29 - Math.abs(swing) * 0.6, 0.9 + swing * 0.06], free: [-12 + swing * 6, -27],
+    sx: 1, sy: 1, lean: 0.05 * go * Math.sign(p.vx * p.facing),
+    bob: -0.9 * go * (1 - Math.cos(turn * TAU * 2)), still: 1 - go,
+  };
+}
+
 /**
  * 점프 상태에 따른 자세.
- * legs: 다리마다 [무릎x, 무릎y, 발x, 발y], hand/free: 검을 든 손과 빈손, sx/sy: 늘어남
+ * legs: 다리마다 [무릎x, 무릎y, 발x, 발y], hand/free: 검을 든 손과 빈손, sx/sy: 늘어남,
+ * bob: 상체의 오르내림, still: 멈춰 서 있는 정도(있으면 휘두를 때 발을 내딛는다)
  */
 export function bodyPose(r, p) {
   const { f } = r;
@@ -469,9 +557,11 @@ export function bodyPose(r, p) {
       const q = 1 - landed / 9; // 무릎을 굽히며 착지
       return { legs: [[-14, -14, -11, -3], [14, -14, 11, -3]], hand: [19, -24, 1.5], free: [-17, -26], sx: 1 + 0.16 * q, sy: 1 - 0.24 * q, lean: 0.1 * q };
     }
-    const step = Math.abs(p.vx) > 20 ? Math.sin(f * 0.32) : 0;
-    const leg = (x, s) => [x + s * 6, -13, x + s * 11, -4 - Math.max(0, s) * 5];
-    return { legs: [leg(-6, -step), leg(6, step)], hand: [15, -29, 0.9], free: [-12 + step * 6, -27], sx: 1, sy: 1, lean: 0 };
+    if (p.dash_left > 0) {
+      const way = Math.sign(p.dash_vx || p.facing) * p.facing; // 뒤로 대시하면 뒤로 기운다
+      return { legs: [[-13, -13, -20, -5], [13, -15, 17, -4]], hand: [16, -30, 1.1], free: [-17, -31], sx: 1, sy: 1, lean: 0.16 * way };
+    }
+    return walkPose(p);
   }
   if (f - r.upAt < 24 && p.vy > 0) {
     return { legs: [[-4, -12, -6, 3], [3, -12, 1, 1]], hand: [9, -64, 0.05], free: [-13, -24], sx: 0.9, sy: 1.12, lean: 0 };
@@ -491,21 +581,23 @@ export function bodyPose(r, p) {
   return { legs: [[-13, -15, -17, -3], [11, -13, 12, 0]], hand: [18, -55, 0.75], free: [-20, -56], sx: 0.98, sy: 1.03, lean: -0.08 };
 }
 
-/** 시전 중 검을 든 손: 뒤로 당김 → 앞으로 휘두름 → 잠깐 멈췄다가 원래 자세로. */
-export function swingPose(r, { skill, phase, left }, rest) {
+/** 시전 중의 두 손과 앞발: 뒤로 당김 → 내딛으며 휘두름 → 잠깐 멈췄다가 원래 자세로. */
+export function swingPose(r, { skill, phase, left }, { hand, free }) {
   const def = r.cls.skills[skill];
   const back = [-13, -52, -1.25];
-  const front = [21, -31, 2.15];
+  const front = [21, -32, 1.95]; // 몸이 기울어도 칼끝이 바닥 위에 있다
+  const tucked = [6, -30];
+  const thrown = [-15, -32];
   const blend = (a, b, t) => a.map((v, i) => mix(v, b[i], t));
   const done = (total) => clamp(1 - left / Math.max(1, total));
   if (phase === 'startup') {
     const t = easeOut(done(def.startup));
-    return { hand: blend(rest, back, t), lean: -0.13 * t };
+    return { hand: blend(hand, back, t), free: blend(free, tucked, t), lean: -0.13 * t, step: 0 };
   }
   if (phase === 'active') {
     const t = easeOut(clamp((def.active - left + 1) / Math.min(5, Math.max(1, def.active))));
-    return { hand: blend(back, front, t), lean: mix(-0.13, 0.17, t) };
+    return { hand: blend(back, front, t), free: blend(tucked, thrown, t), lean: mix(-0.13, 0.17, t), step: t };
   }
   const t = smooth(clamp((done(def.recovery) - 0.3) / 0.7));
-  return { hand: blend(front, rest, t), lean: 0.17 * (1 - t) };
+  return { hand: blend(front, hand, t), free: blend(thrown, free, t), lean: 0.17 * (1 - t), step: 1 - t };
 }

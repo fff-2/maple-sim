@@ -167,7 +167,7 @@ function toBody(pose, [wx, wy]) {
  * 여러 겹의 그림을 한 장으로 합친 뒤 투명하게 얹는다. 그냥 투명하게 그리면 겹친 안쪽이 비친다.
  * 흐려지는 동안에만 쓰므로 절반 크기로 그려 비용을 줄인다.
  */
-function asOne(r, paint, alpha, after) {
+export function asOne(r, paint, alpha, after = null) {
   if (alpha <= 0) return;
   const { ctx } = r;
   const w = Math.ceil(r.canvas.width / 2);
@@ -183,7 +183,7 @@ function asOne(r, paint, alpha, after) {
   r.ctx = layer;
   try {
     paint();
-    after();
+    after?.();
   } finally {
     r.ctx = ctx;
   }

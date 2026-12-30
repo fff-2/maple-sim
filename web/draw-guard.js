@@ -156,7 +156,7 @@ export function prepareGuard() {
   crest();
   guardWord();
   missWord();
-  for (const name of ['soul', 'sigil', 'cut', 'flare']) sprite(name, 'spirit');
+  for (const name of ['sigil', 'cut', 'flare']) sprite(name, 'spirit');
 }
 
 /** 몸을 도는 방패 조각. side가 1이면 앞을 지나는 것만 그린다. */
@@ -268,25 +268,9 @@ export function drawSpiritBack(r, p, y) {
   const open = easeOut(clamp((r.f - r.guardFrom) / 12));
   veil(r, p.x, y - 36, 39 * open, 48 * open, 0.8);
   r.ctx.globalAlpha = 0.5 * a;
-  r.ctx.fillStyle = '#0c1a44';
+  r.ctx.fillStyle = '#141a30';
   r.ctx.fill();
   r.ctx.globalAlpha = 1;
-  spirits(r, p.x, y, a, -1);
-}
-
-/** 곁을 맴도는 작은 넋 둘 */
-function spirits(r, x, y, a, side) {
-  const { ctx, f } = r;
-  for (const k of [0, 1]) {
-    const q = f * 0.06 + k * Math.PI;
-    if (Math.sin(q) * side < 0) continue;
-    ctx.save();
-    ctx.translate(x + Math.cos(q) * 46, y - 34 - k * 14 + Math.sin(q) * 9);
-    ctx.scale(Math.sin(q) > 0 ? -1 : 1, 1);
-    ctx.globalAlpha = clamp(0.8 * a);
-    ctx.drawImage(sprite('soul', 'spirit'), -38, -11, 56, 22);
-    ctx.restore();
-  }
 }
 
 export function drawSpirit(r, p, y) {
@@ -296,7 +280,7 @@ export function drawSpirit(r, p, y) {
   const [, mid, light] = PALETTES.spirit;
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  for (const [k, [s, color, w, q]] of [[1.14, mid, 6, 0.28], [1, mid, 3, 0.6], [0.95, light, 1.1, 0.5]].entries()) {
+  for (const [k, [s, color, w, q]] of [[1.14, mid, 4, 0.2], [1, mid, 3, 0.6], [0.95, light, 1.1, 0.5]].entries()) {
     veil(r, p.x, y - 36, 39 * s * open, 48 * s * open, k * 0.8);
     if (k === 1) {
       ctx.globalAlpha = 0.13 * a;
@@ -315,7 +299,6 @@ export function drawSpirit(r, p, y) {
     r.streak(x, y - u * 118 + 9, x + 2, y - u * 118 - 9, 2.4, 0.75 * a * Math.sin(u * Math.PI), light);
   }
   ctx.restore();
-  spirits(r, p.x, y, a, 1);
   ctx.globalAlpha = 1;
 }
 
