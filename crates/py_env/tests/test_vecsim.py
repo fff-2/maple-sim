@@ -607,7 +607,7 @@ def test_look_ahead_does_not_advance_the_battle():
     mask = [s.reset_batch(3)[1] for s in sims][0]
     envs = np.array([6, 1, 1])
     a, b = (s.look_ahead(policy, envs, 20, 2, seed=5) for s in sims)
-    assert a.shape == (3, 15)
+    assert a.shape == (3, maple_sim.NUM_ACTIONS)
     assert np.array_equal(a, b)
     assert np.array_equal(np.isfinite(a), mask[envs])
     c, at, obs = sims[1].look_ahead_ends(policy, envs, 20, 2, seed=5)
