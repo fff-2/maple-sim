@@ -1229,18 +1229,14 @@ async function patternGuide() {
   await page.waitForFunction('window.__guide', null, { timeout: 10000 });
   await wait(300);
   const first = await guide(() => {
-    const canvas = document.getElementById('art');
-    const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
-    let lit = 0;
-    for (let i = 0; i < data.length; i += 400) if (data[i] + data[i + 1] + data[i + 2] > 200) lit++;
     return {
-      lit, scene: document.querySelector('.screen').getBoundingClientRect().width,
+      picture: document.getElementById('picture').naturalWidth, scene: document.querySelector('.screen').getBoundingClientRect().width,
       links: [...document.querySelectorAll('#overview [data-hash]')].map((b) => b.dataset.hash),
       ids: [...document.querySelectorAll('#list [data-hash]')].map((b) => b.dataset.hash),
       phases: document.querySelectorAll('#new-patterns > div').length,
     };
   });
-  check('도감: 첫 화면에 그림과 규칙이 나온다', first.lit > 200 && first.scene === 0 && first.phases === 4, first.lit);
+  check('도감: 첫 화면에 그림과 규칙이 나온다', first.picture > 0 && first.scene === 0 && first.phases === 4, `${first.picture}px`);
   check('도감: 첫 화면의 링크가 모두 있는 패턴이다', first.links.every((id) => first.ids.includes(id)) && first.ids.every((id) => first.links.includes(id)));
   await page.click('.flow [data-hash="altar"]');
   await wait(60);
@@ -1306,15 +1302,16 @@ async function jobGuide() {
   await page.waitForFunction('window.__guide', null, { timeout: 10000 });
   for (const job of ['basic', 'adele']) {
     await page.click(`#jobs [data-job="${job}"]`);
-    await wait(100);
+    await wait(400);
     const first = await guide(() => ({
       name: document.getElementById('job-name').textContent,
       traits: document.querySelectorAll('#traits > div').length,
+      picture: document.getElementById('picture').naturalWidth,
       list: [...document.querySelectorAll('#list [data-hash]')].map((b) => b.dataset.hash),
       tiles: [...document.querySelectorAll('#skill-groups [data-hash]')].map((b) => b.dataset.hash),
       links: [...document.querySelectorAll('#traits [data-hash]')].map((b) => b.dataset.hash),
     }));
-    check(`직업 도감(${job}): 소개`, first.name && first.traits >= 2 && first.links.every((h) => first.list.includes(h)) && first.tiles.join() === first.list.join(), `${first.list.length}개`);
+    check(`직업 도감(${job}): 소개`, first.name && first.picture > 0 && first.traits >= 2 && first.links.every((h) => first.list.includes(h)) && first.tiles.join() === first.list.join(), `${first.list.length}개`);
     const bad = [];
     for (const hash of first.list) {
       await page.click(`#list [data-hash="${hash}"]`);

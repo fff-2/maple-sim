@@ -66,7 +66,17 @@ nav button[aria-current] { background: var(--field-lit); box-shadow: inset 2px 0
 #overview { grid-column: 2 / -1; display: grid; gap: 40px; min-width: 0; }
 .hero { display: grid; align-content: end; min-height: min(56vh, 460px); }
 /* 그림은 목록과 머리글 뒤까지 화면 폭을 채우고 가장자리에서 배경으로 사라진다 */
-#art { position: absolute; z-index: -1; inset: 0 0 auto; width: 100%; height: calc(min(56vh, 460px) + 100px); }
+.art {
+  position: absolute; z-index: -1; top: 0; right: max(0px, (100vw - 1920px) / 2); overflow: hidden;
+  width: min(100%, 1920px); height: calc(min(56vh, 460px) + 110px);
+  --side: linear-gradient(90deg, #0004, #000a 26%, #000 48%);
+  mask: linear-gradient(#000 58%, #0000), var(--side);
+  mask-composite: intersect;
+}
+.art > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+#picture { object-fit: cover; object-position: 50% 4%; transform-origin: 68% 40%; animation: breathe 16s ease-in-out infinite alternate; }
+#picture:not([src]) { visibility: hidden; }
+@keyframes breathe { to { transform: scale(1.025); } }
 .hero-text { max-width: 430px; text-shadow: 0 1px 12px var(--bg), 0 0 3px var(--bg); }
 .hero h2 { font-size: 52px; line-height: 1.15; letter-spacing: -.01em; }
 .lead { margin-top: 10px; font-size: 17px; line-height: 1.6; }
@@ -213,13 +223,17 @@ aside h3 { margin-bottom: 6px; font-size: 13px; font-weight: 400; color: var(--d
   .page { grid-template-columns: 210px minmax(0, 1fr) 380px; gap: 44px; padding-inline: 40px; }
   header { padding-inline: 40px; }
   h2 { font-size: 36px; }
-  .hero, #art { --tall: min(58vh, 620px); }
+  .hero, .art { --tall: min(58vh, 620px); }
   .hero { min-height: var(--tall); }
-  #art { height: calc(var(--tall) + 110px); }
+  .art { height: calc(var(--tall) + 120px); }
   .hero-text { max-width: 540px; }
   .hero h2 { font-size: 68px; }
   .lead { font-size: 19px; }
   #dodge { font-size: 19px; }
+}
+/* 그림보다 넓은 창에서는 오른쪽 끝도 배경으로 사라지게 한다 */
+@media (min-width: 1921px) {
+  .art { --side: linear-gradient(90deg, #0004, #000a 26%, #000 48% 88%, #0000); }
 }
 /* 옆에 설명을 둘 자리가 없으면 아래로 내린다 */
 @media (max-width: 1080px) {
@@ -261,7 +275,8 @@ aside h3 { margin-bottom: 6px; font-size: 13px; font-weight: 400; color: var(--d
   .intro { flex: none; align-self: end; }
   #overview { gap: 34px; }
   .hero { min-height: 400px; margin-top: -14px; position: relative; }
-  #art { inset: 0 -16px auto; width: calc(100% + 32px); height: 100%; }
+  .art { inset: 0 -16px auto; width: auto; height: 100%; --side: linear-gradient(#000, #000); mask-image: linear-gradient(#000 38%, #0005 78%, #0000), var(--side); }
+  #picture { object-position: 92% 0; }
   .hero h2 { font-size: 38px; }
   .lead { font-size: 16px; }
   /* 흐름은 위에서 아래로 */
@@ -304,5 +319,5 @@ aside h3 { margin-bottom: 6px; font-size: 13px; font-weight: 400; color: var(--d
   #dodge { gap: 4px; font-size: 15px; line-height: 1.4; }
 }
 @media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; }
+  * { transition: none !important; animation: none !important; }
 }

@@ -1,16 +1,16 @@
 // 직업 도감. 스킬 하나만 쓰는 장면을 시뮬레이터로 되풀이해 보여준다.
 // 장면과 소개 글은 jobs-data.js, 스킬 설명은 skill-text.js, 수치는 skill-facts.js에 있다.
-import { drawAdeleArt, drawBasicArt } from './art-jobs.js';
 import { iconOf, layoutFor } from './classes.js';
 import { $, element, factList, listGroup, openGuide, statList } from './guide.js';
 import { keyLabel } from './input.js';
 import { JOBS } from './jobs-data.js';
+import { motes } from './motes.js';
 import { cooldownOf, factsOf, seconds } from './skill-facts.js';
 import { textOf } from './skill-text.js';
 
 const ART = {
-  basic: [drawBasicArt, '월식을 바라보고 선 검사의 뒷모습'],
-  adele: [drawAdeleArt, '하늘색 에테르 검 여러 자루를 등 뒤에 띄운 아델'],
+  basic: ['./art/basic.webp', '검을 어깨에 걸치고 돌아보는 갈색 머리의 검사', motes(['#ffe2a8', '#ffab4a'])],
+  adele: ['./art/adele.webp', '푸른 검을 앞에 세우고 등 뒤에 에테르 검 여섯 자루를 띄운 은발의 기사', motes(['#dff6ff', '#4fb8ff'])],
 };
 
 openGuide((defs) => {
@@ -102,8 +102,9 @@ openGuide((defs) => {
     plays: {},
     overview() {
       document.title = `${classDef.name} - 직업 도감`;
-      const [draw, label] = ART[job.id];
-      $('art').setAttribute('aria-label', label);
+      const [src, label, draw] = ART[job.id];
+      if ($('picture').getAttribute('src') !== src) $('picture').src = src;
+      $('picture').alt = label;
       return draw;
     },
 

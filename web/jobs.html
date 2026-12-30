@@ -24,7 +24,7 @@
 
     <article id="overview" hidden>
       <div class="hero">
-        <canvas id="art" role="img"></canvas>
+        <div class="art"><img id="picture" alt="" fetchpriority="high"><canvas id="art" aria-hidden="true"></canvas></div>
         <div class="hero-text">
           <h2 id="job-name"></h2>
           <p class="job-title" id="job-title"></p>
@@ -41,6 +41,7 @@
         <p class="muted">스킬을 누르면 쓰는 모습과 설명이 나옵니다.</p>
         <div class="skill-groups" id="skill-groups"></div>
       </section>
+      <p class="muted">그림은 생성형 AI로 만들었습니다.</p>
     </article>
 
     <main>
