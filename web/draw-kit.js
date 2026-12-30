@@ -44,3 +44,25 @@ export function track(keys, t) {
   const [u2, u3] = [u * u, u * u * u];
   return (2 * u3 - 3 * u2 + 1) * v0 + (u3 - 2 * u2 + u) * d * slope(i) + (3 * u2 - 2 * u3) * v1 + (u3 - u2) * d * slope(i + 1);
 }
+
+/** 두 마디 팔의 팔꿈치 */
+export const elbow = (x0, y0, x1, y1) => [(x0 + x1) / 2 - (y1 - y0) * 0.16, (y0 + y1) / 2 + Math.abs(x1 - x0) * 0.16 + 5];
+
+/** 양 끝의 굵기가 다른 둥근 막대를 지금 경로에 더한다. */
+export function taper(ctx, x0, y0, w0, x1, y1, w1) {
+  const a = Math.atan2(y1 - y0, x1 - x0) + Math.PI / 2;
+  ctx.moveTo(x0 + Math.cos(a) * w0 * 0.5, y0 + Math.sin(a) * w0 * 0.5);
+  ctx.arc(x0, y0, w0 / 2, a, a + Math.PI);
+  ctx.arc(x1, y1, w1 / 2, a + Math.PI, a + TAU);
+  ctx.closePath();
+}
+
+/** 휘어진 가닥을 지금 경로에 더한다. w0로 시작해 가운데 폭이 w이고 끝은 뾰족하다. */
+export function ribbon(ctx, [x0, y0, ax, ay, bx, by, x1, y1], w0, w) {
+  const l = 2 * (Math.hypot(x1 - x0, y1 - y0) || 1);
+  const [nx, ny] = [(y0 - y1) / l, (x1 - x0) / l];
+  ctx.moveTo(x0 + nx * w0, y0 + ny * w0);
+  ctx.bezierCurveTo(ax + nx * w, ay + ny * w, bx + nx * w, by + ny * w, x1, y1);
+  ctx.bezierCurveTo(bx - nx * w, by - ny * w, ax - nx * w, ay - ny * w, x0 - nx * w0, y0 - ny * w0);
+  ctx.closePath();
+}

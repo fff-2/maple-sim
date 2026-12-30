@@ -1,0 +1,558 @@
+// 진 힐라의 몸과 낫. 발이 원점이고 오른쪽을 보며, 키는 관까지 약 230이다.
+import { elbow, mix, rad, ribbon, taper, TAU } from './draw-kit.js';
+import { cloak, greatScythe, hood } from './draw-reaper.js';
+
+/** 평소에 드는 낫의 크기. 영혼베기 때는 같은 낫이 커진다 */
+const SCYTHE_SCALE = 0.55;
+const GOLD = '#d9ab55';
+
+export function bossGradients(lin) {
+  return {
+    hairBack: lin(10, -200, -100, -10, '#8f1230', '#5a0a22', '#26040f'),
+    hair: lin(20, -204, -92, -10, '#ff6a72', '#cf1c38', '#7a0c26', '#3a0614'),
+    gown: lin(-58, -20, 46, -70, '#1a0a24', '#3b1846', '#5d2c62', '#2c1238'),
+    lining: lin(0, -110, 0, 4, '#8e1734', '#4d0b20', '#22040f'),
+    corset: lin(-20, -140, 24, -136, '#1e0b26', '#54265a', '#6d3468', '#2a1032'),
+    flesh: lin(-10, -176, 24, -188, '#b98488', '#e6c4bd', '#fbe9e0'),
+    sleeve: lin(0, -160, 0, -60, '#8a4688', '#5a2a62', '#351442'),
+    bone: lin(0, -236, 0, -200, '#fff8e2', '#d9c9a0', '#8a6c4c'),
+  };
+}
+
+/**
+ * pose: 낫을 쥔 손(hx, hy)과 자루 각도(a), 맞아서 번쩍이는 정도(flinch),
+ * 영혼베기 때 두건과 망토를 두른 정도(grow)와 머리카락이 쏠리는 정도(flow)
+ */
+export function bossFigure(r, pose, time, charging, bound) {
+  const { ctx } = r;
+  const flow = pose.flow ?? 0;
+  const flinch = pose.flinch ?? 0;
+  const look = {
+    sway: (k, amp) => Math.sin(time * 0.05 + k) * amp,
+    flow,
+    // 뒤에서 드는 붉은빛. 맞으면 밝아진다
+    rim: flinch > 0 ? `rgb(255,${Math.round(mix(96, 236, flinch))},${Math.round(mix(110, 200, flinch))})` : '#ff606e',
+    flinch,
+  };
+  ctx.lineJoin = 'round';
+  if (pose.grow > 0) cloak(ctx, pose.grow, time, pose.flow);
+  backHair(r, look);
+  if (!(pose.grow > 0.4)) collar(r, look); // 두건을 쓰면 가려진다
+  gown(r, look);
+  torso(r);
+  const [bx, by] = bound ? [-38, -96] : [11, -111];
+  arm(r, -13, -151, bx, by, null, true);
+  head(r, look, charging);
+  crown(r);
+  if (pose.grow > 0) hood(r, pose.grow, time, pose.flow);
+  if (pose.bare) return; // 낫과 앞쪽 팔은 부르는 쪽에서 그린다
+  scythe(r, pose, charging);
+  arm(r, 16, -150, pose.hx, pose.hy, pose.a, false);
+}
+
+// 뒷머리 가닥: [끝 x, 끝 y, 굽이, 폭]. 등을 따라 떨어지다가 끝에서 바깥으로 흐른다
+const LOCKS = [
+  [-124, -34, -10, 21], [-109, -10, 5, 25], [-90, -24, -5, 24], [-79, 1, 8, 25],
+  [-60, -17, -4, 24], [-45, -3, 5, 22], [-27, -26, 0, 19],
+];
+
+/** 등 뒤로 길게 흐르는 머리카락. 어두운 안쪽, 붉은 겉, 빛나는 결의 순서로 쌓는다. */
+function backHair({ ctx, grad }, { sway, flow, rim, flinch }) {
+  const lock = (i, dx, dy, w, root) => {
+    const [x, y, bend] = LOCKS[i];
+    const u = i / (LOCKS.length - 1); // 0 가장 바깥, 1 몸 쪽
+    const wave = sway(i * 0.9, 5);
+    const ex = x + dx + sway(i * 0.9 - 0.8, 9) + flow * 40;
+    const ey = y + dy + sway(i * 1.3, 4) - Math.abs(flow) * 10;
+    ribbon(ctx, [
+      mix(-10, 2, u) + dx * 0.25, -196 + dx * 0.1, mix(-54, -20, u) + bend + dx, -170,
+      mix(-40, -14, u) - bend + wave + dx + flow * 16, -74 + dy, ex, ey,
+    ], root, w);
+  };
+  ctx.beginPath();
+  LOCKS.forEach((l, i) => lock(i, 0, 0, l[3] * 1.35, 20));
+  ctx.strokeStyle = rim;
+  ctx.lineWidth = 3 + flinch * 4;
+  ctx.stroke();
+  ctx.fillStyle = grad.hairBack;
+  ctx.fill();
+  // 겉 가닥은 두 겹으로 나눠, 앞 가닥이 뒤 가닥에 그늘을 드리운다
+  for (const odd of [1, 0]) {
+    ctx.beginPath();
+    LOCKS.forEach((l, i) => i % 2 === odd && lock(i, 1, -3, l[3], 12));
+    ctx.strokeStyle = 'rgba(44,3,16,.75)';
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    ctx.fillStyle = grad.hair;
+    ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(66,4,22,.5)';
+  ctx.beginPath();
+  LOCKS.forEach((l, i) => lock(i, 6, -10, 3.4, 0.5));
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,168,152,.6)';
+  ctx.beginPath();
+  LOCKS.forEach((l, i) => i % 3 !== 2 && lock(i, i ? -4 : 5, i ? -22 : -4, 2.3, 0.5));
+  ctx.fill();
+}
+
+/** 목 뒤로 세운 깃 */
+function collar({ ctx, grad }, { rim }) {
+  ctx.fillStyle = grad.lining;
+  ctx.strokeStyle = GOLD;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(-16, -152);
+  ctx.quadraticCurveTo(-30, -172, -31, -194);
+  ctx.quadraticCurveTo(-14, -180, 2, -164);
+  ctx.quadraticCurveTo(20, -170, 37, -187);
+  ctx.quadraticCurveTo(35, -166, 23, -151);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = rim;
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  for (const [x, y] of [[-24, -184], [-16, -178], [29, -180], [23, -174]]) {
+    ctx.moveTo(x, y);
+    ctx.quadraticCurveTo(x * 0.6 + 2, y + 14, 3, -154);
+  }
+  ctx.globalAlpha *= 0.5;
+  ctx.stroke();
+  ctx.globalAlpha *= 2;
+}
+
+/** 드레스: 갈라진 겉치마 사이로 붉은 안치마가 보이고, 밑단은 해져 있다. */
+function gown({ ctx, grad }, { sway, rim, flinch }) {
+  const hem = [];
+  for (let i = 0; i <= 7; i++) hem.push([-68 + i * 18.6 + sway(i * 0.9 + 1, 4), (i % 2 ? -5 : 2) + Math.sin(i * 2.4) * 2]);
+  const skirt = (drop, grow) => {
+    ctx.beginPath();
+    ctx.moveTo(-13, -123);
+    ctx.bezierCurveTo(-30, -96, -50 - grow, -52, hem[0][0] - grow, hem[0][1] + drop);
+    for (let i = 1; i < hem.length; i++) {
+      const [[x0, y0], [x1, y1]] = [hem[i - 1], hem[i]];
+      // 찢긴 자락: 안쪽으로 파였다가 뾰족하게 떨어진다
+      ctx.quadraticCurveTo(x0 + 6, y0 - 13 + drop, mix(x0, x1, 0.6), mix(y0, y1, 0.5) - 15 + drop);
+      ctx.quadraticCurveTo(x1 - 4, y1 - 9 + drop, x1, y1 + drop);
+    }
+    ctx.bezierCurveTo(48 + grow, -52, 28, -96, 18, -123);
+    ctx.closePath();
+  };
+  ctx.fillStyle = grad.lining;
+  skirt(3, 2);
+  ctx.fill();
+  skirt(-2, 0);
+  ctx.strokeStyle = flinch > 0 ? rim : '#c0608f';
+  ctx.lineWidth = 2.4 + flinch * 3;
+  ctx.stroke();
+  ctx.fillStyle = grad.gown;
+  ctx.fill();
+
+  // 주름: 허리에서 퍼지는 어두운 골과 밝은 결
+  const fold = (x, w) => ribbon(ctx, [x * 0.2, -116, x * 0.36, -90, x * 0.74, -52, x + sway(x, 3), -13], 1, w);
+  ctx.fillStyle = 'rgba(9,2,15,.6)';
+  ctx.beginPath();
+  for (const x of [-54, -40, -25, 40]) fold(x, 9);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(224,150,214,.3)';
+  ctx.beginPath();
+  for (const x of [-47, -32, -17, 34, 48]) fold(x, 4);
+  ctx.fill();
+
+  // 앞트임: 붉은 안감과 금빛 단
+  const [l, m] = [sway(2, 3) - 9, sway(2.4, 3) + 25];
+  ctx.fillStyle = grad.lining;
+  ctx.beginPath();
+  ctx.moveTo(2, -116);
+  ctx.quadraticCurveTo(-1, -62, l, -14);
+  ctx.quadraticCurveTo(l + 9, -22, (l + m) / 2, -9);
+  ctx.quadraticCurveTo(m - 8, -22, m, -13);
+  ctx.quadraticCurveTo(13, -62, 4, -116);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(20,2,10,.55)';
+  ctx.beginPath();
+  ribbon(ctx, [3, -112, 4, -80, 5, -50, (l + m) / 2 + 2, -12], 1, 7);
+  ctx.fill();
+  ctx.strokeStyle = GOLD;
+  ctx.lineWidth = 1.7;
+  ctx.beginPath();
+  ctx.moveTo(2, -116);
+  ctx.quadraticCurveTo(-1, -62, l, -14);
+  ctx.moveTo(4, -116);
+  ctx.quadraticCurveTo(13, -62, m, -13);
+  ctx.stroke();
+  // 단을 따라 놓은 자수
+  ctx.fillStyle = 'rgba(232,194,122,.75)';
+  ctx.beginPath();
+  for (let k = 1; k < 6; k++) {
+    const u = k / 6;
+    const y = mix(-112, -18, u);
+    for (const x of [mix(1, l, u * u) - 4.5, mix(5, m, u * u) + 4.5]) {
+      ctx.moveTo(x, y - 3);
+      ctx.lineTo(x + 1.6, y);
+      ctx.lineTo(x, y + 3);
+      ctx.lineTo(x - 1.6, y);
+    }
+  }
+  ctx.fill();
+
+  // 허리에 늘어뜨린 사슬
+  ctx.strokeStyle = '#b98a45';
+  ctx.lineWidth = 1.3;
+  ctx.setLineDash([2.6, 1.5]);
+  ctx.beginPath();
+  ctx.moveTo(-13, -119);
+  ctx.quadraticCurveTo(-20, -94 + sway(0, 1.5), 3, -114);
+  ctx.moveTo(4, -114);
+  ctx.quadraticCurveTo(20, -98 + sway(1, 1.5), 17, -119);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+/** 코르셋과 목, 어깨 */
+function torso({ ctx, grad }) {
+  // 목과 가슴 위
+  ctx.fillStyle = grad.flesh;
+  ctx.beginPath();
+  ctx.moveTo(-1, -176);
+  ctx.quadraticCurveTo(-1, -163, -17, -156);
+  ctx.quadraticCurveTo(-19, -146, -12, -140);
+  ctx.lineTo(17, -140);
+  ctx.quadraticCurveTo(25, -148, 23, -156);
+  ctx.quadraticCurveTo(12, -161, 11, -174);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(96,30,52,.45)'; // 턱 밑 그늘
+  ctx.beginPath();
+  ctx.moveTo(-1, -175);
+  ctx.quadraticCurveTo(8, -162, 11, -169);
+  ctx.lineTo(11, -175);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(130,60,76,.5)'; // 쇄골
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(-11, -154);
+  ctx.quadraticCurveTo(-3, -153, 2, -150);
+  ctx.moveTo(19, -154);
+  ctx.quadraticCurveTo(11, -154, 7, -150);
+  ctx.stroke();
+
+  ctx.fillStyle = grad.corset;
+  ctx.beginPath();
+  ctx.moveTo(-14, -117);
+  ctx.quadraticCurveTo(-13, -132, -18, -148);
+  ctx.quadraticCurveTo(-7, -153, 3, -143);
+  ctx.quadraticCurveTo(13, -154, 23, -148);
+  ctx.quadraticCurveTo(24, -132, 18, -117);
+  ctx.quadraticCurveTo(2, -111, -14, -117);
+  ctx.fill();
+  ctx.strokeStyle = GOLD;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(-18, -148);
+  ctx.quadraticCurveTo(-7, -153, 3, -143);
+  ctx.quadraticCurveTo(13, -154, 23, -148);
+  ctx.stroke();
+  // 코르셋의 뼈대와 끈
+  ctx.strokeStyle = 'rgba(12,3,18,.5)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  for (const x of [-11, -5, 12, 18]) {
+    ctx.moveTo(x, -146);
+    ctx.quadraticCurveTo(x * 0.75, -130, x * 0.86, -116);
+  }
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(240,206,130,.85)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let k = 0; k < 5; k++) {
+    ctx.moveTo(-0.5, -139 + k * 4);
+    ctx.lineTo(7, -136 + k * 4);
+    ctx.moveTo(7, -139 + k * 4);
+    ctx.lineTo(-0.5, -136 + k * 4);
+  }
+  ctx.stroke();
+
+  // 허리띠와 보석
+  ctx.strokeStyle = '#6b4622';
+  ctx.lineWidth = 5.5;
+  ctx.beginPath();
+  ctx.moveTo(-14, -119);
+  ctx.quadraticCurveTo(2, -112.5, 18, -119);
+  ctx.stroke();
+  ctx.strokeStyle = '#ecc674';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-14, -120.5);
+  ctx.quadraticCurveTo(2, -114, 18, -120.5);
+  ctx.stroke();
+  gem(ctx, 3, -115.5, 4.2);
+  // 목걸이
+  ctx.fillStyle = '#1c0816';
+  ctx.beginPath();
+  ctx.moveTo(-2, -168);
+  ctx.quadraticCurveTo(5, -164, 11, -167);
+  ctx.lineTo(11.5, -163.5);
+  ctx.quadraticCurveTo(4, -160, -3, -164);
+  ctx.fill();
+  gem(ctx, 5.5, -158.5, 2.9);
+}
+
+function gem(ctx, x, y, size) {
+  ctx.fillStyle = GOLD;
+  ctx.beginPath();
+  ctx.arc(x, y, size, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = '#d0142c';
+  ctx.beginPath();
+  ctx.arc(x, y, size * 0.7, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = '#ffc4bd';
+  ctx.beginPath();
+  ctx.arc(x + size * 0.2, y - size * 0.25, size * 0.24, 0, TAU);
+  ctx.fill();
+}
+
+function head({ ctx, grad }, { sway, flow }, charging) {
+  // 비스듬히 본 얼굴: 이마, 코, 입술, 턱이 이어지는 옆선
+  ctx.fillStyle = grad.flesh;
+  ctx.beginPath();
+  ctx.moveTo(-6, -196);
+  ctx.quadraticCurveTo(6, -208, 18, -201);
+  ctx.quadraticCurveTo(21.5, -196, 21, -191.5);
+  ctx.lineTo(24.4, -184.8);
+  ctx.quadraticCurveTo(24, -183, 21.6, -182.6);
+  ctx.quadraticCurveTo(23.4, -180, 21.4, -178);
+  ctx.quadraticCurveTo(22, -175.4, 19.8, -174.2);
+  ctx.quadraticCurveTo(19, -168, 13.5, -168);
+  ctx.quadraticCurveTo(5, -169.5, 0, -178);
+  ctx.quadraticCurveTo(-6, -184, -6, -196);
+  ctx.fill();
+  // 볼과 눈가의 그늘
+  ctx.fillStyle = 'rgba(140,50,76,.28)';
+  ctx.beginPath();
+  ctx.moveTo(0, -186);
+  ctx.quadraticCurveTo(9, -181, 14, -170);
+  ctx.quadraticCurveTo(4, -169, -2, -181);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(92,14,48,.6)';
+  ctx.beginPath();
+  ctx.moveTo(5.5, -187.5);
+  ctx.quadraticCurveTo(11, -194.5, 20, -190.5);
+  ctx.quadraticCurveTo(16, -184.5, 9.5, -185);
+  ctx.fill();
+  // 눈. 예고 중에는 노랗게 빛난다
+  ctx.fillStyle = charging ? '#fff3a8' : '#ffd6cf';
+  ctx.beginPath();
+  ctx.moveTo(8, -187.4);
+  ctx.quadraticCurveTo(13, -192.4, 18.8, -189.2);
+  ctx.quadraticCurveTo(15, -185, 8, -187.4);
+  ctx.fill();
+  ctx.fillStyle = charging ? '#ffc400' : '#ff1f3d';
+  ctx.beginPath();
+  ctx.arc(14.4, -188.5, 2.3, 0, TAU);
+  ctx.fill();
+  ctx.strokeStyle = '#2a0614';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 1.7;
+  ctx.beginPath();
+  ctx.moveTo(4.5, -188.5);
+  ctx.quadraticCurveTo(12, -193.8, 19.4, -189.6);
+  ctx.stroke();
+  ctx.strokeStyle = '#7a1028';
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.moveTo(6.5, -194);
+  ctx.quadraticCurveTo(13, -198, 19.6, -193.4);
+  ctx.stroke();
+  // 입술
+  ctx.fillStyle = '#9c1732';
+  ctx.beginPath();
+  ctx.moveTo(14.6, -178.6);
+  ctx.quadraticCurveTo(19, -181.4, 22.4, -179.6);
+  ctx.quadraticCurveTo(20.5, -175.4, 14.6, -178.6);
+  ctx.fill();
+  ctx.lineCap = 'butt';
+
+  // 앞머리: 이마에서 갈라져 뺨과 어깨 앞으로 흐른다
+  const s = sway(2, 3) + flow * 8;
+  ctx.fillStyle = grad.hairBack;
+  ctx.beginPath();
+  ribbon(ctx, [-6, -200, -20, -186, -18, -160, -14 + s, -126], 16, 16);
+  ctx.fill();
+  ctx.fillStyle = grad.hair;
+  ctx.beginPath();
+  ctx.moveTo(20.5, -196);
+  ctx.quadraticCurveTo(18, -211, 1, -211);
+  ctx.quadraticCurveTo(-20, -209, -20, -184);
+  ctx.quadraticCurveTo(-21, -168, -13, -154);
+  ctx.quadraticCurveTo(-11, -172, -3, -181);
+  ctx.quadraticCurveTo(1, -193, 12, -200);
+  ctx.quadraticCurveTo(17, -200, 20.5, -196);
+  ctx.fill();
+  ctx.beginPath();
+  ribbon(ctx, [-5, -190, -12, -172, -5, -152, -9 + s, -131], 9, 9);
+  ribbon(ctx, [13, -204, 22, -202, 24, -192, 21.5 + s * 0.2, -181], 6, 5);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,190,174,.7)';
+  ctx.beginPath();
+  ribbon(ctx, [8, -207, -8, -207, -15, -192, -14, -172], 1, 3.6);
+  ribbon(ctx, [2, -203, -7, -198, -9, -186, -10, -174], 1, 2);
+  ribbon(ctx, [-6, -184, -11, -170, -6, -154, -9 + s, -138], 1, 2);
+  ctx.fill();
+}
+
+/** 뼈로 만든 관 */
+function crown({ ctx, grad }) {
+  for (const [x, h, w, bend] of [[-12, 17, 4.2, -5], [-3, 23, 4.6, -3], [6, 30, 5, 1], [14, 20, 4.2, 4], [20, 12, 3, 5]]) {
+    const y = -203 - Math.cos(x * 0.09) * 3;
+    ctx.fillStyle = grad.bone;
+    ctx.strokeStyle = '#4c3024';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(x - w, y + 1);
+    ctx.quadraticCurveTo(x - w * 0.6, y - h * 0.5, x + bend, y - h);
+    ctx.quadraticCurveTo(x + w * 0.9, y - h * 0.45, x + w, y + 1);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(92,52,44,.5)'; // 그늘진 면
+    ctx.beginPath();
+    ctx.moveTo(x - w, y + 1);
+    ctx.quadraticCurveTo(x - w * 0.6, y - h * 0.5, x + bend, y - h);
+    ctx.quadraticCurveTo(x - w * 0.1, y - h * 0.4, x - w * 0.1, y + 1);
+    ctx.fill();
+  }
+  ctx.strokeStyle = '#5a3a20';
+  ctx.lineWidth = 5;
+  const band = () => {
+    ctx.beginPath();
+    ctx.moveTo(-17, -200);
+    ctx.quadraticCurveTo(4, -210, 22.5, -201);
+    ctx.stroke();
+  };
+  band();
+  ctx.strokeStyle = '#f0cd80';
+  ctx.lineWidth = 2.4;
+  band();
+  gem(ctx, 6, -205.5, 2.8);
+  gem(ctx, -7, -204.5, 1.9);
+  gem(ctx, 17, -203.6, 1.9);
+}
+
+/** 팔. 낫을 쥔 쪽(grip은 자루의 각도)은 손가락이 자루를 감싼다. */
+function arm(r, x0, y0, x1, y1, grip, far) {
+  const { ctx, grad, f } = r;
+  const [mx, my] = elbow(x0, y0, x1, y1);
+  const [wx, wy] = [mix(mx, x1, 0.62), mix(my, y1, 0.62)]; // 소매 끝
+  const skin = far ? '#b98a8c' : '#efd2c8';
+  ctx.fillStyle = skin;
+  ctx.beginPath();
+  taper(ctx, mx, my, 8, x1, y1, 5);
+  ctx.fill();
+  // 늘어지는 소매의 안감
+  const hang = 25 + Math.sin(f * 0.06) * 2;
+  const low = Math.max(my, wy) + hang;
+  ctx.fillStyle = grad.lining;
+  ctx.beginPath();
+  ctx.moveTo(wx, wy - 6);
+  ctx.quadraticCurveTo(wx + 5, wy + 6, mix(mx, wx, 0.72), low + 2);
+  ctx.quadraticCurveTo(mx, my + 12, mx, my);
+  ctx.fill();
+  // 겉소매
+  ctx.fillStyle = far ? '#2c1236' : grad.sleeve;
+  ctx.strokeStyle = far ? 'rgba(150,70,130,.5)' : '#c26a9a';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  taper(ctx, x0, y0, 13, mx, my, 10);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(mx + (my - y0) * 0.02, my - 5);
+  ctx.quadraticCurveTo(mix(mx, wx, 0.5), mix(my, wy, 0.5) - 7, wx, wy - 6);
+  ctx.quadraticCurveTo(wx - 5, wy + 8, mix(mx, wx, 0.45) - 3, low);
+  ctx.quadraticCurveTo(mx - 7, my + 14, mx - 5, my + 1);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = far ? '#8a6434' : GOLD; // 소매 끝의 금빛 단
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(wx, wy - 6);
+  ctx.quadraticCurveTo(wx - 5, wy + 8, mix(mx, wx, 0.45) - 3, low);
+  ctx.stroke();
+
+  ctx.save();
+  ctx.translate(x1, y1);
+  if (grip === null) {
+    ctx.rotate(Math.atan2(y1 - my, x1 - mx));
+    ctx.fillStyle = skin;
+    ctx.beginPath();
+    taper(ctx, -2, 0, 6.5, 4, 0.5, 5);
+    for (const [y, l] of [[-2, 9], [0, 10.5], [2, 9]]) taper(ctx, 3, y, 2.4, l, y * 1.5, 1.4);
+    ctx.fill();
+  } else {
+    ctx.rotate(rad(grip));
+    ctx.fillStyle = skin;
+    ctx.beginPath();
+    taper(ctx, -4, 0, 9.5, 4, 0, 9);
+    ctx.fill();
+    // 자루를 감싼 손가락과 붉은 손톱
+    for (let k = 0; k < 4; k++) {
+      const x = -4.8 + k * 3.2;
+      ctx.fillStyle = '#f7ded4';
+      ctx.beginPath();
+      taper(ctx, x, -4.6, 2.7, x + 0.4, 4.4, 2.3);
+      ctx.fill();
+      ctx.fillStyle = '#b01a34';
+      ctx.beginPath();
+      ctx.arc(x + 0.5, 5.2, 1.2, 0, TAU);
+      ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(120,50,66,.6)';
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    for (let k = 0; k < 3; k++) {
+      ctx.moveTo(-3.2 + k * 3.2, -5);
+      ctx.lineTo(-2.9 + k * 3.2, 4.6);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+  if (!far) shoulder(ctx, grad, x0, y0);
+}
+
+/** 어깨를 덮는 뼈 장식 */
+function shoulder(ctx, grad, x, y) {
+  ctx.fillStyle = '#d8c79e';
+  ctx.strokeStyle = '#4c3024';
+  ctx.lineWidth = 1;
+  for (const [dx, dy, tx, ty] of [[-5, -1, -12, -17], [1, -4, 1, -21], [6, -1, 14, -15]]) {
+    ctx.beginPath();
+    ctx.moveTo(x + dx - 3.6, y + dy);
+    ctx.quadraticCurveTo(x + dx - 3 + tx * 0.1, y + ty * 0.6, x + tx, y + ty);
+    ctx.quadraticCurveTo(x + dx + 3 + tx * 0.2, y + ty * 0.45, x + dx + 3.6, y + dy);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.fillStyle = grad.corset;
+  ctx.strokeStyle = GOLD;
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(x - 10, y + 5);
+  ctx.quadraticCurveTo(x - 9, y - 8, x + 1, y - 8);
+  ctx.quadraticCurveTo(x + 11, y - 7, x + 10, y + 6);
+  ctx.quadraticCurveTo(x, y + 1, x - 10, y + 5);
+  ctx.fill();
+  ctx.stroke();
+}
+
+/** 예고 중에는 날이 노랗게 달아오른다. */
+function scythe(r, pose, charging) {
+  const { ctx } = r;
+  ctx.save();
+  ctx.translate(pose.hx, pose.hy);
+  ctx.rotate(rad(pose.a));
+  ctx.scale(SCYTHE_SCALE, SCYTHE_SCALE);
+  if (charging) greatScythe(ctx, 1.6, '#ffe45e');
+  else greatScythe(ctx, 0.4);
+  ctx.restore();
+}

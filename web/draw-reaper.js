@@ -293,6 +293,21 @@ export function greatScythe(ctx, heat, edge = '#ff3b3f') {
     shaft();
     ctx.stroke();
   }
+  // 자루의 감개와 끝에 달린 쇠가시
+  ctx.lineWidth = 9;
+  for (const [x, color] of [[-60, '#8a6434'], [-22, '#6e1a2c'], [-12, '#6e1a2c'], [18, '#6e1a2c'], [28, '#6e1a2c'], [70, '#8a6434'], [REACH - 34, '#8a6434']]) {
+    ctx.strokeStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x - 1.5, 2.4);
+    ctx.lineTo(x + 1.5, 2);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#b9a9a0';
+  ctx.beginPath();
+  ctx.moveTo(-90, 2);
+  ctx.quadraticCurveTo(-104, 4, -122, 15);
+  ctx.quadraticCurveTo(-104, 14, -90, 14);
+  ctx.fill();
   // 날: 등은 굵게 휘고 끝은 뾰족하다
   const blade = () => {
     ctx.beginPath();
@@ -313,6 +328,29 @@ export function greatScythe(ctx, heat, edge = '#ff3b3f') {
   blade();
   ctx.stroke();
   ctx.fill();
+  // 날 가운데의 홈과 새긴 무늬
+  ctx.strokeStyle = 'rgba(40,16,34,.55)';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(REACH + 9, 12);
+  ctx.bezierCurveTo(REACH + 13, 78, REACH - 26, 132, REACH - 86, 170);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,.75)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(REACH + 5, 14);
+  ctx.bezierCurveTo(REACH + 9, 78, REACH - 30, 130, REACH - 86, 168);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(190,24,48,.8)';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  for (const [x, y, a] of [[18, 26, 0.1], [18, 46, 0.25], [13, 66, 0.45], [4, 86, 0.65], [-9, 104, 0.85]]) {
+    const [c, s] = [Math.cos(a) * 6, Math.sin(a) * 6];
+    ctx.moveTo(REACH + x - c, y - s);
+    ctx.lineTo(REACH + x + s * 0.8, y - c * 0.8);
+    ctx.lineTo(REACH + x + c, y + s);
+  }
+  ctx.stroke();
   // 날이 선 쪽의 핏빛
   const base = ctx.globalAlpha;
   ctx.strokeStyle = edge;
