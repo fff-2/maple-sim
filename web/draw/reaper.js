@@ -1,7 +1,7 @@
-// 영혼베기 연출: 보스가 어둠을 두르고 떠올라 큰 낫으로 맵을 벤다.
+// 영혼베기 연출: 보스가 새까만 그림자가 되어 떠올라 큰 낫으로 맵을 벤다.
 // 모든 그림을 낫까지 남은 프레임으로만 계산해, 배속과 일시정지, 되감기에서도 같은 모습이 나온다.
-import { crown } from './boss.js';
-import { clamp, easeOut, FLOOR, hash, makeCanvas, mix, rad, ribbon, smooth, still, sy, TAU, track } from './kit.js';
+import { clamp, FLOOR, hash, makeCanvas, mix, rad, smooth, still, sy, TAU, track } from './kit.js';
+import { dreadScythe, drawArms, drawMoon, drawShade } from './shade.js';
 
 /** 준비를 시작하는 때, 떠오르는 때, 흩어지기 시작하는 때, 끝나는 때. 0이 해골이 사라지는 프레임이다. */
 export const GATHER = -90;
@@ -23,9 +23,6 @@ const LIFT = [[RISE, 5], [-22, 108], [-10, 122], [0, 88], [10, 96], [END, 150]];
 const LEAN = [[RISE, 0], [-22, -12], [-10, -16], [-3, 9], [1, 20], [9, 21], [20, 13], [END, 11]];
 const HAND_X = [[RISE, 40], [-22, 4], [-10, -6], [-3, 30], [0, 46], [6, -2], [END, -4]];
 const HAND_Y = [[RISE, -104], [-22, -152], [-10, -157], [0, -126], [6, -118], [END, -116]];
-/** 망토와 머리카락이 쏠리는 정도. 몸보다 늦게 따라온다 */
-const FLOW = [[-14, 0], [-6, 0.5], [3, -1.3], [9, -1], [18, 0.6], [30, -0.15], [40, 0]];
-
 /** 낫 자루의 길이 (낫을 그리는 단위) */
 const REACH = 236;
 
@@ -39,8 +36,8 @@ export function reaperTime({ boss, gimmick }, def) {
 /** 떠올라 있는 동안인지 */
 export const rising = (t) => t !== null && t >= RISE;
 
-/** 어둠을 두른 정도 0..1 */
-export const shroud = (t) => (t === null ? 0 : smooth(clamp((t - GATHER) / (RISE - GATHER))));
+/** 베기 전에 배경이 어두워진 정도 0..1 */
+const shroud = (t) => (t === null ? 0 : smooth(clamp((t - GATHER) / (RISE - GATHER))));
 
 /** 배경만 어둡게 덮는다. 이 위에 그리는 예고선과 실은 오히려 더 잘 보인다. */
 export function drawVeil(r, t) {
@@ -71,7 +68,7 @@ function drawMark(r, x, a) {
 }
 
 /** 떠오를 때는 자리만 남기고, 끝나면 연기 속에서 돌아온다. 보스를 그릴 불투명도를 돌려준다. */
-export function drawReturn(r, boss, grow) {
+export function drawReturn(r, boss) {
   if (r.reaper !== null) {
     const up = clamp((r.reaper - RISE) / 10);
     if (up > 0) drawMark(r, boss.actor.x, up);
@@ -79,7 +76,7 @@ export function drawReturn(r, boss, grow) {
   }
   const guard = r.boss.gimmick?.scythe_guard ?? 0;
   const age = guard - boss.guard;
-  if (!(boss.guard > 0) || age >= RETURN || grow > 0) return 1;
+  if (!(boss.guard > 0) || age >= RETURN) return 1;
   const p = clamp(age / RETURN);
   for (let k = 0; k < 12; k++) {
     const q = hash(k) * TAU + p * 2;
@@ -111,59 +108,36 @@ export function poseAt(r, t, actor) {
   const [ta, a] = [rad(track(TILT, t)), rad(track(ANGLE, t))];
   const spin = (ux, uy) => [dir * size * (ux * Math.cos(ta) - uy * flat * Math.sin(ta)), size * (ux * Math.sin(ta) + uy * flat * Math.cos(ta))];
   const map = [...spin(Math.cos(a), Math.sin(a)), ...spin(-Math.sin(a), Math.cos(a)), ...hand];
-  return { dir, x, y, body, lean, hx, hy, map };
+  return { dir, x, y, body, lean, map };
 }
 
 const mix2 = (p, q, k) => [mix(p[0], q[0], k), mix(p[1], q[1], k)];
 export const put = ([a, b, c, d, e, f], x, y) => [a * x + c * y + e, b * x + d * y + f];
 
-/** 떠올라서 베고 흩어지는 보스 */
+/** 떠올라서 베고 흩어지는 보스. 붉은 달을 등져 새까만 그림자로만 보인다. */
 export function drawReaper(r, t, actor) {
   if (t === null || t < RISE) return;
   const pose = poseAt(r, t, actor);
   const gone = smooth(clamp((t - FADE) / (END - FADE)));
   const show = clamp((t - RISE) / 10) * (1 - smooth(clamp(gone * 2.6 - 1.6)));
-  drawEclipse(r, [pose.x, pose.y - 120 * pose.body], clamp((t - RISE) / 26) * (1 - smooth(clamp(gone * 1.5))));
+  drawMoon(r, t, pose, smooth(clamp((t - RISE - 4) / 22)) * (1 - smooth(clamp(gone * 1.7))));
   drawEmbers(r, t, pose);
   if (t < 0) drawSlash(r, t, actor);
   const figure = () => {
-    onBody(r, pose, () => r.bossFigure({ hx: 0, hy: 0, a: 0, grow: 1, bare: true, flow: track(FLOW, t) }, r.f, false, false));
+    drawShade(r, t, pose);
     if (t >= 0) drawSlash(r, t, actor);
     r.ctx.save();
     r.ctx.transform(...pose.map);
-    greatScythe(r, clamp((t + 30) / 16) * (1 - clamp((t - 14) / 30)));
+    dreadScythe(r, clamp((t + 30) / 16) * (1 - clamp((t - 14) / 30)));
     r.ctx.restore();
     // 소매와 손은 자루 위에 온다
-    onBody(r, pose, () => {
-      sleeve(r.ctx, -12, -152, ...toBody(pose, put(pose.map, -62 / (1 + 0.6 * clamp((t + 8) / 8)), 3)));
-      sleeve(r.ctx, 15, -152, pose.hx, pose.hy);
-    });
+    drawArms(r, t, pose, [put(pose.map, -66 / (1 + 0.25 * clamp((t + 8) / 8)), 3), [pose.map[4], pose.map[5]]]);
   };
   if (show < 1 || gone > 0) asOne(r, figure, show, () => erode(r, pose, gone));
   else figure();
 
   if (t < RISE + 18 || gone > 0) drawSmoke(r, t, pose, gone);
   drawGlint(r, t, pose);
-}
-
-/** 몸의 좌표(발이 원점, 오른쪽을 본다)에서 그린다. */
-function onBody(r, pose, paint) {
-  const { ctx } = r;
-  ctx.save();
-  ctx.translate(pose.x, pose.y);
-  ctx.scale(pose.dir * pose.body, pose.body);
-  ctx.rotate(pose.lean);
-  ctx.globalAlpha = 1;
-  paint();
-  ctx.restore();
-  ctx.globalAlpha = 1;
-}
-
-/** 월드의 점을 몸의 좌표로 옮긴다. */
-function toBody(pose, [wx, wy]) {
-  const [dx, dy] = [((wx - pose.x) * pose.dir) / pose.body, (wy - pose.y) / pose.body];
-  const [c, s] = [Math.cos(pose.lean), Math.sin(pose.lean)];
-  return [dx * c + dy * s, dy * c - dx * s];
 }
 
 /**
@@ -210,22 +184,6 @@ function erode(r, { x, y, body }, gone) {
     r.drawGlow('smoke', px, y - up * 230 * body, 60 + 190 * p, 1);
   }
   r.ctx.globalCompositeOperation = 'source-over';
-}
-
-/** 등 뒤에 뜨는 월식 */
-function drawEclipse(r, [x, y], a) {
-  if (a <= 0) return;
-  const { ctx } = r;
-  const R = 168;
-  const cy = y - 50;
-  r.drawGlow('red', x, cy, R * 2, 0.75 * a);
-  ctx.globalAlpha = a;
-  ctx.fillStyle = '#0a0410';
-  ctx.beginPath();
-  ctx.arc(x, cy, R, 0, TAU);
-  ctx.fill();
-  r.ellipse(x, cy, R, R, '#7d1426', 9, 0.6 * a);
-  r.ellipse(x, cy, R, R, '#ff6a5e', 2.5, 0.9 * a);
 }
 
 /** 벨 때까지는 낫으로 빨려 들고, 벤 뒤에는 흩날리는 불티 */
@@ -390,137 +348,6 @@ function paintScythe(ctx) {
   ctx.fill();
 }
 
-/** 넓게 퍼진 소매와 뼈만 남은 손 */
-function sleeve(ctx, x0, y0, x1, y1) {
-  const l = Math.hypot(x1 - x0, y1 - y0) || 1;
-  const [ux, uy] = [(x1 - x0) / l, (y1 - y0) / l];
-  const [nx, ny] = [-uy, ux];
-  const ex = x1 - ux * 9;
-  const ey = y1 - uy * 9;
-  ctx.lineJoin = ctx.lineCap = 'round';
-  // 어깨에서 손목으로 갈수록 넓어지고, 소맷자락은 아래로 처진다
-  const cloth = ctx.createLinearGradient(x0, y0, ex, ey);
-  cloth.addColorStop(0, '#1c0d1a');
-  cloth.addColorStop(1, '#43182f');
-  ctx.fillStyle = cloth;
-  ctx.strokeStyle = '#c23a52';
-  ctx.lineWidth = 1.3;
-  ctx.beginPath();
-  ctx.moveTo(x0 - nx * 8, y0 - ny * 8);
-  ctx.quadraticCurveTo((x0 + ex) / 2 - nx * 12, (y0 + ey) / 2 - ny * 12, ex - nx * 8, ey - ny * 8);
-  ctx.quadraticCurveTo(ex + ux * 4, ey + 6, ex - ux * 2, ey + 19);
-  ctx.lineTo(ex - ux * 9, ey + 31);
-  ctx.lineTo(ex - ux * 15, ey + 20);
-  ctx.quadraticCurveTo((x0 + ex) / 2 + 2, (y0 + ey) / 2 + 17, x0 + nx * 8, y0 + ny * 8);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  ctx.strokeStyle = '#e8dcc6';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(ex, ey);
-  ctx.lineTo(x1, y1);
-  ctx.stroke();
-  ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  for (const k of [-1.5, -0.5, 0.5, 1.5]) {
-    ctx.moveTo(x1 + ux * 1 + nx * k * 2.6, y1 + uy + ny * k * 2.6);
-    ctx.lineTo(x1 + ux * 6 + nx * k * 3.2, y1 + uy * 6 + ny * k * 3.2);
-  }
-  ctx.stroke();
-}
-
-/** 등 뒤로 퍼지는 해진 망토. 보스 그림의 좌표를 쓴다. */
-export function cloak(ctx, grow, time, flow = 0) {
-  const sway = (k, amp) => Math.sin(time * 0.06 + k) * amp + flow * 34;
-  const w = mix(30, 112, grow);
-  ctx.save();
-  ctx.globalAlpha *= clamp(grow * 1.6);
-  const g = ctx.createLinearGradient(0, -200, 0, 40);
-  g.addColorStop(0, '#34142a');
-  g.addColorStop(0.55, '#170a1a');
-  g.addColorStop(1, 'rgba(8,3,12,0)');
-  ctx.fillStyle = g;
-  ctx.strokeStyle = 'rgba(196,40,62,.65)';
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(6, -206);
-  ctx.bezierCurveTo(-34, -186, -w * 0.8, -150, -w + sway(0, 5), -40);
-  const n = 9;
-  for (let i = 0; i <= n; i++) {
-    const x = mix(-w, w * 0.86, i / n);
-    const long = 14 + hash(i + 3) * 26;
-    ctx.lineTo(x + w * 0.05 + sway(i, 5), -Math.abs(flow) * 14 + long * grow + Math.sin(time * 0.06 + i * 1.7) * 4);
-    if (i < n) ctx.lineTo(x + w * 0.15 + sway(i + 0.5, 4), -26 + hash(i) * 16);
-  }
-  ctx.lineTo(w * 0.86 + sway(4, 5), -44);
-  ctx.bezierCurveTo(w * 0.66, -140, 42, -186, 6, -206);
-  ctx.closePath();
-  ctx.fill();
-  // 뒤에서 드는 붉은빛은 양옆 가장자리에만 닿는다
-  ctx.beginPath();
-  ctx.moveTo(-w + sway(0, 5), -40);
-  ctx.bezierCurveTo(-w * 0.8, -150, -34, -186, 6, -206);
-  ctx.bezierCurveTo(42, -186, w * 0.66, -140, w * 0.86 + sway(4, 5), -44);
-  ctx.stroke();
-  ctx.restore();
-}
-
-/** 두건. 얼굴 위쪽에 그늘이 지고 눈이 빛난다. */
-export function hood(r, grow, time, flow = 0) {
-  const { ctx, grad } = r;
-  const base = ctx.globalAlpha;
-  const a = base * clamp((grow - 0.15) / 0.6);
-  if (a <= 0) return;
-  ctx.globalAlpha = a;
-  ctx.lineJoin = 'round';
-  const opening = 'M8 -213 C24 -213 31 -199 29 -183 C27 -169 19 -160 9 -156 C-4 -159 -19 -172 -19 -190 C-19 -205 -7 -213 8 -213Z';
-  // 두건이 이마에 드리운 그늘. 눈 아래의 얼굴은 그대로 드러난다
-  const shade = ctx.createLinearGradient(0, -212, 0, -174);
-  shade.addColorStop(0, 'rgba(16,3,20,.88)');
-  shade.addColorStop(0.5, 'rgba(30,4,30,.4)');
-  shade.addColorStop(1, 'rgba(40,6,36,0)');
-  ctx.fillStyle = shade;
-  ctx.fill(new Path2D(opening));
-  // 두건과 어깨 덮개
-  const top = Math.sin(time * 0.05);
-  const cloth = ctx.createLinearGradient(-36, -190, 34, -150);
-  cloth.addColorStop(0, '#120612');
-  cloth.addColorStop(0.5, '#34142f');
-  cloth.addColorStop(1, '#1a0a1a');
-  ctx.fillStyle = cloth;
-  ctx.strokeStyle = '#a32a42';
-  ctx.lineWidth = 1.4;
-  const veil = new Path2D(`M34 -190 C34 -212 22 -226 0 ${-229 + top} C-24 ${-226 + top} -36 -206 -35 -180 C-35 -160 -42 -146 -40 -126 Q-32 -118 -26 -124 Q-19 -106 -11 -112 Q-3 -92 5 -96 Q13 -96 18 -110 Q26 -106 30 -120 Q37 -116 41 -128 C39 -148 33 -160 34 -190Z ${opening}`);
-  ctx.fill(veil, 'evenodd');
-  ctx.stroke(veil);
-  ctx.strokeStyle = '#d9ab6a'; // 얼굴을 두르는 금실
-  ctx.lineWidth = 1;
-  ctx.stroke(new Path2D(opening));
-  ctx.strokeStyle = 'rgba(190,70,104,.45)'; // 천의 주름
-  ctx.stroke(new Path2D('M-14 -210 C-28 -196 -26 -168 -31 -134 M-14 -164 C-20 -148 -18 -136 -20 -122 M22 -162 C27 -148 24 -136 27 -124'));
-  // 두건 밖으로 흘러내린 붉은 머리
-  ctx.fillStyle = grad.hair;
-  ctx.beginPath();
-  for (const [x, y, len, w, k] of [[25, -168, 66, 7, 0], [27, -172, 48, 4, 1], [-13, -168, 64, 8, 2], [-9, -164, 46, 4, 3]]) {
-    const swing = flow * 26 + Math.sin(time * 0.07 + k) * 4;
-    ribbon(ctx, [x, y, x + 4, y + len * 0.35, x - 6 + swing * 0.5, y + len * 0.7, x + swing, y + len], w * 0.6, w);
-  }
-  ctx.strokeStyle = 'rgba(70,6,34,.8)';
-  ctx.lineWidth = 1.2;
-  ctx.stroke();
-  ctx.fill();
-  // 두건 위의 관
-  ctx.save();
-  ctx.translate(0, -8);
-  still(r, 'crown', [-40, -246, 90, 60], () => crown(r));
-  ctx.restore();
-  for (const [x, y] of [[0.5, -184], [17, -184]]) {
-    r.drawGlow('red', x, y, 9, 0.45 * a);
-  }
-  ctx.globalAlpha = base;
-}
-
 /** 떠오를 때와 흩어질 때의 검은 연기 */
 function drawSmoke(r, t, { x, y, body }, gone) {
   const rising = 1 - clamp((t - RISE) / 18);
@@ -534,14 +361,18 @@ function drawSmoke(r, t, { x, y, body }, gone) {
   }
 }
 
-/** 휘두르기 직전 날 끝에서 번쩍이는 빛 */
+/** 휘두르기 직전 날에서, 벤 뒤에는 날 끝에서 잠깐 튀는 붉은 섬광 */
 function drawGlint(r, t, { map }) {
-  const p = clamp((t + 23) / 12);
-  if (p <= 0 || t > -8) return;
-  const [x, y] = put(map, REACH + 10, 60);
-  const a = Math.sin(p * Math.PI * 0.8);
-  const l = 90 * a;
-  r.drawGlow('red', x, y, 70, 0.8 * a);
-  r.streak(x - l, y, x + l, y, 4, a, '#fff1e6');
-  r.streak(x, y - l * 0.7, x, y + l * 0.7, 3.4, a, '#fff1e6');
+  const before = t < -7;
+  const p = before ? clamp((t + 23) / 15) : clamp((t - 3) / 9);
+  if (p <= 0 || p >= 1) return;
+  const [x, y] = before ? put(map, 196, 120) : put(map, REACH - 140, 210);
+  const a = Math.sin(p * Math.PI) * (before ? 1 : 0.6);
+  const l = 105 * a;
+  r.drawGlow('red', x, y, 74, 0.9 * a);
+  for (const [q, long, w] of [[0.2, 1, 3.6], [0.2 + Math.PI / 2, 0.75, 3.2], [1.1, 0.5, 2], [2.5, 0.5, 2]]) {
+    const [c, s] = [Math.cos(q) * l * long, Math.sin(q) * l * long];
+    r.streak(x - c, y - s, x + c, y + s, w, a, '#ff4a48');
+    r.streak(x - c * 0.45, y - s * 0.45, x + c * 0.45, y + s * 0.45, w * 0.6, a, '#fff1e6');
+  }
 }

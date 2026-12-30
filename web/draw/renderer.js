@@ -17,7 +17,7 @@ import {
 } from './skills.js';
 import { drawAir, GROUND, LAYERS, paintVignette } from './stage.js';
 import { drawSouls, soulSkull, takenSouls, trackSouls } from './souls.js';
-import { asOne, drawReaper, drawReturn, drawVeil, reaperTime, rising, shroud } from './reaper.js';
+import { asOne, drawReaper, drawReturn, drawVeil, reaperTime, rising } from './reaper.js';
 
 /** 보이는 폭의 기본값. 캔버스의 비율이 다르면 높이는 그대로 두고 폭만 바꾼다. */
 const VIEW_W = 1366;
@@ -688,9 +688,8 @@ export class Renderer {
         this.ellipse(actor.x, FLOOR + 3, 105, 13, '#d08bff', 4, 1 - alpha * 0.6);
       }
     }
-    // 영혼베기 직전에는 어둠을 두르다가 그림자만 남기고 떠오르고, 끝나면 연기 속에서 돌아온다
-    const grow = shroud(this.reaper);
-    alpha *= drawReturn(this, b, grow);
+    // 영혼베기 때는 그림자가 되어 떠오르고, 끝나면 연기 속에서 돌아온다
+    alpha *= drawReturn(this, b);
     if (phase === 'telegraph' && !bound && pat?.summon) {
       this.ellipse(actor.x, FLOOR + 3, 130, 15, '#d08bff', 4, 0.8);
       this.drawGlow('purple', actor.x, sy(30), 130, 0.45);
@@ -709,7 +708,7 @@ export class Renderer {
     const charging = phase === 'telegraph' && !bound;
     // 예고 중에는 노란 눈과 낫이 묻히지 않게 번쩍임을 줄인다
     const flinch = clamp(1 - (f - this.flinchAt) / 7) * (charging ? 0.35 : 1);
-    const figure = () => bossFigure(this, { ...pose, grow, flinch }, time, charging, bound);
+    const figure = () => bossFigure(this, { ...pose, flinch }, time, charging, bound);
     // 흐릴 때는 한 장으로 합쳐 얹어, 겹친 옷과 머리카락이 서로 비치지 않게 한다
     if (alpha < 1) asOne(this, figure, alpha);
     else figure();
@@ -741,10 +740,6 @@ export class Renderer {
   }
 
   /** 어깨에서 손까지 두 마디 팔. */
-  bossFigure(...args) {
-    bossFigure(this, ...args);
-  }
-
   limb(x0, y0, x1, y1, w, color) {
     const { ctx } = this;
     const [mx, my] = elbow(x0, y0, x1, y1);

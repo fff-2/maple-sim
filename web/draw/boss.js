@@ -1,6 +1,6 @@
 // 진 힐라의 몸과 낫. 발이 원점이고 오른쪽을 보며, 키는 관까지 약 230이다.
 import { clamp, elbow, mix, rad, ribbon, smooth, still, taper, TAU } from './kit.js';
-import { cloak, greatScythe, hood } from './reaper.js';
+import { greatScythe } from './reaper.js';
 
 /** 평소에 드는 낫의 크기. 영혼베기 때는 같은 낫이 커진다 */
 const SCYTHE_SCALE = 0.55;
@@ -43,7 +43,7 @@ export function spinTurn(t, active) {
 const BUST = [-60, -234, 120, 174];
 const HEAD = [-44, -246, 100, 150];
 const CALM = { sway: () => 0, flow: 0, rim: '#ff606e', flinch: 0 };
-/** 회전과 영혼베기 때의 치마. 머리카락과 달리 쏠리지 않아 흔들림만 나눠 그려 둔다. */
+/** 돌 때의 치마. 머리카락과 달리 쏠리지 않아 흔들림만 나눠 그려 둔다. */
 const stillGown = (r, time) => {
   const step = Math.floor(((time * 0.05) / TAU) * SWAYS * 0.5) % (SWAYS / 2);
   const q = (step / SWAYS) * 2 * TAU;
@@ -129,46 +129,22 @@ function spinFigure(r, pose, time, look, charging) {
   if (!behind) blade();
 }
 
-/**
- * pose: 낫을 쥔 손(hx, hy)과 자루 각도(a), 맞아서 번쩍이는 정도(flinch),
- * 영혼베기 때 두건과 망토를 두른 정도(grow)와 머리카락이 쏠리는 정도(flow)
- */
+/** pose: 낫을 쥔 손(hx, hy)과 자루 각도(a), 도는 자세(spin), 맞아서 번쩍이는 정도(flinch) */
 export function bossFigure(r, pose, time, charging, bound) {
-  const { ctx } = r;
-  const flow = pose.flow ?? 0;
   const flinch = pose.flinch ?? 0;
-  const look = {
-    sway: (k, amp) => Math.sin(time * 0.05 + k) * amp,
-    flow,
-    // 뒤에서 드는 붉은빛. 맞으면 밝아진다
-    rim: flinch > 0 ? `rgb(255,${Math.round(mix(96, 236, flinch))},${Math.round(mix(110, 200, flinch))})` : '#ff606e',
-    flinch,
-  };
-  ctx.lineJoin = 'round';
-  if (pose.spin && !(pose.grow > 0)) {
+  r.ctx.lineJoin = 'round';
+  if (pose.spin) {
+    const look = {
+      sway: (k, amp) => Math.sin(time * 0.05 + k) * amp,
+      flow: 0,
+      // 뒤에서 드는 붉은빛. 맞으면 밝아진다
+      rim: flinch > 0 ? `rgb(255,${Math.round(mix(96, 236, flinch))},${Math.round(mix(110, 200, flinch))})` : '#ff606e',
+      flinch,
+    };
     spinFigure(r, pose, time, look, charging);
     return;
   }
-  if (!pose.grow && !flow) {
-    swayingBody(r, time, flinch, charging, bound);
-    scythe(r, pose, charging);
-    arm(r, 16, -150, pose.hx, pose.hy, pose.a, false);
-    return;
-  }
-  if (pose.grow > 0) cloak(ctx, pose.grow, time, pose.flow);
-  backHair(r, look);
-  if (!(pose.grow > 0.4)) stillCollar(r); // 두건을 쓰면 가려진다
-  stillGown(r, time);
-  if (bound) {
-    stillTorso(r);
-    arm(r, -13, -151, -38, -96, null, true);
-  } else {
-    stillTorso(r);
-    arm(r, -13, -151, -30, -98, null, true);
-  }
-  stillHead(r, charging);
-  if (pose.grow > 0) hood(r, pose.grow, time, pose.flow);
-  if (pose.bare) return; // 낫과 앞쪽 팔은 부르는 쪽에서 그린다
+  swayingBody(r, time, flinch, charging, bound);
   scythe(r, pose, charging);
   arm(r, 16, -150, pose.hx, pose.hy, pose.a, false);
 }
@@ -551,7 +527,7 @@ function head({ ctx, grad }, look, charging) {
 }
 
 /** 가늘고 섬세한 금빛 관 */
-export function crown({ ctx, grad }) {
+function crown({ ctx, grad }) {
   const band = new Path2D('M-22 -201 Q5 -214.5 28 -202');
   const spikes = new Path2D();
   for (const [x, h, lean] of [[-15, 9, -4], [-9, 13, -3], [-2, 17, -1.6], [6, 25, 0], [13.6, 17, 1.8], [20, 12, 3], [25, 8, 3.6]]) {
