@@ -2,7 +2,7 @@
 
 use crate::env::SimEnv;
 use crate::policy_mlp::MlpPolicy;
-use crate::types::{ActionId, Outcome, NUM_ACTIONS};
+use crate::types::{ActionId, ActionMask, Outcome, NUM_ACTIONS};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Lookahead {
@@ -20,18 +20,20 @@ impl Lookahead {
     ///
     /// 표본마다 난수와 숨은 시각을 새로 뽑으므로 앞으로 나올 패턴을 미리 알지는 못한다. 행동끼리는 같은 미래로 비교한다.
     pub fn scores(&self, env: &SimEnv, policy: &mut MlpPolicy, seed: u64) -> [f32; NUM_ACTIONS] {
-        self.scores_with(env, policy, seed, |_, _| {})
+        self.scores_with(env, policy, seed, &env.action_mask(), |_, _| {})
     }
 
-    /// `scores`와 같고, 전투가 끝나지 않은 채 멈춘 미래마다 `end(행동, 마지막 장면)`을 부른다. 그 뒤의 가치를 더할 때 쓴다.
+    /// `scores`와 같지만 `among`에 든 행동만 해 본다. 전투가 끝나지 않은 채 멈춘 미래마다 `end(행동, 마지막 장면)`을 부른다. 그 뒤의 가치를 더할 때 쓴다.
     pub fn scores_with(
         &self,
         env: &SimEnv,
         policy: &mut MlpPolicy,
         seed: u64,
+        among: &ActionMask,
         mut end: impl FnMut(ActionId, &SimEnv),
     ) -> [f32; NUM_ACTIONS] {
-        let mask = env.action_mask();
+        let can = env.action_mask();
+        let mask: ActionMask = std::array::from_fn(|a| can[a] && among[a]);
         let mut out = [f32::NEG_INFINITY; NUM_ACTIONS];
         for a in ActionId::ALL.into_iter().filter(|a| mask[*a as usize]) {
             let total: f64 = (0..u64::from(self.samples))
@@ -104,7 +106,7 @@ mod tests {
         let mask = env.action_mask();
         assert!(s.iter().zip(&mask).all(|(v, ok)| v.is_finite() == *ok));
         let mut ends = 0;
-        let same = plan.scores_with(&env, &mut policy, 7, |a, e| {
+        let same = plan.scores_with(&env, &mut policy, 7, &mask, |a, e| {
             assert!(mask[a as usize] && e.world.frame > env.world.frame);
             ends += 1;
         });

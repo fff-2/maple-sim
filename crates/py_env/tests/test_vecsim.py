@@ -615,6 +615,12 @@ def test_look_ahead_does_not_advance_the_battle():
     assert obs.shape == (len(at), sum(size for _, _, size in maple_sim.obs_layout()))
     assert np.array_equal(np.unique(at, axis=0), np.argwhere(mask[envs]))
     assert len(at) == 2 * mask[envs].sum()
+    # 몇 가지 행동만 해 봐도 그 점수는 같다
+    among = np.zeros(a.shape, bool)
+    among[:, :2] = True
+    some = sims[0].look_ahead(policy, envs, 20, 2, seed=5, among=among)
+    np.testing.assert_array_equal(some[:, :2], a[:, :2])
+    assert (some[:, 2:] == -np.inf).all()
     idle = np.zeros(8, dtype=np.int64)
     fresh = maple_sim.VecSim(8, seed=3)
     fresh.reset_batch(3)

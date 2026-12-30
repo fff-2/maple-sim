@@ -1,7 +1,9 @@
 //! 학습용 Python 바인딩. 전투 여러 개를 Rust 스레드에서 한 번에 진행한다.
 
 use numpy::ndarray::Array2;
-use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray1};
+use numpy::{
+    IntoPyArray, PyArray1, PyArray2, PyReadonlyArray1, PyReadonlyArray2, PyUntypedArrayMethods,
+};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
@@ -1011,7 +1013,9 @@ impl VecSim {
     }
 
     /// 고른 전투마다 행동별로 `depth`스텝 앞까지 미리 해 본 할인 보상 합의 평균.
-    #[pyo3(signature = (policy, envs, depth, samples, seed = 0))]
+    /// `among`(전투 × 행동)을 주면 그 행동만 해 보고 나머지는 `-inf`다.
+    #[pyo3(signature = (policy, envs, depth, samples, seed = 0, among = None))]
+    #[allow(clippy::too_many_arguments)]
     fn look_ahead<'py>(
         &self,
         py: Python<'py>,
@@ -1020,9 +1024,10 @@ impl VecSim {
         depth: u32,
         samples: u32,
         seed: u64,
+        among: Option<PyReadonlyArray2<'py, bool>>,
     ) -> PyResult<Bound<'py, PyArray2<f32>>> {
         let plan = Lookahead { depth, samples };
-        let (scores, _) = self.try_ahead(py, policy, &envs, plan, seed, false)?;
+        let (scores, _) = self.try_ahead(py, policy, &envs, plan, seed, among.as_ref(), false)?;
         Ok(scores.into_pyarray(py))
     }
 
@@ -1038,7 +1043,7 @@ impl VecSim {
         seed: u64,
     ) -> PyResult<Ends<'py>> {
         let plan = Lookahead { depth, samples };
-        let (scores, ends) = self.try_ahead(py, policy, &envs, plan, seed, true)?;
+        let (scores, ends) = self.try_ahead(py, policy, &envs, plan, seed, None, true)?;
         let n: usize = ends.iter().map(|e| e.0.len()).sum();
         let (mut at, mut obs) = (Vec::with_capacity(2 * n), Vec::with_capacity(n * N_OBS));
         for (i, (actions, seen)) in ends.into_iter().enumerate() {
@@ -1073,6 +1078,7 @@ type Ends<'py> = (
 );
 
 impl VecSim {
+    #[allow(clippy::too_many_arguments)]
     fn try_ahead(
         &self,
         py: Python<'_>,
@@ -1080,6 +1086,7 @@ impl VecSim {
         envs: &PyReadonlyArray1<'_, i64>,
         plan: Lookahead,
         seed: u64,
+        among: Option<&PyReadonlyArray2<'_, bool>>,
         keep_ends: bool,
     ) -> PyResult<(Array2<f32>, Vec<Stopped>)> {
         let policy = MlpPolicy::from_bytes(policy).map_err(PyValueError::new_err)?;
@@ -1093,6 +1100,17 @@ impl VecSim {
             .collect::<Option<Vec<_>>>()
             .ok_or_else(|| PyValueError::new_err("없는 전투 번호"))?;
         let n = picked.len();
+        let among = match among {
+            Some(m) if m.shape() != [n, N_ACT] => {
+                return Err(PyValueError::new_err("among은 고른 전투 × 행동"));
+            }
+            Some(m) => m
+                .as_array()
+                .outer_iter()
+                .map(|r| std::array::from_fn(|a| r[a]))
+                .collect(),
+            None => vec![[true; N_ACT]; n],
+        };
         let mut out = vec![0.0f32; n * N_ACT];
         let mut ends = vec![Stopped::default(); n];
         py.detach(|| {
@@ -1106,7 +1124,7 @@ impl VecSim {
                         || policy.clone(),
                         |p, (i, ((s, o), kept))| {
                             let seed = seed.wrapping_add((i as u64) << 20);
-                            let scores = plan.scores_with(&s.env, p, seed, |a, e| {
+                            let scores = plan.scores_with(&s.env, p, seed, &among[i], |a, e| {
                                 if keep_ends {
                                     kept.0.push(a as i64);
                                     kept.1.extend(e.obs());
