@@ -364,7 +364,9 @@ fn pattern_safe_zones() {
     assert!(!pattern_hits("forward_slash", 100.0, 200.0));
     // 초록: 앞에 붙으면 안전, 뒤는 위험
     assert!(!pattern_hits("green_wave", 80.0, 0.0));
-    assert!(!pattern_hits("green_wave", -150.0, 0.0));
+    // 안전한 곳은 보스 앞뿐이다. 등에 붙어 있어도 맞는다
+    assert!(pattern_hits("green_wave", -40.0, 0.0));
+    assert!(pattern_hits("green_wave", -150.0, 0.0));
     assert!(pattern_hits("green_wave", -250.0, 0.0));
     assert!(pattern_hits("green_wave", 400.0, 0.0));
     // 보라: 뒤에 붙으면 안전, 앞은 위험
