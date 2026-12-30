@@ -170,12 +170,24 @@ def test_few_skulls_start_hurt_against_a_nearly_full_boss():
     assert np.array_equal(first(few_skulls=(0.5, 5), threads=1), mixed)
 
 
+def test_battles_can_start_with_fewer_skulls_and_full_health():
+    at = {name: i for name, i, _ in maple_sim.obs_layout()}
+    plain = maple_sim.VecSim(200, late_start=(0.5, 0.3)).reset_batch(3)[0]
+    two = maple_sim.VecSim(200, late_start=(0.5, 0.3), skulls=(1.0, 2)).reset_batch(3)[0]
+    assert np.allclose(two[:, at["green_skulls"]], 0.4)
+    for name in ("hp_ratio", "time_left", "scythe_timer", "boss_hp_ratio"):
+        assert np.array_equal(plain[:, at[name]], two[:, at[name]]), name
+    some = maple_sim.VecSim(2000, skulls=(0.3, 2)).reset_batch(3)[0][:, at["green_skulls"]]
+    assert 0.25 < np.mean(some < 0.5) < 0.35 and set(np.rint(some * 5)) == {2, 5}
+
+
 def test_few_skulls_are_reported_and_can_change():
     sim = maple_sim.VecSim(64, few_skulls=(1.0, 2))
     sim.reset_batch(0)
     sim.set_few_skulls(0.0, 2)
     ended = [e for _ in range(3000) for e in sim.step_batch(sim.scripted_actions())[4]]
     assert {e["few_skulls"] for e in ended if e["seed"] < 64} == {2}
+    assert {e["skulls"] for e in ended if e["seed"] < 64} == {2}
     assert all(e["skulls_lost"] <= 2 for e in ended if e["seed"] < 64)
     assert {e["few_skulls"] for e in ended if e["seed"] >= 64} == {None}
 
@@ -270,6 +282,8 @@ def test_bad_arguments():
         maple_sim.VecSim(1, killed=1.0)
     with pytest.raises(ValueError):
         maple_sim.VecSim(1, few_skulls=(0.5, 3))
+    with pytest.raises(ValueError):
+        maple_sim.VecSim(1, skulls=(0.5, 0))
     with pytest.raises(ValueError):
         maple_sim.VecSim(1, hp_value=-1.0)
     with pytest.raises(ValueError):

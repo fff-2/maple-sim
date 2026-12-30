@@ -19,6 +19,8 @@ use std::sync::Arc;
 
 type Obs = [f32; N_OBS];
 
+const MAX_SKULLS: u32 = 5;
+
 /// 끝난 전투의 기록. 자동으로 다시 시작하기 전에 남긴다.
 struct Finished {
     seed: u64,
@@ -27,6 +29,8 @@ struct Finished {
     seconds: f64,
     boss_hp: f32,
     start_hp: f64,
+    /// 시작할 때의 해골 수
+    skulls: u32,
     /// 목숨 연습이면 시작할 때의 해골 수
     few_skulls: Option<u32>,
     /// 제단 연습이면 시작할 때 모자랐던 촛불 수
@@ -186,6 +190,8 @@ impl FewSkulls {
 #[derive(Clone, Copy)]
 struct Starts {
     late: LateStart,
+    /// 연습이 아닌 전투를 이 비율만큼 해골이 이 개수인 채로 시작한다
+    skulls: (f64, u32),
     /// 후반 시작에서 목숨과 HP도 줄여 놓을 비율
     wear: f64,
     /// 줄여 놓은 전투 가운데 빨간 해골과 촛불을 채워 곧 제단이 생기게 할 비율
@@ -306,6 +312,7 @@ struct Slot {
     env: SimEnv,
     seed: u64,
     start_hp: f64,
+    skulls: u32,
     few_skulls: Option<u32>,
     /// 제단 연습이면 시작할 때 모자랐던 촛불 수
     altar_missing: Option<u32>,
@@ -321,6 +328,7 @@ impl Slot {
             env: SimEnv::new(cfg, seed),
             seed,
             start_hp: 1.0,
+            skulls: MAX_SKULLS,
             few_skulls: None,
             altar_missing: None,
             retry: None,
@@ -336,6 +344,7 @@ impl Slot {
         self.seed = seed;
         self.altar_missing = None;
         self.few_skulls = None;
+        self.skulls = MAX_SKULLS;
         self.failures.recent.clear();
         let scene = self.failures.pick(seed, starts.retry);
         self.retry = scene.as_ref().map(|s| s.1);
@@ -352,12 +361,15 @@ impl Slot {
             self.altar_missing = altar.map(|a| a.missing);
             if let Some(f) = few {
                 self.few_skulls = Some(f.skulls);
+                self.skulls = f.skulls;
                 self.env.start_worn(f);
             } else if let Some(a) = altar {
+                self.skulls = a.skulls;
                 self.env.start_near_altar(a);
             } else if self.start_hp < 1.0 && chance(seed ^ 0x7765_6172, starts.wear) {
                 let mult = self.env.config().env.damage_mult;
                 let start = worn(seed, self.start_hp, mult);
+                self.skulls = start.skulls;
                 self.env.start_worn(start);
                 if chance(seed ^ 0x7265_6421, starts.wear_altar) {
                     self.env.start_near_altar(AltarStart {
@@ -366,6 +378,14 @@ impl Slot {
                         missing: 0,
                     });
                 }
+            } else if chance(seed ^ 0x736b_756c, starts.skulls.0) {
+                self.skulls = starts.skulls.1;
+                self.env.start_worn(WornStart {
+                    player_hp: 1.0,
+                    skulls: self.skulls,
+                    time_left: self.start_hp,
+                    scythe_left: 1.0,
+                });
             }
         }
         self.start_frame = self.env.world.frame;
@@ -421,6 +441,7 @@ impl Slot {
             seconds: (self.env.world.frame - self.start_frame) as f64 / TICK_HZ as f64,
             boss_hp: self.env.world.boss_hp_ratio(self.env.config()),
             start_hp: self.start_hp,
+            skulls: self.skulls,
             few_skulls: self.few_skulls,
             altar_missing: self.altar_missing,
             retry: self.retry.map(|r| r.back),
@@ -486,7 +507,7 @@ impl VecSim {
 #[pymethods]
 impl VecSim {
     #[new]
-    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, job="basic", cooldown_cut=None, gamma=None, skull_lost=None, killed=None, defeat=None, hp_value=None, heal_bonus=None, survive=None, late_start=(0.0, 1.0), late_wear=0.0, late_altar=0.0, altar_start=(0.0, 0), few_skulls=(0.0, 2), retry_share=0.0, threads=None))]
+    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, job="basic", cooldown_cut=None, gamma=None, skull_lost=None, killed=None, defeat=None, hp_value=None, heal_bonus=None, survive=None, late_start=(0.0, 1.0), late_wear=0.0, late_altar=0.0, altar_start=(0.0, 0), few_skulls=(0.0, 2), skulls=(0.0, 2), retry_share=0.0, threads=None))]
     #[allow(clippy::too_many_arguments)] // Python에서는 이름으로 넘긴다
     fn new(
         num_envs: usize,
@@ -506,6 +527,7 @@ impl VecSim {
         late_altar: f64,
         altar_start: (f64, u32),
         few_skulls: (f64, u32),
+        skulls: (f64, u32),
         retry_share: f64,
         threads: Option<usize>,
     ) -> PyResult<Self> {
@@ -518,7 +540,11 @@ impl VecSim {
         {
             return Err(PyValueError::new_err("late_wear와 late_altar는 0~1"));
         }
+        if !(0.0..=1.0).contains(&skulls.0) || !(1..=MAX_SKULLS).contains(&skulls.1) {
+            return Err(PyValueError::new_err("skulls는 비율 0~1, 해골 1~5"));
+        }
         let starts = Starts {
+            skulls,
             wear: late_wear,
             wear_altar: late_altar,
             late: LateStart::new(late_start.0, late_start.1, 1.0)?,
@@ -706,6 +732,7 @@ impl VecSim {
             d.set_item("seconds", f.seconds)?;
             d.set_item("boss_hp", f.boss_hp)?;
             d.set_item("start_hp", f.start_hp)?;
+            d.set_item("skulls", f.skulls)?;
             d.set_item("few_skulls", f.few_skulls)?;
             d.set_item("altar_missing", f.altar_missing)?;
             d.set_item("retry", f.retry)?;
