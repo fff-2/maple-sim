@@ -492,15 +492,15 @@ function head({ ctx, grad }, look, charging) {
   ctx.lineCap = 'round';
   ctx.fillStyle = 'rgba(112,18,44,.95)'; // 눈썹: 미간으로 내려오며 굵어진다
   ctx.fill(new Path2D('M6 -189.9 Q-1.4 -193.2 -8.6 -194 Q-1.8 -195.2 5.8 -191.4Z M13.4 -189.9 Q17.8 -193.2 22.8 -194 Q18.2 -195.4 13.5 -191.4Z'));
-  // 코는 그늘 한 점, 입은 한쪽 끝만 올라간 짙은 입술
+  // 코는 그늘 한 점, 입은 양 끝이 나란히 살짝 올라간 짙은 입술
   ctx.strokeStyle = 'rgba(190,90,104,.8)';
   ctx.lineWidth = 0.9;
   ctx.stroke(new Path2D('M12.2 -176.6 L13.4 -176.2'));
   ctx.fillStyle = '#b3203f';
-  ctx.fill(new Path2D('M7.6 -171.3 Q9.6 -172.7 10.9 -172 Q12.2 -172.9 14.6 -172.4 Q11.6 -168.7 7.6 -171.3Z'));
+  ctx.fill(new Path2D('M7.8 -171.8 Q9.8 -172.9 11.2 -172.2 Q12.6 -172.9 14.6 -171.8 Q11.2 -168.5 7.8 -171.8Z'));
   ctx.strokeStyle = '#6e1029';
   ctx.lineWidth = 0.7;
-  ctx.stroke(new Path2D('M7 -171.5 Q11 -170.9 15.4 -173.2'));
+  ctx.stroke(new Path2D('M7.1 -172.2 Q11.2 -170.5 15.3 -172.2'));
   ctx.lineCap = 'butt';
 
   // 앞머리: 가르마에서 양옆으로 갈라져 볼을 감싼다
