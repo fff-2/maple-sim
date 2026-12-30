@@ -967,6 +967,7 @@ async function result() {
   await wait(100);
   check('패배 후 결과 화면', s.outcome !== 'clear' && await page.isVisible('#result'), `${s.outcome}, 프레임 ${s.frame}`);
   await shot('result');
+  check('결과 화면에서 패턴 도감으로 갈 수 있다', await page.isVisible('#result-guide') && (await page.getAttribute('#result-guide', 'href')) === 'patterns.html');
   await page.click('#result-restart');
   await wait(100);
   check('결과 화면에서 다시 시작', (await snap()).frame < 30 && !await page.isVisible('#result'));
