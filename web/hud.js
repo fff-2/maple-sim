@@ -5,6 +5,9 @@ import { keyLabel } from './input.js';
 const TICK_HZ = 60;
 const RECENT_FRAMES = 5 * TICK_HZ;
 const SCYTHE_WARN_FRAMES = 15 * TICK_HZ;
+/** 잔여 막대가 틱마다 줄어드는 양: 남은 차이에 대한 비율과 최소값 */
+const LAG_EASE = 0.1;
+const LAG_MIN_STEP = 0.0005;
 const SKILL_PHASES = { startup: '선딜', active: '판정', recovery: '후딜' };
 const BOSS_PHASES = { idle: '대기', telegraph: '예고', active: '판정', recovery: '후딜' };
 const RESULTS = {
@@ -45,6 +48,39 @@ function setScale(el, axis, ratio) {
   if (changed(el, 'scale', v)) el.style.transform = `scale${axis}(${v})`;
 }
 
+/** 방금 깎인 만큼을 잠깐 남겼다가 줄이는 막대. 전투의 틱으로만 움직여 배속과 일시정지에도 맞는다. */
+class Lag {
+  /** @param delay 줄어들기 전에 남아 있는 틱 수 */
+  constructor(delay) {
+    this.past = new Float64Array(delay);
+    this.sync(1, 0);
+  }
+
+  sync(value, frame) {
+    this.past.fill(value);
+    this.value = this.last = value;
+    this.frame = frame;
+  }
+
+  /** 틱마다 부른다. */
+  tick(value, frame) {
+    if (frame === this.frame) return;
+    // 새 전투이거나 틱을 건너뛰었거나 회복했으면 바로 맞춘다
+    if (frame !== this.frame + 1 || value > this.last) {
+      this.sync(value, frame);
+      return;
+    }
+    const i = frame % this.past.length;
+    const target = Math.max(value, this.past[i]);
+    this.past[i] = this.last = value;
+    this.frame = frame;
+    if (target < this.value) this.value = Math.max(target, this.value - LAG_MIN_STEP - (this.value - target) * LAG_EASE);
+  }
+}
+
+/** 코어는 죽는 순간 HP를 채워 두므로 일어날 때까지는 0으로 본다 */
+const shownHp = (p) => (p.respawn > 0 ? 0 : p.hp);
+
 function element(tag, className, text) {
   const el = document.createElement(tag);
   if (className) el.className = className;
@@ -64,6 +100,8 @@ export class Hud {
     this.input = input;
     this.touch = touch;
     this.hpHistory = new Float64Array(RECENT_FRAMES + 1);
+    this.bossLag = new Lag(45);
+    this.hpLag = new Lag(24);
     this.history = new ActionHistory($('history'), this.actions, this.classDef.skills);
     setText($('boss-name'), this.bossDef.name);
     const { resource } = this.classDef;
@@ -82,6 +120,7 @@ export class Hud {
   reset(snap, fullCooldowns) {
     this.#setCooldowns(fullCooldowns);
     this.hpHistory.fill(snap.boss.hp);
+    this.#syncLag(snap);
     this.history.clear();
     setHidden($('result'), true);
   }
@@ -95,13 +134,20 @@ export class Hud {
     this.showKeys();
   }
 
+  #syncLag(snap) {
+    this.bossLag.sync(snap.boss.hp / snap.boss_max_hp, snap.frame);
+    this.hpLag.sync(shownHp(snap.player), snap.frame);
+  }
+
   #setCooldowns(full) {
     for (const slot of this.slots) slot.max = Math.max(1, ...slot.needs.map((i) => full[i]));
   }
 
-  /** DPS 계산용. 틱마다 부른다. */
+  /** DPS와 잔여 막대 계산용. 틱마다 부른다. */
   record(snap) {
     this.hpHistory[snap.frame % this.hpHistory.length] = snap.boss.hp;
+    this.bossLag.tick(snap.boss.hp / snap.boss_max_hp, snap.frame);
+    this.hpLag.tick(shownHp(snap.player), snap.frame);
   }
 
   /** 스킬 칸과 조작 안내에 지금의 키를 적는다. */
@@ -164,6 +210,8 @@ export class Hud {
   }
 
   showResult(snap, playedBy, damageMult) {
+    // 끝난 뒤에는 틱이 없어 더 줄지 않으므로 바로 맞춘다
+    this.#syncLag(snap);
     const [title, reason] = RESULTS[snap.outcome];
     $('result-title').textContent = title;
     $('result-reason').textContent = reason;
@@ -266,6 +314,7 @@ export class Hud {
   #updateBoss({ boss, boss_max_hp: max, frame }) {
     const ratio = boss.hp / max;
     setScale($('boss-fill'), 'X', ratio);
+    setScale($('boss-lag'), 'X', this.bossLag.value);
     // 0.04%가 남았을 때 0.0%로 보이지 않게 올림한다
     setText($('boss-hp'), `${(Math.ceil(ratio * 1000) / 10).toFixed(1)}%`);
     const states = [];
@@ -304,10 +353,10 @@ export class Hud {
   }
 
   #updatePlayer({ player: p, outcome }) {
-    // 코어는 죽는 순간 HP를 채워 두므로 일어날 때까지는 빈 막대로 보여준다
     const dead = p.respawn > 0;
-    const hp = dead ? 0 : p.hp;
+    const hp = shownHp(p);
     setScale($('hp-fill'), 'X', hp);
+    setScale($('hp-lag'), 'X', this.hpLag.value);
     setText($('hp-text'), dead && outcome === 'running' ? `부활 ${seconds(p.respawn)}` : `${Math.ceil(hp * 100)}%`);
     setClass($('hp-bar'), dead ? 'bar hp dead' : p.hp_lock > 0 ? 'bar hp locked' : 'bar hp');
     const { max } = this.classDef.resource;
