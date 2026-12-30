@@ -45,6 +45,7 @@
     "burst": "burst",
     "combo": "bloom_combo",
     "semi_burst": "semi_burst",
+    "retreat": "feather",
     "sub_attack": "tread"
   },
   "skills": [

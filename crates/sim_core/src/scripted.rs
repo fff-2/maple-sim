@@ -22,7 +22,6 @@ pub fn full_dps_action(env: &SimEnv) -> ActionId {
     [
         ActionId::Burst,
         ActionId::SemiBurst,
-        ActionId::Marker,
         ActionId::Combo,
         ActionId::MainAttack,
     ]

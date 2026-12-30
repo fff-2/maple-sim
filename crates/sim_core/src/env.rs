@@ -441,7 +441,7 @@ impl SimEnv {
         out.put("burst_cd", cd(ActionId::Burst));
         out.put("combo_cd", cd(ActionId::Combo));
         out.put("semi_burst_cd", cd(ActionId::SemiBurst));
-        out.put("marker_cd", cd(ActionId::Marker));
+        out.put("retreat_cd", cd(ActionId::Retreat));
 
         out.put("sub_attack_cd", cd(ActionId::SubAttack));
         out.put("burst_ready", (cd(ActionId::Burst) == 0.0) as u8 as f32);

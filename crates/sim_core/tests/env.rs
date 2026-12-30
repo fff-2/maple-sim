@@ -77,8 +77,8 @@ fn initial_mask() {
     assert_eq!(
         on,
         [
-            Idle, MoveLeft, MoveRight, Jump, MainAttack, Dash, Guard, Burst, SemiBurst, Crouch,
-            SubAttack
+            Idle, MoveLeft, MoveRight, Jump, MainAttack, Dash, Guard, Burst, SemiBurst, Retreat,
+            Crouch, SubAttack
         ]
     );
 }
@@ -138,7 +138,7 @@ fn mask_agrees_with_behavior() {
     }
     for a in ActionId::ALL
         .into_iter()
-        .filter(|a| ![ActionId::Interact, ActionId::Marker].contains(a))
+        .filter(|a| *a != ActionId::Interact)
     {
         assert!(seen[a as usize][1] > 0, "{a:?}가 한 번도 허용되지 않음");
     }

@@ -62,7 +62,6 @@ fn divide_recovery_rejects_other_skills() {
         ActionId::MainAttack,
         ActionId::Burst,
         ActionId::SemiBurst,
-        ActionId::Marker,
         ActionId::Combo,
         ActionId::Jump,
     ] {
@@ -811,12 +810,29 @@ fn marker_hits_more_when_centered() {
     assert_eq!(hit(400.0), 0);
 }
 
-/// 마커는 극딜과 준극딜에 묶여 나가므로 AI가 따로 고르는 행동에는 없다.
+/// 극딜과 준극딜에 묶여 나가는 스킬은 AI가 따로 고르는 행동에 없다.
 #[test]
-fn marker_is_not_a_separate_action() {
+fn burst_skills_are_not_separate_actions() {
     let e = dummy();
-    assert!(!can(&e, ActionId::Marker));
+    let cfg = e.config();
+    for only in ["marker", "ruin", "einheit", "maestro"] {
+        let i = Some(skill(&e, only) as u8);
+        assert!(!cfg.slots.contains(&i), "{only}");
+    }
     assert!(can(&e, ActionId::Burst) && can(&e, ActionId::SemiBurst));
+}
+
+/// AI도 페더로 디바이드를 끊고 물러난다.
+#[test]
+fn retreat_action_is_the_feather() {
+    let mut e = divide_in_recovery();
+    e.world.player.resource = 50.0;
+    assert!(can(&e, ActionId::Retreat));
+    press(&mut e, ActionId::Retreat);
+    assert_eq!(current(&e), Some("feather"));
+    let mut e = dummy();
+    e.world.player.resource = 20.0;
+    assert!(!can(&e, ActionId::Retreat), "에테르가 모자라다");
 }
 
 /// 직접 플레이는 시퀀스에 묶인 스킬도 하나씩 쓸 수 있고, 규칙은 액션으로 쓸 때와 같다.

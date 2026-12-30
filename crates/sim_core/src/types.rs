@@ -54,8 +54,8 @@ pub enum ActionId {
     Combo = 10,
     /// 아델: 루인
     SemiBurst = 11,
-    /// 아델: 마커
-    Marker = 12,
+    /// 아델: 페더 (뒤로 순간이동)
+    Retreat = 12,
     /// 누르고 있는 동안 엎드리기. 높이 나는 투사체를 피한다.
     Crouch = 13,
     /// 아델: 트레드
@@ -76,7 +76,7 @@ impl ActionId {
         ActionId::Interact,
         ActionId::Combo,
         ActionId::SemiBurst,
-        ActionId::Marker,
+        ActionId::Retreat,
         ActionId::Crouch,
         ActionId::SubAttack,
     ];
