@@ -74,7 +74,7 @@ impl Sim {
         self.rebuild(&self.class.clone(), self.cfg.env.damage_mult, Some(cut))
     }
 
-    /// 익스트림 모드(무작위 실, 강한 독). 다음 `reset`부터 적용된다.
+    /// 익스트림 모드(무작위 실, 강한 독과 공격). 다음 `reset`부터 적용된다.
     pub fn set_extreme(&mut self, on: bool) -> bool {
         self.extreme = on;
         self.rebuild(

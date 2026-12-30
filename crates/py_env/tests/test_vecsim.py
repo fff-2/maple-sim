@@ -638,3 +638,20 @@ def test_battles_start_with_three_or_four_skulls():
     assert np.allclose(share, [0.2, 0.15, 0.15, 0.5], atol=0.03)
     with pytest.raises(ValueError):
         maple_sim.VecSim(1, skulls=(0.8, 2), mid_skulls=0.3)
+
+
+def test_hit_damage_makes_attacks_hurt_more():
+    def lost(**kwargs):
+        sim = maple_sim.VecSim(64, seed=4, **kwargs)
+        obs, _ = sim.reset_batch(4)
+        at = {n: i for n, i, _ in maple_sim.obs_layout()}["hp_ratio"]
+        total, hp = 0.0, obs[:, at].copy()
+        for _ in range(600):
+            obs, *_ = sim.step_batch(np.zeros(64, np.int64))
+            total += np.maximum(hp - obs[:, at], 0).sum()
+            hp = obs[:, at].copy()
+        return total
+
+    assert lost(hit_damage=1.5) > lost() * 1.1
+    with pytest.raises(ValueError):
+        maple_sim.VecSim(1, hit_damage=-1.0)

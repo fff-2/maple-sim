@@ -883,14 +883,17 @@ pub struct EnvDef {
     /// 제단으로 회복하지 않으면 이기기 어려운 전투를 만드는 학습과 익스트림 모드에서 쓴다.
     pub mist_damage: Option<f32>,
     pub downed_damage: Option<f32>,
+    /// 보스와 소환수의 공격, 투사체, 영혼 조각의 피해에 곱하는 값
+    pub hit_damage: f32,
 }
 
 impl EnvDef {
-    /// 익스트림 모드: 실을 무작위로 내리고, 독 안개와 쓰러진 잔영의 피해를 두 배로 키운다.
+    /// 익스트림 모드: 실을 무작위로 내리고, 독 안개와 쓰러진 잔영의 피해를 두 배로, 나머지 공격의 피해를 1.5배로 키운다.
     pub fn set_extreme(&mut self, on: bool) {
         self.random_threads = if on { 1.0 } else { 0.0 };
         self.mist_damage = on.then_some(0.2);
         self.downed_damage = on.then_some(0.2);
+        self.hit_damage = if on { 1.5 } else { 1.0 };
     }
 }
 
@@ -904,6 +907,7 @@ impl Default for EnvDef {
             random_threads: 0.0,
             mist_damage: None,
             downed_damage: None,
+            hit_damage: 1.0,
         }
     }
 }

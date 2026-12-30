@@ -130,6 +130,10 @@ impl Config {
                 m.downed_touch_damage = v;
             }
         }
+        ensure(env.hit_damage >= 0.0 && env.hit_damage.is_finite(), || {
+            "hit_damage는 0 이상".into()
+        })?;
+        strengthen(&mut boss, env.hit_damage);
         validate_boss(&boss)?;
         ensure(env.frame_skip >= 1, || "frame_skip은 1 이상".into())?;
 
@@ -551,6 +555,19 @@ fn validate_patterns(owner: &str, ps: &[PatternDef], max_zones: usize) -> Result
         })?;
     }
     Ok(())
+}
+
+/// 보스와 소환수의 공격, 투사체, 영혼 조각의 피해를 `mult`배로 한다. HP 전부(1.0)를 넘지 않는다.
+fn strengthen(boss: &mut BossDef, mult: f32) {
+    let scale = |damage: &mut f32| *damage = (*damage * mult).min(1.0);
+    let minions = boss.minions.iter_mut().flat_map(|m| &mut m.patterns);
+    for p in boss.patterns.iter_mut().chain(minions) {
+        scale(&mut p.damage);
+        p.shots.iter_mut().for_each(|s| scale(&mut s.damage));
+    }
+    if let GimmickDef::VerusHilla(d) = &mut boss.gimmick {
+        scale(&mut d.threads.fragments.damage);
+    }
 }
 
 /// 패턴의 `summon`, `follow_up` 문자열을 인덱스로 바꾼다.

@@ -247,19 +247,44 @@ fn a_custom_boss_uses_only_the_patterns_it_is_given() {
 
 /// 익스트림 모드는 다음 전투부터 적용되고, 직업이나 배율을 바꿔도 남으며, 끄면 원래 규칙으로 돌아간다.
 #[test]
-fn extreme_mode_makes_poison_stronger_and_threads_random() {
+fn extreme_mode_makes_everything_hurt_more_and_threads_random() {
     let mist = |s: &Sim| {
         parse(s.boss_json())["mist"]["damage_per_second"]
             .as_f64()
             .unwrap()
     };
+    // 공격, 투사체, 소환수의 공격, 영혼 조각의 피해를 차례로
+    fn hits(v: &Value, out: &mut Vec<f64>) {
+        match v {
+            Value::Object(m) => {
+                for (k, v) in m {
+                    match v.as_f64() {
+                        Some(d) if k == "damage" => out.push(d),
+                        _ => hits(v, out),
+                    }
+                }
+            }
+            Value::Array(a) => a.iter().for_each(|v| hits(v, out)),
+            _ => {}
+        }
+    }
+    let all_hits = |s: &Sim| {
+        let mut out = vec![];
+        hits(&parse(s.boss_json()), &mut out);
+        out
+    };
     let mut sim = new_sim(1);
     let normal = mist(&sim);
+    let normal_hits = all_hits(&sim);
+    assert!(normal_hits.iter().filter(|d| **d > 0.0).count() >= 14);
     assert!(sim.set_extreme(true));
     assert_eq!(mist(&sim), normal);
     assert!(sim.set_class("basic") && sim.set_damage_mult(1.5));
     sim.reset(1);
     assert!((mist(&sim) - normal * 2.0).abs() < 1e-6);
+    for (hard, plain) in all_hits(&sim).iter().zip(&normal_hits) {
+        assert!((hard - plain * 1.5).abs() < 1e-6, "{plain} → {hard}");
+    }
 
     let mut plain = Sim::new(1, "basic").unwrap();
     let mut different = false;
@@ -277,4 +302,5 @@ fn extreme_mode_makes_poison_stronger_and_threads_random() {
     let same = Sim::new(5, "basic").unwrap();
     assert_eq!(sim.snapshot(), same.snapshot());
     assert_eq!(mist(&sim), normal);
+    assert_eq!(all_hits(&sim), normal_hits);
 }
