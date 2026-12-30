@@ -26,6 +26,9 @@ export const SPARE_KEYS = [
   ...Array.from({ length: 10 }, (_, i) => `Numpad${i}`),
 ];
 
+/** 직업을 고르는 단추의 그림. 없으면 이름과 설명만 나온다. */
+export const PORTRAITS = { basic: './art/basic-small.webp', adele: './art/adele-small.webp' };
+
 const LAYOUTS = {
   basic: {
     storage: 'boss-sim.keys.basic',
@@ -47,6 +50,12 @@ const LAYOUTS = {
       will_of_erda: 'KeyL', lef_will: 'Semicolon',
     },
     touch: ['divide', 'glint', 'dike'],
+    // 휴대전화에서 작은 칸을 놓는 순서. 한 쪽에 눕히면 7개, 세우면 11개가 보인다. 극딜 시퀀스가 써 주는 스킬은 뒤에 둔다.
+    touchSlots: [
+      'burst', 'semi_burst', 'order', 'gathering', 'bloom', 'territory', 'erda_nova',
+      'will_of_erda', 'blink', 'feather', 'tread', 'lef_will', 'marker', 'storm',
+      'infinite', 'ruin', 'restore', 'grave', 'maestro', 'styx', 'squall',
+    ],
     // 극딜 시퀀스가 켜 주는 버프는 칸을 두지 않는다. 키로는 따로 쓸 수 있다.
     // 첫 묶음은 늘 보는 스킬이라 크게, 둘째 묶음은 그림과 키만 두 줄로 작게 놓는다.
     slots: [
@@ -148,6 +157,7 @@ export function layoutFor(classDef) {
     slots: own.slots,
     /** 손가락 조작에서 오른쪽에 크게 놓을 스킬. 첫 번째가 가장 크다. 나머지는 화면 아래의 칸에 남는다. */
     touch: own.touch,
+    touchSlots: own.touchSlots ?? own.slots.flat().filter((id) => !own.touch.includes(id)),
     names: own.names ?? {},
     short: own.short ?? {},
     bindings: [...MOVES.filter((b) => b.id !== 'up' || upJump), ...skills, ...COMMANDS],

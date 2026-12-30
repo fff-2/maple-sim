@@ -796,12 +796,29 @@ async function mobile() {
         const controls = [...document.querySelectorAll('.pad, .actions-pad .slot, .slots .slot')].map(box);
         const covers = controls.some((r) => r.left < game.right - 1 && r.right > game.left + 1 && r.top < game.bottom - 1 && r.bottom > game.top + 1);
         const main = [...document.querySelectorAll('.actions-pad .slot')].map((e) => box(e).width);
-        return { covers, smallest: Math.min(...main), width: game.width, height: game.height };
+        const small = [...document.querySelectorAll('.slots .slot')].map((e) => box(e).width).filter((w) => w);
+        return { covers, smallest: Math.min(...main), small: Math.min(60, ...small), width: game.width, height: game.height };
       });
       const fits = await inside('.pad, .slot, .bar, #game, #modes button, .commands button');
       const ratio = layout.width / layout.height;
-      check(`${name} ${job}: 버튼이 화면 안에 있고 전투를 가리지 않는다`, fits && !layout.covers && layout.smallest >= 40 && ratio > 1.16 && ratio < 2.34, layout);
+      check(`${name} ${job}: 버튼이 화면 안에 있고 전투를 가리지 않는다`, fits && !layout.covers && layout.smallest >= 64 && layout.small >= 50 && ratio > 1.16 && ratio < 2.34, layout);
       if (shots) await phone.screenshot({ path: join(shots, `mobile_${width}x${height}_${job}.png`) });
+      if (job === 'adele') {
+        const seen = new Set();
+        for (let i = 0; i < 3; i++) {
+          for (const id of await phone.$$eval('.slots .slot', (all) => all.filter((e) => e.offsetWidth).map((e) => e.dataset.id))) seen.add(id);
+          await phone.tap('.slots .more');
+        }
+        const spot = () => phone.$eval('.slots .slot:not([hidden])', (e) => e.dataset.id);
+        await phone.tap('.slots .more');
+        const second = await spot();
+        await phone.setViewportSize({ width, height: height - 30 });
+        await wait(50);
+        const stays = await spot() === second;
+        await phone.setViewportSize({ width, height });
+        check(`${name}: 주소창이 접혀도 보던 칸이 그대로다`, stays);
+        check(`${name}: 작은 칸을 넘기면 모든 스킬이 나온다`, seen.size === await phone.locator('.slots .slot').count() && seen.size === 21, seen.size);
+      }
     }
     await tools(phone, name, inside);
     if (name === '가로' || name === '세로') await fingers(phone, context, name);
@@ -954,7 +971,48 @@ async function fingers(phone, context, name, turned = false) {
   check(`${name}: 위 + 점프로 윗점프`, s.player.vy > single, [single, s.player.vy]);
   await touch('touchEnd');
 
+  // 버튼 사이의 틈, 옆 버튼으로 미끄러지기, 대각선 아래
+  await begin();
+  const held = () => phone.evaluate(() => [...__viewer.input.held.keys()].join());
+  const guard = await center('.slot[data-id="guard"]');
+  await touch('touchStart', { x: (attack.x + jump.x) / 2, y: (attack.y + jump.y) / 2 });
+  const gap = await held();
+  await touch('touchEnd');
+  await go(2);
+  await touch('touchStart', attack);
+  await touch('touchMove', jump);
+  await go(1);
+  const slid = await held();
+  await touch('touchMove', guard);
+  const kept = await held();
+  await touch('touchEnd');
+  await go(2);
+  check(`${name}: 틈을 눌러도 받고, 미끄러지면 옆 버튼으로 바뀌고, 무적은 미끄러져서 나가지 않는다`, ['attack', 'jump'].includes(gap) && slid === 'jump' && kept === 'jump', { gap, slid, kept });
+  await touch('touchStart', await center('#pad', 0.3, 0.3));
+  const slope = await held();
+  await touch('touchEnd');
+  check(`${name}: 대각선 아래로는 걷기만 한다`, slope === 'right', slope);
+  const room = await phone.evaluate(() => {
+    const [a, b] = ['#handover', '.slot[data-id="jump"]'].map((s) => document.querySelector(s).getBoundingClientRect());
+    return Math.max(b.left - a.right, a.left - b.right, b.top - a.bottom, a.top - b.bottom);
+  });
+  check(`${name}: AI에게 맡기는 단추가 점프와 떨어져 있다`, room >= 24, room);
+
   await debug(false);
+
+  // 개발자 정보를 켜면 멈춘 동안에도 누를 수 있으므로 끄고 본다
+  const pause = (on) => phone.evaluate((v) => { if (__viewer.state.paused !== v) document.getElementById('pause').click(); }, on);
+  await pause(false);
+  await touch('touchStart', attack);
+  await wait(100); // 누른 입력이 한 틱은 지나야 한다
+  const pressed = await held();
+  await pause(true);
+  await touch('touchMove', jump);
+  const paused = await held();
+  await touch('touchEnd');
+  await pause(false);
+  await wait(100);
+  check(`${name}: 멈춘 동안 미끄러져도 새 버튼이 눌리지 않는다`, pressed === 'attack' && !paused.includes('jump') && await held() === '', { pressed, paused });
 
   // 관전하면 버튼을 치우고 전투를 키운다
   const area = () => phone.evaluate(() => { const r = document.getElementById('game').getBoundingClientRect(); return r.width * r.height; });

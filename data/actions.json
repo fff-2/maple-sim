@@ -15,7 +15,7 @@
   ],
   "id": "adele",
   "name": "아델",
-  "description": "스킬과 시퀀스가 모두 있습니다.",
+  "description": "에테르로 검을 뽑아 함께 때립니다.",
   "unit_percent": 5663.52,
   "input_buffer_frames": 3,
   "cooldown_cut": {"percent": 6, "seconds": 5},

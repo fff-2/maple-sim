@@ -268,8 +268,8 @@ export class Hud {
 
   #buildSlots() {
     const { skills } = this.classDef;
-    const { slots, touch: main, names, short } = this.input.layout;
-    const make = (id) => {
+    const { slots, touch: main, touchSlots, names, short } = this.input.layout;
+    const make = (id, inPad) => {
       const skill = skills.findIndex((s) => s.id === id);
       const def = skills[skill];
       const required = def ? def.requires.map((r) => skills.findIndex((s) => s.id === r)) : [];
@@ -292,23 +292,45 @@ export class Hud {
       face.append(slot.shade, slot.key, slot.left);
       const label = short[id] ?? names[id] ?? def?.name.replace(/ VI$/, '') ?? MOVE_NAMES[id];
       const name = element('span', label.replace(' ', '').length > 4 ? 'name long' : 'name', label);
+      slot.name = name;
       el.append(face, name);
-      this.#makePressable(el, id);
+      if (def?.cancels_all) el.dataset.firm = '';
+      if (inPad !== true) this.#makePressable(el, id);
       return slot;
     };
     // 제단 칸은 제단이 있을 때만 보인다
     const rows = this.touch
-      ? slots.map((row) => row.filter((id) => !main.includes(id))).filter((row) => row.length)
+      ? [touchSlots].filter((row) => row.length)
       : slots.map((row, i) => (i === 0 ? [...row, 'interact'] : row));
-    const made = rows.map((row) => row.map(make));
-    const pad = this.touch ? [main[0], 'jump', ...main.slice(1), 'interact'].map(make) : [];
+    const made = rows.map((row) => row.map((id) => make(id)));
+    const pad = this.touch ? [main[0], 'jump', ...main.slice(1), 'interact'].map((id) => make(id, true)) : [];
     this.slots = [...made.flat(), ...pad];
     $('actions-pad').replaceChildren(...pad.map((slot) => slot.el));
     $('slots').replaceChildren(...made.map((row) => {
       const el = element('div', 'slot-row');
+      if (this.touch) el.append(this.#pager(row));
       el.append(...row.map((slot) => slot.el));
       return el;
     }));
+  }
+
+  /** 작은 칸을 한 쪽씩 넘기는 버튼 */
+  #pager(slots) {
+    const el = element('button', 'more', '다음');
+    const at = element('b');
+    el.prepend(at);
+    const show = (page) => {
+      const size = document.body.classList.contains('side') ? 7 : 11;
+      const pages = Math.ceil(slots.length / size);
+      this.page = page < pages ? page : 0;
+      slots.forEach((slot, i) => { slot.el.hidden = Math.floor(i / size) !== this.page; });
+      at.textContent = Array.from({ length: pages }, (_, i) => (i === this.page ? '●' : '○')).join('');
+    };
+    el.setAttribute('aria-label', '다음 스킬 보기');
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); show(this.page + 1); });
+    this.turnPage = show;
+    show(0);
+    return el;
   }
 
   /** 칸을 마우스나 손가락으로 누르면 그 키를 누른 것과 같다. 멈춰 있을 때는 설명만 본다 (skill-tip.js). */
@@ -335,7 +357,7 @@ export class Hud {
     setText($('cast'), `${root.name} ${act.step + 1}/${root.sequence.length} · ${skills[act.skill].name}`);
   }
 
-  #updateSlots({ mask, skillMask, cooldowns }, { frame, player: { act, charges_used: used }, gimmick }) {
+  #updateSlots({ mask, skillMask, cooldowns }, { frame, player: { act, grounded, charges_used: used }, gimmick }) {
     for (const slot of this.slots) {
       const left = slot.skill < 0 ? 0 : cooldowns[slot.skill];
       const usable = slot.skill < 0 ? mask[slot.action] : skillMask[slot.skill];
@@ -348,6 +370,7 @@ export class Hud {
       const since = frame - slot.readyAt;
       const ready = usable && since >= 0 && since < READY_FRAMES;
       const casting = act !== null && (act.skill === slot.skill || act.root === slot.skill);
+      if (this.touch && slot.id === 'jump') setText(slot.name, this.input.layout.upJump && !grounded && this.input.held.has('up') ? '윗점프' : '점프');
       setClass(slot.el, `slot${slot.id === 'interact' && !gimmick.altar ? ' away' : ''}${left > 0 ? ' cooling' : ''}${usable ? ' usable' : ''}${casting ? ' casting' : ''}${ready ? ' ready' : ''}${this.input.held.has(slot.id) ? ' held' : ''}`);
     }
   }

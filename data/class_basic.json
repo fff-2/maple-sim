@@ -7,7 +7,7 @@
   ],
   "id": "basic",
   "name": "기본 캐릭터",
-  "description": "기본공격과 대시, 무적기만 있습니다.",
+  "description": "스킬 세 개로 붙어서 싸웁니다.",
   "unit_percent": 100,
   "input_buffer_frames": 3,
   "max_swords": 0,

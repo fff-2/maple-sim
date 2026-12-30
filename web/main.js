@@ -1,8 +1,9 @@
 // 실행 루프와 화면 전환. 게임 규칙은 모두 WASM(sim_core)에 있다.
+import { PORTRAITS } from './classes.js';
 import { Hud, KeyEditor } from './hud.js';
 import { Input, keyLabel } from './input.js';
 import { SkillTip } from './skill-tip.js';
-import { Pad } from './touch.js';
+import { Buttons, Pad } from './touch.js';
 import { WinChance } from './win-chance.js';
 
 const TICK = 1 / 60;
@@ -136,6 +137,12 @@ function start(Sim, Renderer) {
   const classButtons = classes.map(({ id, name, description }) => {
     const button = document.createElement('button');
     button.value = id;
+    if (PORTRAITS[id]) {
+      const image = new Image();
+      image.src = PORTRAITS[id];
+      image.alt = '';
+      button.append(image);
+    }
     const title = document.createElement('b');
     const text = document.createElement('span');
     title.textContent = name;
@@ -188,8 +195,11 @@ function start(Sim, Renderer) {
     const { classList } = document.body;
     if (classList.contains('turned') !== turned) input.clear();
     classList.toggle('turned', turned);
-    classList.toggle('side', state.touch && w / h >= 1.5);
-    classList.toggle('low', h <= 360);
+    const side = state.touch && w / h >= 1.5;
+    if (classList.contains('side') !== side) {
+      classList.toggle('side', side);
+      view?.hud.turnPage?.(0); // 한 쪽에 보이는 칸 수가 다르다
+    }
     dirty = true;
   }
 
@@ -643,6 +653,7 @@ function start(Sim, Renderer) {
   $('cut-presets').append(...cutButtons);
 
   new Pad($('pad'), input);
+  new Buttons($('actions-pad'), input, canPress);
   setTouch(state.touch);
 
   let savedCut = null;
@@ -652,7 +663,7 @@ function start(Sim, Renderer) {
   setCut(...(Array.isArray(savedCut) ? savedCut : DEFAULT_CUT));
   setMult(Number(saved(MULT_KEY) ?? 1));
 
-  window.__viewer = { sim, state, step, reset };
+  window.__viewer = { sim, state, input, step, reset };
   openSettings();
   requestAnimationFrame(frame);
 }
