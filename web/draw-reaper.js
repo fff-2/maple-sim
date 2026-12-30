@@ -1,6 +1,7 @@
 // 영혼베기 연출: 보스가 어둠을 두르고 떠올라 큰 낫으로 맵을 벤다.
 // 모든 그림을 낫까지 남은 프레임으로만 계산해, 배속과 일시정지, 되감기에서도 같은 모습이 나온다.
-import { clamp, easeOut, FLOOR, hash, makeCanvas, mix, rad, smooth, still, sy, TAU, track, VIEW_H } from './draw-kit.js';
+import { crown } from './draw-boss.js';
+import { clamp, easeOut, FLOOR, hash, makeCanvas, mix, rad, ribbon, smooth, still, sy, TAU, track, VIEW_H } from './draw-kit.js';
 
 /** 준비를 시작하는 때, 떠오르는 때, 흩어지기 시작하는 때, 끝나는 때. 0이 해골이 사라지는 프레임이다. */
 export const GATHER = -90;
@@ -463,87 +464,57 @@ export function cloak(ctx, grow, time, flow = 0) {
   ctx.restore();
 }
 
-/** 두건. 얼굴은 그늘에 잠기고 눈만 빛난다. */
+/** 두건. 얼굴 위쪽에 그늘이 지고 눈이 빛난다. */
 export function hood(r, grow, time, flow = 0) {
-  const { ctx } = r;
+  const { ctx, grad } = r;
   const base = ctx.globalAlpha;
   const a = base * clamp((grow - 0.15) / 0.6);
   if (a <= 0) return;
   ctx.globalAlpha = a;
   ctx.lineJoin = 'round';
-  // 그늘진 얼굴. 턱과 입만 창백하게 드러난다
-  ctx.fillStyle = '#d8b7b2';
-  ctx.beginPath();
-  ctx.ellipse(9, -181, 14, 18, 0.08, 0, TAU);
-  ctx.fill();
-  ctx.fillStyle = '#08030a';
-  ctx.beginPath();
-  ctx.moveTo(-8, -204);
-  ctx.lineTo(28, -204);
-  ctx.lineTo(25, -181);
-  ctx.quadraticCurveTo(16, -174, 10, -178);
-  ctx.quadraticCurveTo(0, -174, -6, -168);
-  ctx.fill();
-  ctx.strokeStyle = '#7c1428';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(12, -170);
-  ctx.quadraticCurveTo(17, -168, 21, -172);
-  ctx.stroke();
+  const opening = 'M8 -213 C24 -213 31 -199 29 -183 C27 -169 19 -160 9 -156 C-4 -159 -19 -172 -19 -190 C-19 -205 -7 -213 8 -213Z';
+  // 두건이 이마에 드리운 그늘. 눈 아래의 얼굴은 그대로 드러난다
+  const shade = ctx.createLinearGradient(0, -212, 0, -174);
+  shade.addColorStop(0, 'rgba(16,3,20,.88)');
+  shade.addColorStop(0.5, 'rgba(30,4,30,.4)');
+  shade.addColorStop(1, 'rgba(40,6,36,0)');
+  ctx.fillStyle = shade;
+  ctx.fill(new Path2D(opening));
   // 두건과 어깨 덮개
-  ctx.fillStyle = '#170a15';
+  const top = Math.sin(time * 0.05);
+  const cloth = ctx.createLinearGradient(-36, -190, 34, -150);
+  cloth.addColorStop(0, '#120612');
+  cloth.addColorStop(0.5, '#34142f');
+  cloth.addColorStop(1, '#1a0a1a');
+  ctx.fillStyle = cloth;
   ctx.strokeStyle = '#a32a42';
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(27, -194);
-  ctx.quadraticCurveTo(22, -216, -4, -226 + Math.sin(time * 0.05));
-  ctx.quadraticCurveTo(-32, -208, -30, -172);
-  ctx.quadraticCurveTo(-34, -146, -36, -122);
-  ctx.lineTo(-24, -128);
-  ctx.lineTo(-16, -104);
-  ctx.lineTo(-7, -116);
-  ctx.lineTo(4, -92);
-  ctx.lineTo(13, -114);
-  ctx.lineTo(22, -102);
-  ctx.lineTo(27, -126);
-  ctx.lineTo(38, -122);
-  ctx.quadraticCurveTo(30, -154, 21, -160);
-  ctx.quadraticCurveTo(3, -160, 0, -178);
-  ctx.quadraticCurveTo(2, -200, 27, -194);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  // 두건 밖으로 흘러내린 붉은 머리
-  ctx.strokeStyle = '#e0304a';
-  ctx.lineCap = 'round';
-  for (const [x, y, len, w, k] of [[23, -165, 62, 5, 0], [27, -170, 46, 3.6, 1], [-3, -168, 58, 5, 2], [1, -163, 44, 3.4, 3]]) {
-    const swing = flow * 26 + Math.sin(time * 0.07 + k) * 4;
-    ctx.lineWidth = w;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.bezierCurveTo(x + 3, y + len * 0.35, x - 5 + swing * 0.5, y + len * 0.7, x + swing, y + len);
-    ctx.stroke();
-  }
-  // 두건 위의 뼈 관
-  ctx.fillStyle = '#d9cdb0';
-  ctx.strokeStyle = '#3a1c22';
   ctx.lineWidth = 1.4;
+  const veil = new Path2D(`M34 -190 C34 -212 22 -226 0 ${-229 + top} C-24 ${-226 + top} -36 -206 -35 -180 C-35 -160 -42 -146 -40 -126 Q-32 -118 -26 -124 Q-19 -106 -11 -112 Q-3 -92 5 -96 Q13 -96 18 -110 Q26 -106 30 -120 Q37 -116 41 -128 C39 -148 33 -160 34 -190Z ${opening}`);
+  ctx.fill(veil, 'evenodd');
+  ctx.stroke(veil);
+  ctx.strokeStyle = '#d9ab6a'; // 얼굴을 두르는 금실
+  ctx.lineWidth = 1;
+  ctx.stroke(new Path2D(opening));
+  ctx.strokeStyle = 'rgba(190,70,104,.45)'; // 천의 주름
+  ctx.stroke(new Path2D('M-14 -210 C-28 -196 -26 -168 -31 -134 M-14 -164 C-20 -148 -18 -136 -20 -122 M22 -162 C27 -148 24 -136 27 -124'));
+  // 두건 밖으로 흘러내린 붉은 머리
+  ctx.fillStyle = grad.hair;
   ctx.beginPath();
-  for (const [x, y, tx, ty, w] of [[-15, -217, -23, -238, 4.5], [-3, -223, -6, -252, 5.5], [10, -218, 14, -242, 4.5], [21, -207, 30, -224, 3.8]]) {
-    ctx.moveTo(x - w, y + 3);
-    ctx.quadraticCurveTo(x - w * 0.6, (y + ty) / 2, tx, ty);
-    ctx.quadraticCurveTo(x + w * 0.9, (y + ty) / 2 + 4, x + w, y + 3);
+  for (const [x, y, len, w, k] of [[25, -168, 66, 7, 0], [27, -172, 48, 4, 1], [-13, -168, 64, 8, 2], [-9, -164, 46, 4, 3]]) {
+    const swing = flow * 26 + Math.sin(time * 0.07 + k) * 4;
+    ribbon(ctx, [x, y, x + 4, y + len * 0.35, x - 6 + swing * 0.5, y + len * 0.7, x + swing, y + len], w * 0.6, w);
   }
-  ctx.fill();
+  ctx.strokeStyle = 'rgba(70,6,34,.8)';
+  ctx.lineWidth = 1.2;
   ctx.stroke();
-  // 눈
-  for (const [x, y, w] of [[9, -184, 5], [18, -185, 4]]) {
-    r.drawGlow('red', x, y, 11, a);
-    ctx.globalAlpha = a;
-    ctx.fillStyle = '#ffd9cf';
-    ctx.beginPath();
-    ctx.ellipse(x, y, w * 0.7, 1.7, 0.25, 0, TAU);
-    ctx.fill();
+  ctx.fill();
+  // 두건 위의 관
+  ctx.save();
+  ctx.translate(0, -8);
+  still(r, 'crown', [-40, -246, 90, 60], () => crown(r));
+  ctx.restore();
+  for (const [x, y] of [[0.5, -184], [17, -184]]) {
+    r.drawGlow('red', x, y, 9, 0.45 * a);
   }
   ctx.globalAlpha = base;
 }
