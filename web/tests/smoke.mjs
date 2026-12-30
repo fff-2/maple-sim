@@ -624,16 +624,50 @@ const aiClears = () => page.evaluate(() => {
   return n;
 });
 
-/** 예상 승률. 값은 정해서 넣고 적는 방법만 본다. 진짜 값은 함수와 파일이 있을 때 확인한다. */
+/** 승률 파일이 없거나 깨져도 전투는 그대로 되는지. 늘 90%라고 하는 작은 파일도 만들어 읽힌다. */
+async function winFile() {
+  const head = Buffer.from(JSON.stringify({ class: 'basic', damage_mult: 1.5, nets: [[16, 1]] }));
+  const size = Buffer.alloc(4);
+  size.writeUInt32LE(head.length);
+  const values = Buffer.alloc(17 * 2);
+  values.writeUInt16LE(0x4065, 32); // 편향 2.197 (반정밀도)
+  const files = {
+    '깨진 파일': { body: Buffer.from('WIN1') },
+    '없는 파일': { status: 404, body: '' },
+    '작은 파일': { body: Buffer.concat([Buffer.from('WIN1'), size, head, values]) },
+  };
+  for (const [name, answer] of Object.entries(files)) {
+    const other = await browser.newPage();
+    other.on('pageerror', (e) => errors.push(e.message));
+    await other.route('**/basic_win.bin*', (route) => route.fulfill(answer));
+    await other.goto(url);
+    await other.waitForFunction('window.__viewer');
+    await other.click('#jobs button[value="basic"]');
+    await other.click('#start');
+    await other.waitForTimeout(500);
+    const look = () => other.evaluate(() => [document.getElementById('win').hidden, document.getElementById('win').textContent, __viewer.state.snap.frame > 5]);
+    const basic = await look();
+    if (name === '작은 파일') {
+      await other.click('#open-settings');
+      await other.click('#jobs button[value="adele"]');
+      await other.click('#start');
+      await other.waitForTimeout(300);
+      const adele = await look();
+      check('예상 승률: 파일을 읽고, 배우지 않은 직업이면 숨긴다', !basic[0] && basic[1] === '예상 승률 90%' && adele[0] && adele[2], { basic, adele });
+    } else {
+      check(`예상 승률: ${name}이면 칸만 없다`, basic[0] && basic[2], basic);
+    }
+    await other.close();
+  }
+}
+/** 예상 승률. 적는 방법은 값을 정해서 넣고 본다. */
 async function winChance() {
   await page.click('#mode-manual');
-  const real = await page.evaluate(() => 'load_win' in __viewer.sim);
-  if (real) {
-    await page.waitForSelector('#win:not([hidden])', { timeout: 10000 });
-    await fresh();
-    const start = await page.evaluate(() => __viewer.sim.win_chance());
-    check('예상 승률: 하드 시작은 높다', start > 0.7 && start <= 1, start);
-  }
+  await page.waitForSelector('#win:not([hidden])', { timeout: 5000 }).catch(() => {});
+  await fresh();
+  const start = await page.evaluate(() => __viewer.sim.win_chance());
+  check('예상 승률: 하드 시작은 높다', start > 0.7 && start <= 1, start);
+  await winFile();
   const put = (value) => page.evaluate((v) => { __viewer.sim.win_chance = () => v; }, value);
   const shown = async () => (await page.isVisible('#win') ? page.innerText('#win') : null);
   const texts = [];
