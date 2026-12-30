@@ -23,6 +23,7 @@ class Episode(TypedDict):
     boss_hp: float
     start_hp: float
     skulls: int
+    level: int | None
     few_skulls: int | None
     altar_missing: int | None
     retry: float | None
@@ -97,6 +98,10 @@ class VecSim:
 
     def set_heal_bonus(self, bonus: float) -> None:
         """제단 회복의 추가 보상을 바꾼다. 진행 중인 전투에도 바로 적용한다."""
+
+    def set_levels(self, levels: list[tuple[float, float, float, float]]) -> None:
+        """전투마다 고를 난도를 (비중, 데미지 배율, 독 안개의 초당 피해, 쓰러진 잔영의 피해)로 정한다.
+        다음에 시작하는 전투부터 적용하고, 결과의 `level`에 고른 번호가 남는다. `set_heal_bonus`와 함께 쓸 수 없다."""
 
     def set_retry_share(self, share: float) -> None:
         """죽은 장면을 다시 하는 데 쓸 스텝의 비율을 바꾼다. 진행 중인 전투는 그대로 둔다."""

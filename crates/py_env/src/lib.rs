@@ -32,6 +32,7 @@ struct Finished {
     /// 시작할 때의 해골 수
     skulls: u32,
     /// 목숨 연습이면 시작할 때의 해골 수
+    level: Option<usize>,
     few_skulls: Option<u32>,
     /// 제단 연습이면 시작할 때 모자랐던 촛불 수
     altar_missing: Option<u32>,
@@ -235,9 +236,17 @@ struct Focus {
     scenes: VecDeque<SimEnv>,
     /// 시작 칸마다 고를 가능성을 차례로 더한 것(마지막은 1). 비어 있으면 `Starts`를 따른다
     cells: Vec<f64>,
+    /// 전투마다 고를 난도: (고를 가능성을 차례로 더한 것, 배율, 설정). 비어 있으면 처음 설정을 그대로 쓴다
+    levels: Vec<(f64, f64, Arc<Config>)>,
 }
 
 impl Focus {
+    fn level(&self, seed: u64) -> Option<usize> {
+        let last = self.levels.len().checked_sub(1)?;
+        let r = SimRng::new(seed ^ 0x6c65_7665).unit() as f64;
+        Some(self.levels.partition_point(|l| l.0 <= r).min(last))
+    }
+
     /// (해골 수, 보스 HP). 맨 위 칸은 늘 HP 100%다.
     fn pick(&self, seed: u64) -> Option<(u32, f64)> {
         self.cells.last()?;
@@ -373,6 +382,8 @@ struct Slot {
     seed: u64,
     start_hp: f64,
     skulls: u32,
+    /// `set_levels`로 고른 난도의 번호
+    level: Option<usize>,
     few_skulls: Option<u32>,
     /// 제단 연습이면 시작할 때 모자랐던 촛불 수
     altar_missing: Option<u32>,
@@ -391,6 +402,7 @@ impl Slot {
             seed,
             start_hp: 1.0,
             skulls: MAX_SKULLS,
+            level: None,
             few_skulls: None,
             altar_missing: None,
             retry: None,
@@ -409,12 +421,19 @@ impl Slot {
         self.few_skulls = None;
         self.skulls = MAX_SKULLS;
         self.failures.recent.clear();
+        self.level = focus.level(seed);
+        if let Some(i) = self.level {
+            self.env.set_config(focus.levels[i].2.clone());
+        }
         let scene = (self.failures.pick(seed, starts.retry))
             .or_else(|| self.failures.pick_hard(seed, starts.hard, &focus.scenes));
         self.retry = scene.as_ref().map(|s| s.1);
         let fresh = scene.is_none();
         if let Some((mut env, _)) = scene {
             env.set_config(self.env.shared_config()); // 보상은 지금 설정을 따른다
+            if let Some(i) = self.level {
+                env.world.player_damage_mult = focus.levels[i].1;
+            }
             self.env = env;
             self.start_hp = self.env.world.boss_hp_ratio(self.env.config()) as f64;
         } else if let Some((skulls, hp)) = focus.pick(seed) {
@@ -533,6 +552,7 @@ impl Slot {
             boss_hp: self.env.world.boss_hp_ratio(self.env.config()),
             start_hp: self.start_hp,
             skulls: self.skulls,
+            level: self.level,
             few_skulls: self.few_skulls,
             altar_missing: self.altar_missing,
             retry: self.retry.map(|r| r.back),
@@ -562,8 +582,16 @@ type Batch<'py> = (
     Bound<'py, PyList>,
 );
 
+/// 난도를 바꿀 때 다시 만들 설정의 바탕
+struct Base {
+    job: String,
+    cut: Option<CooldownCut>,
+    env: EnvDef,
+}
+
 #[pyclass]
 struct VecSim {
+    base: Base,
     slots: Vec<Slot>,
     starts: Starts,
     focus: Focus,
@@ -716,6 +744,11 @@ impl VecSim {
             env.reward.heal_bonus = v;
         }
         let cut = cooldown_cut.map(|(percent, seconds)| CooldownCut { percent, seconds });
+        let base = Base {
+            job: job.to_string(),
+            cut: cut.clone(),
+            env: env.clone(),
+        };
         let cfg =
             Config::builtin(job, cut, env).map_err(|e| PyValueError::new_err(e.to_string()))?;
         let cfg = Arc::new(cfg);
@@ -727,6 +760,7 @@ impl VecSim {
             .map(|i| Slot::new(cfg.clone(), seed.wrapping_add(i), starts))
             .collect();
         Ok(Self {
+            base,
             slots,
             starts,
             focus: Focus::default(),
@@ -762,6 +796,9 @@ impl VecSim {
     fn set_heal_bonus(&mut self, bonus: f64) -> PyResult<()> {
         if !(bonus >= 0.0 && bonus.is_finite()) {
             return Err(PyValueError::new_err("heal_bonus는 0 이상"));
+        }
+        if !self.focus.levels.is_empty() {
+            return Err(PyValueError::new_err("set_levels와 함께 쓸 수 없음"));
         }
         let Some(first) = self.slots.first() else {
             return Ok(());
@@ -803,6 +840,32 @@ impl VecSim {
                 sum
             })
             .collect();
+        Ok(())
+    }
+
+    /// 전투마다 고를 난도를 (비중, 데미지 배율, 독 안개의 초당 피해, 쓰러진 잔영의 피해)로 정한다.
+    /// 다음에 시작하는 전투부터 적용한다.
+    fn set_levels(&mut self, levels: Vec<(f64, f64, f32, f32)>) -> PyResult<()> {
+        let total: f64 = levels.iter().map(|l| l.0).sum();
+        if !(total.is_finite() && total > 0.0 && levels.iter().all(|l| l.0 >= 0.0)) {
+            return Err(PyValueError::new_err("비중은 0 이상, 합은 0보다 커야 함"));
+        }
+        let base = &self.base;
+        let mut sum = 0.0;
+        self.focus.levels = (levels.iter())
+            .map(|&(weight, damage_mult, mist, downed)| {
+                let env = EnvDef {
+                    damage_mult,
+                    mist_damage: Some(mist),
+                    downed_damage: Some(downed),
+                    ..base.env.clone()
+                };
+                let cfg = Config::builtin(&base.job, base.cut.clone(), env)
+                    .map_err(|e| PyValueError::new_err(e.to_string()))?;
+                sum += weight / total;
+                Ok((sum, damage_mult, Arc::new(cfg)))
+            })
+            .collect::<PyResult<_>>()?;
         Ok(())
     }
 
@@ -892,6 +955,7 @@ impl VecSim {
             d.set_item("boss_hp", f.boss_hp)?;
             d.set_item("start_hp", f.start_hp)?;
             d.set_item("skulls", f.skulls)?;
+            d.set_item("level", f.level)?;
             d.set_item("few_skulls", f.few_skulls)?;
             d.set_item("altar_missing", f.altar_missing)?;
             d.set_item("retry", f.retry)?;

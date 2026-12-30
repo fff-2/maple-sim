@@ -222,6 +222,37 @@ def test_chip_damage_can_be_raised():
         maple_sim.VecSim(1, downed_damage=-0.1)
 
 
+def test_levels_pick_a_difficulty_for_each_battle():
+    def play(levels=None, **kwargs):
+        sim = maple_sim.VecSim(200, seed=6, skulls=(1.0, 2), **kwargs)
+        if levels:
+            sim.set_levels(levels)
+        sim.reset_batch(6)
+        ends = {}
+        while len(ends) < 200:
+            for e in sim.step_batch(sim.scripted_actions())[-1]:
+                ends.setdefault(e["env"], (e["seconds"], e["boss_hp"], e["level"]))
+        return [ends[i] for i in range(200)]
+
+    easy, hard = (1.0, 6.0, 0.1, 0.1), (3.0, 3.0, 0.5, 0.5)
+    # 난도가 하나면 처음부터 그 값으로 만든 것과 같다
+    one = play([hard])
+    same = play(damage_mult=3.0, mist_damage=0.5, downed_damage=0.5)
+    assert [r[:2] for r in one] == [r[:2] for r in same] and {r[2] for r in one} == {0}
+    assert {r[2] for r in same} == {None}
+    # 섞으면 전투마다 고른 난도의 결과와 같고, 비중을 따른다
+    pure, mixed = {0: play([easy]), 1: one}, play([easy, hard])
+    assert all(m[:2] == pure[m[2]][i][:2] for i, m in enumerate(mixed))
+    assert 0.65 < np.mean([m[2] for m in mixed]) < 0.85
+    sim = maple_sim.VecSim(1)
+    for bad in ([], [(0.0, 3.0, 0.1, 0.1)], [(1.0, 0.0, 0.1, 0.1)], [(1.0, 3.0, 1.5, 0.1)]):
+        with pytest.raises(ValueError):
+            sim.set_levels(bad)
+    sim.set_levels([easy])
+    with pytest.raises(ValueError):
+        sim.set_heal_bonus(1.0)
+
+
 def test_few_skulls_are_reported_and_can_change():
     sim = maple_sim.VecSim(64, few_skulls=(1.0, 2))
     sim.reset_batch(0)
