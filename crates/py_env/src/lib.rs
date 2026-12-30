@@ -198,6 +198,8 @@ struct Starts {
     wear_altar: f64,
     few: FewSkulls,
     altar: AltarPractice,
+    /// 플레이어와 보스를 무작위 자리에 놓고 시작할 비율. 장면을 다시 할 때는 쓰지 않는다
+    scatter: f64,
     /// 전체 스텝에서 죽은 장면을 다시 하는 데 쓸 비율
     retry: f64,
     /// 전체 스텝에서 골라 둔 장면을 연습하는 데 쓸 비율
@@ -410,6 +412,7 @@ impl Slot {
         let scene = (self.failures.pick(seed, starts.retry))
             .or_else(|| self.failures.pick_hard(seed, starts.hard, &focus.scenes));
         self.retry = scene.as_ref().map(|s| s.1);
+        let fresh = scene.is_none();
         if let Some((mut env, _)) = scene {
             env.set_config(self.env.shared_config()); // 보상은 지금 설정을 따른다
             self.env = env;
@@ -463,6 +466,10 @@ impl Slot {
                     scythe_left: 1.0,
                 });
             }
+        }
+        if fresh && chance(seed ^ 0x7363_6174, starts.scatter) {
+            let mut rng = SimRng::new(seed ^ 0x706c_6163);
+            self.env.place(rng.unit(), rng.unit());
         }
         self.start_frame = self.env.world.frame;
         self.tally = Tally::default();
@@ -592,7 +599,7 @@ impl VecSim {
 #[pymethods]
 impl VecSim {
     #[new]
-    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, job="basic", cooldown_cut=None, gamma=None, skull_lost=None, killed=None, defeat=None, hp_value=None, heal_bonus=None, survive=None, late_start=(0.0, 1.0), late_wear=0.0, late_altar=0.0, altar_start=(0.0, 0), few_skulls=(0.0, 2), skulls=(0.0, 2), retry_share=0.0, hard_share=0.0, random_threads=0.0, threads=None))]
+    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, job="basic", cooldown_cut=None, gamma=None, skull_lost=None, killed=None, defeat=None, hp_value=None, heal_bonus=None, survive=None, late_start=(0.0, 1.0), late_wear=0.0, late_altar=0.0, altar_start=(0.0, 0), few_skulls=(0.0, 2), skulls=(0.0, 2), retry_share=0.0, hard_share=0.0, random_threads=0.0, random_start=0.0, threads=None))]
     #[allow(clippy::too_many_arguments)] // Python에서는 이름으로 넘긴다
     fn new(
         num_envs: usize,
@@ -616,6 +623,7 @@ impl VecSim {
         retry_share: f64,
         hard_share: f64,
         random_threads: f64,
+        random_start: f64,
         threads: Option<usize>,
     ) -> PyResult<Self> {
         if num_envs == 0 {
@@ -639,9 +647,13 @@ impl VecSim {
             few: FewSkulls::new(few_skulls.0, few_skulls.1)?,
             retry: step_share(retry_share)?,
             hard: step_share(hard_share)?,
+            scatter: random_start,
         };
         if !(0.0..=1.0).contains(&random_threads) {
             return Err(PyValueError::new_err("random_threads는 0~1"));
+        }
+        if !(0.0..=1.0).contains(&random_start) {
+            return Err(PyValueError::new_err("random_start는 0~1"));
         }
         let mut env = EnvDef {
             damage_mult,

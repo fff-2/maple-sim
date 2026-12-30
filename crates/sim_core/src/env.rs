@@ -199,6 +199,20 @@ impl SimEnv {
         self.gimmick.start_worn(&self.cfg, start);
     }
 
+    /// 방금 시작한 전투에서 둘이 서 있는 자리를 바꾼다. 0은 왼쪽 끝, 1은 오른쪽 끝이고 서로 마주 본다 (학습용).
+    pub fn place(&mut self, player: f32, boss: f32) {
+        let at = |t: f32, width: f32| {
+            let half = width * 0.5;
+            half + t.clamp(0.0, 1.0) * (self.cfg.boss.arena_width - width)
+        };
+        let px = at(player, self.cfg.class.body.width);
+        let bx = at(boss, self.cfg.boss.body.width);
+        let facing = if px <= bx { 1.0 } else { -1.0 };
+        let w = &mut self.world;
+        (w.player.x, w.player.facing) = (px, facing);
+        (w.boss.actor.x, w.boss.actor.facing) = (bx, -facing);
+    }
+
     /// 방금 시작한 전투를 제단이 필요한 상태로 바꾼다 (제단 연습용).
     pub fn start_near_altar(&mut self, start: AltarStart) {
         self.gimmick

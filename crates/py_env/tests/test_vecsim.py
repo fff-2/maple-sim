@@ -334,6 +334,27 @@ def test_altar_practice_keeps_the_chosen_start_cell():
     assert (obs[:, at["boss_hp_ratio"]] > 0.4).all() and (obs[:, at["boss_hp_ratio"]] <= 0.5).all()
 
 
+def test_random_start_spreads_both_over_the_arena():
+    at = {name: start for name, start, _ in maple_sim.obs_layout()}
+
+    def starts(**kw):
+        obs = maple_sim.VecSim(2000, seed=5, **kw).reset_batch(5)[0]
+        x = (obs[:, at["player_x"]] + 1) / 2
+        return obs, x, x + obs[:, at["boss_rel_x"]]
+
+    _, x, boss = starts()
+    assert np.ptp(x) == 0 and np.ptp(boss) == 0
+    obs, x, boss = starts(random_start=1.0)
+    for v in (x, boss):
+        assert v.min() > 0 and v.max() < 1 and 0.45 < (v < 0.5).mean() < 0.55
+    right = boss >= x
+    assert (obs[right, at["player_facing"]] == 1).all()
+    assert (obs[~right, at["player_facing"]] == -1).all()
+    assert (obs[:, at["boss_facing"]] == -obs[:, at["player_facing"]]).all()
+    assert 0.45 < (starts(random_start=0.5)[1] == starts()[1]).mean() < 0.55
+    assert np.array_equal(obs, starts(random_start=1.0, threads=1)[0])
+
+
 def test_reset_with_a_seed_forgets_earlier_deaths():
     sim = maple_sim.VecSim(8, retry_share=0.5)
     a, _ = play(sim, 1500)

@@ -58,6 +58,7 @@ class VecSim:
         retry_share: float = 0.0,
         hard_share: float = 0.0,
         random_threads: float = 0.0,
+        random_start: float = 0.0,
         threads: int | None = None,
     ) -> None:
         """`job`은 직업 id("basic", "adele"). `cooldown_cut`은 (퍼센트, 초). `gamma`는 학습의 할인율과 같아야 한다.
@@ -72,6 +73,7 @@ class VecSim:
         `survive`를 주면 살아 있는 시간만 점수로 준다(제한시간을 다 버티면 이 점수). 피해, 클리어, 해골, 패배의 기본 점수는 0이 된다.
         `altar_start`는 제단 연습으로 시작할 (비율, 단계). 단계는 더 켜야 하는 촛불 수 0~3이고, 절반은 더 쉬운 단계로 시작한다.
         `set_start_cells`와 함께 쓰면 해골 수와 보스 HP는 고른 칸을 따른다.
+        `random_start`는 플레이어와 보스를 맵의 무작위 자리에 놓고 시작할 비율(0~1). 한쪽 구석에 매이지 않게 할 때 쓴다.
         `few_skulls`는 목숨 연습으로 시작할 (비율, 해골 수). 해골 수는 2, 4, 5이고 절반은 더 적은 해골로 시작한다.
         보스 HP와 남은 시간은 80~100%, 플레이어 HP는 30~70%라 회복하지 않으면 이기기 어렵다. 후반 시작과 제단 연습보다 먼저 고른다.
         `skulls`는 연습이 아닌 전투를 해골이 적은 채로 시작할 (비율, 해골 수 1~5). HP와 시간은 그대로다. 목숨이 적은 전투의 승률을 잴 때는 비율을 1로 둔다.
