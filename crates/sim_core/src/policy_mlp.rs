@@ -7,7 +7,7 @@
 //! 승률 예측(`WinModel`)도 같은 형식이고 맨 앞만 `"WIN1"`이다. `win_chance.py`가 만든다.
 
 use crate::env::{SimEnv, OBS_DIM};
-use crate::types::{ActionId, ActionMask, EnvDef, NUM_ACTIONS};
+use crate::types::{ActionId, ActionMask, NUM_ACTIONS, TICK_HZ};
 use serde::{Deserialize, Serialize};
 
 const MAGIC: &[u8] = b"MLP1";
@@ -161,13 +161,22 @@ fn forward(net: &[Layer], x: &mut Vec<f32>, y: &mut Vec<f32>) {
 }
 
 /// 관측 뒤에 붙는 전투 조건의 수
-pub const WIN_EXTRA: usize = 2;
+pub const WIN_EXTRA: usize = 3;
+/// 데미지 배율 1.0에서 쉬지 않고 때려 보스를 잡는 데 걸리는 초
+const FULL_KILL_SECONDS: f32 = 585.0;
 
-/// 관측만으로는 알 수 없는 전투 조건: 익스트림인지, 데미지 배율의 로그.
-pub fn win_extra(def: &EnvDef) -> [f32; WIN_EXTRA] {
+/// 관측만으로는 알 수 없는 전투 조건: 익스트림인지, 데미지 배율의 로그,
+/// 쉬지 않고 때린다고 할 때 시간이 얼마나 남거나 모자라는지(100초 단위).
+pub fn win_extra(env: &SimEnv) -> [f32; WIN_EXTRA] {
+    let def = &env.config().env;
+    let mult = (def.damage_mult as f32).max(0.01);
+    let limit = env.config().boss.time_limit_frames;
+    let left = limit.saturating_sub(env.world.frame) as f32 / TICK_HZ as f32;
+    let need = env.world.boss_hp_ratio(env.config()) * FULL_KILL_SECONDS / mult;
     [
         (def.hit_damage > 1.0) as u8 as f32,
-        (def.damage_mult as f32).max(0.01).ln(),
+        mult.ln(),
+        ((left - need) / 100.0).clamp(-3.0, 3.0),
     ]
 }
 
@@ -190,7 +199,7 @@ impl WinModel {
 
     /// 0~1. 신경망이 여럿이면 평균 낸다.
     pub fn chance(&mut self, env: &SimEnv) -> f32 {
-        let (obs, extra) = (env.obs(), win_extra(&env.config().env));
+        let (obs, extra) = (env.obs(), win_extra(env));
         let MlpPolicy { nets, buf, .. } = &mut self.0;
         let [x, y] = buf;
         let mut total = 0.0;
@@ -314,11 +323,11 @@ mod tests {
 
     #[test]
     fn win_chance_follows_the_conditions() {
-        use crate::config::Config;
+        use crate::{config::Config, types::EnvDef};
         let n = OBS_DIM + WIN_EXTRA;
-        // 마지막 두 칸(익스트림, 배율)만 보는 한 층짜리 신경망
+        // 익스트림과 배율만 보는 한 층짜리 신경망
         let mut values = vec![0u16; n + 1];
-        (values[n - 2], values[n - 1]) = (0xc000, 0x3c00); // -2, 1
+        (values[n - 3], values[n - 2]) = (0xc000, 0x3c00); // -2, 1
         let mut model = WinModel::from_bytes(&file_of(WIN_MAGIC, &[n, 1], 2, &values)).unwrap();
         let mut chance = |mult: f64, extreme: bool| {
             let mut def = EnvDef {
