@@ -222,6 +222,21 @@ def test_chip_damage_can_be_raised():
         maple_sim.VecSim(1, downed_damage=-0.1)
 
 
+def test_damage_reward_pays_only_for_damage():
+    def total(actions, **kwargs):
+        sim = maple_sim.VecSim(16, seed=4, **kwargs)
+        sim.reset_batch(4)
+        paid = 0.0
+        for _ in range(100):
+            paid += sim.step_batch(sim.scripted_actions() if actions else np.zeros(16, np.int64))[1].sum()
+        return paid
+
+    assert total(False, damage_reward=200.0) == total(False)
+    assert total(True, damage_reward=200.0) > total(True) == total(True, damage_reward=100.0)
+    with pytest.raises(ValueError):
+        maple_sim.VecSim(1, damage_reward=-1.0)
+
+
 def test_levels_pick_a_difficulty_for_each_battle():
     def play(levels=None, **kwargs):
         sim = maple_sim.VecSim(200, seed=6, skulls=(1.0, 2), **kwargs)

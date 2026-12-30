@@ -627,7 +627,7 @@ impl VecSim {
 #[pymethods]
 impl VecSim {
     #[new]
-    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, job="basic", cooldown_cut=None, gamma=None, skull_lost=None, killed=None, defeat=None, hp_value=None, heal_bonus=None, survive=None, late_start=(0.0, 1.0), late_wear=0.0, late_altar=0.0, altar_start=(0.0, 0), few_skulls=(0.0, 2), skulls=(0.0, 2), retry_share=0.0, hard_share=0.0, random_threads=0.0, random_start=0.0, mist_damage=None, downed_damage=None, threads=None))]
+    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, job="basic", cooldown_cut=None, gamma=None, skull_lost=None, killed=None, defeat=None, hp_value=None, heal_bonus=None, survive=None, late_start=(0.0, 1.0), late_wear=0.0, late_altar=0.0, altar_start=(0.0, 0), few_skulls=(0.0, 2), skulls=(0.0, 2), retry_share=0.0, hard_share=0.0, random_threads=0.0, random_start=0.0, mist_damage=None, downed_damage=None, damage_reward=None, threads=None))]
     #[allow(clippy::too_many_arguments)] // Python에서는 이름으로 넘긴다
     fn new(
         num_envs: usize,
@@ -654,6 +654,7 @@ impl VecSim {
         random_start: f64,
         mist_damage: Option<f32>,
         downed_damage: Option<f32>,
+        damage_reward: Option<f64>,
         threads: Option<usize>,
     ) -> PyResult<Self> {
         if num_envs == 0 {
@@ -717,6 +718,12 @@ impl VecSim {
                 return Err(PyValueError::new_err("skull_lost는 0 이하"));
             }
             env.reward.skull_lost = v;
+        }
+        if let Some(v) = damage_reward {
+            if !(v.is_finite() && v >= 0.0) {
+                return Err(PyValueError::new_err("damage_reward는 0 이상"));
+            }
+            env.reward.damage_total = v;
         }
         if let Some(v) = killed {
             if !(v.is_finite() && v <= 0.0) {
