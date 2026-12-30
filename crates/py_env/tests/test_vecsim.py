@@ -222,6 +222,48 @@ def test_chip_damage_can_be_raised():
         maple_sim.VecSim(1, downed_damage=-0.1)
 
 
+def test_candle_progress_changes_only_when_the_score_moves():
+    def play(**kwargs):
+        sim = maple_sim.VecSim(64, seed=4, gamma=1.0, skulls=(1.0, 2), damage_mult=6.0, **kwargs)
+        obs, _ = sim.reset_batch(4)
+        paid, ends, score, reds = np.zeros(64), {}, [], []
+        while len(ends) < 64:
+            obs, r, _, _, done = sim.step_batch(sim.scripted_actions())
+            going = np.array([i not in ends for i in range(64)])
+            paid[going] += r[going]
+            score.append(r[going].copy())
+            for e in done:
+                ends.setdefault(e["env"], e["boss_hp"])
+        return paid, ends, np.concatenate(score)
+
+    base, same, bare = play(), play(candle_progress=0.6), play(candle_progress=0.0)
+    assert np.array_equal(base[2], same[2])
+    # 전투와 합계는 같고, 받는 때만 다르다
+    assert base[1] == bare[1] and not np.array_equal(base[2], bare[2])
+    assert np.allclose(base[0], bare[0], atol=1e-3)
+    with pytest.raises(ValueError):
+        maple_sim.VecSim(1, candle_progress=0.7)
+
+
+def test_late_scythe_changes_only_late_two_skull_starts():
+    at = {name: i for name, i, _ in maple_sim.obs_layout()}
+
+    def first(**kwargs):
+        kw = {"skulls": (1.0, 2), "late_start": (0.5, 0.1), **kwargs}
+        return maple_sim.VecSim(2000, **kw).reset_batch(3)[0]
+
+    plain, spread = first(), first(late_scythe=1.0)
+    late = plain[:, at["boss_hp_ratio"]] < 1.0
+    moved = plain[:, at["scythe_timer"]] != spread[:, at["scythe_timer"]]
+    assert np.array_equal(moved | ~late, np.ones(2000, bool)) and not moved[~late].any()
+    share = spread[late, at["scythe_timer"]] / plain[late, at["scythe_timer"]]
+    assert share.min() < 0.1 and 0.45 < share.mean() < 0.6
+    same = np.delete(plain, at["scythe_timer"], 1) == np.delete(spread, at["scythe_timer"], 1)
+    assert same.all()
+    with pytest.raises(ValueError):
+        first(late_scythe=1.5)
+
+
 def test_damage_reward_pays_only_for_damage():
     def total(actions, **kwargs):
         sim = maple_sim.VecSim(16, seed=4, **kwargs)

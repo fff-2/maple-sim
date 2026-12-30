@@ -201,10 +201,23 @@ struct Starts {
     altar: AltarPractice,
     /// 플레이어와 보스를 무작위 자리에 놓고 시작할 비율. 장면을 다시 할 때는 쓰지 않는다
     scatter: f64,
+    /// 해골이 적은 채로 후반에서 시작할 때, 첫 낫까지 남은 시간도 고르게 뽑을 비율
+    late_scythe: f64,
     /// 전체 스텝에서 죽은 장면을 다시 하는 데 쓸 비율
     retry: f64,
     /// 전체 스텝에서 골라 둔 장면을 연습하는 데 쓸 비율
     hard: f64,
+}
+
+impl Starts {
+    /// 첫 낫까지 남은 시간의 비율. 처음부터 하는 전투는 늘 꽉 차 있다.
+    fn pick_scythe(&self, seed: u64, start_hp: f64) -> f64 {
+        if start_hp < 1.0 && chance(seed ^ 0x7363_7974, self.late_scythe) {
+            SimRng::new(seed ^ 0x6c65_6674).range(0.05, 1.0) as f64
+        } else {
+            1.0
+        }
+    }
 }
 
 fn chance(seed: u64, p: f64) -> bool {
@@ -482,7 +495,7 @@ impl Slot {
                     player_hp: 1.0,
                     skulls: self.skulls,
                     time_left: self.start_hp,
-                    scythe_left: 1.0,
+                    scythe_left: starts.pick_scythe(seed, self.start_hp),
                 });
             }
         }
@@ -627,7 +640,7 @@ impl VecSim {
 #[pymethods]
 impl VecSim {
     #[new]
-    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, job="basic", cooldown_cut=None, gamma=None, skull_lost=None, killed=None, defeat=None, hp_value=None, heal_bonus=None, survive=None, late_start=(0.0, 1.0), late_wear=0.0, late_altar=0.0, altar_start=(0.0, 0), few_skulls=(0.0, 2), skulls=(0.0, 2), retry_share=0.0, hard_share=0.0, random_threads=0.0, random_start=0.0, mist_damage=None, downed_damage=None, damage_reward=None, threads=None))]
+    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, job="basic", cooldown_cut=None, gamma=None, skull_lost=None, killed=None, defeat=None, hp_value=None, heal_bonus=None, survive=None, late_start=(0.0, 1.0), late_wear=0.0, late_altar=0.0, altar_start=(0.0, 0), few_skulls=(0.0, 2), skulls=(0.0, 2), retry_share=0.0, hard_share=0.0, random_threads=0.0, random_start=0.0, mist_damage=None, downed_damage=None, damage_reward=None, candle_progress=None, late_scythe=0.0, threads=None))]
     #[allow(clippy::too_many_arguments)] // Python에서는 이름으로 넘긴다
     fn new(
         num_envs: usize,
@@ -655,6 +668,8 @@ impl VecSim {
         mist_damage: Option<f32>,
         downed_damage: Option<f32>,
         damage_reward: Option<f64>,
+        candle_progress: Option<f64>,
+        late_scythe: f64,
         threads: Option<usize>,
     ) -> PyResult<Self> {
         if num_envs == 0 {
@@ -679,7 +694,11 @@ impl VecSim {
             retry: step_share(retry_share)?,
             hard: step_share(hard_share)?,
             scatter: random_start,
+            late_scythe,
         };
+        if !(0.0..=1.0).contains(&late_scythe) {
+            return Err(PyValueError::new_err("late_scythe는 0~1"));
+        }
         if !(0.0..=1.0).contains(&random_threads) {
             return Err(PyValueError::new_err("random_threads는 0~1"));
         }
@@ -718,6 +737,12 @@ impl VecSim {
                 return Err(PyValueError::new_err("skull_lost는 0 이하"));
             }
             env.reward.skull_lost = v;
+        }
+        if let Some(v) = candle_progress {
+            if !(0.0..=0.6).contains(&v) {
+                return Err(PyValueError::new_err("candle_progress는 0~0.6"));
+            }
+            env.reward.candle_progress = v;
         }
         if let Some(v) = damage_reward {
             if !(v.is_finite() && v >= 0.0) {

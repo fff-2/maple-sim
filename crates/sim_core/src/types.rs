@@ -840,6 +840,8 @@ pub struct RewardDef {
     /// 상태 점수: HP 100%의 가치와 빨간 해골 하나의 가치. 스텝마다 점수의 변화량을 보상에 더한다.
     pub hp_value: f64,
     pub red_skull: f64,
+    /// 촛불을 다 켜면 나쁜 상태의 점수가 이 비율만큼 줄어든다. 0이면 맞는 순간과 그 뒤의 위험이 그대로 점수에 드러난다.
+    pub candle_progress: f64,
     /// 제단으로 회복한 HP 100%마다 더하는 보상. 0이 아니면 최적 정책이 바뀔 수 있다 (학습 실험용).
     pub heal_bonus: f64,
     /// 상태 점수의 할인율. 학습의 할인율과 같아야 최적 정책이 바뀌지 않는다.
@@ -859,6 +861,7 @@ impl Default for RewardDef {
             timeout: -40.0,
             hp_value: 8.0,
             red_skull: -3.0,
+            candle_progress: 0.6,
             heal_bonus: 0.0,
             shaping_gamma: 0.999,
         }

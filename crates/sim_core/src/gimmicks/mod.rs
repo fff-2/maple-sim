@@ -84,7 +84,8 @@ impl GimmickState {
         match (self, &cfg.boss.gimmick) {
             (GimmickState::VerusHilla(s), GimmickDef::VerusHilla(d)) => {
                 // 정화하면 0으로 돌아가므로, 정화에 가까울수록 0에 가깝게 본다
-                (hurt + s.red as f64 * r.red_skull) * (1.0 - s.purify_progress(d))
+                (hurt + s.red as f64 * r.red_skull)
+                    * (1.0 - s.purify_progress(d, r.candle_progress))
             }
             _ => hurt,
         }

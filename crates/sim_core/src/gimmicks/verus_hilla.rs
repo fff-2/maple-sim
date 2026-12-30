@@ -92,13 +92,13 @@ impl VerusHillaState {
         }
     }
 
-    /// 정화까지의 진행도(0~1). 촛불을 다 켜면 0.6, 나머지는 제단 해제.
-    pub fn purify_progress(&self, d: &VerusHillaDef) -> f64 {
+    /// 정화까지의 진행도(0~1). 촛불을 다 켜면 `candle_share`, 제단을 다 풀면 0.4를 더한다.
+    pub fn purify_progress(&self, d: &VerusHillaDef, candle_share: f64) -> f64 {
         let candles = self.candles as f64 / self.candles_needed.max(1) as f64;
         let taps = self
             .altar
             .map_or(0.0, |a| a.taps as f64 / d.altar.taps as f64);
-        0.6 * candles + 0.4 * taps
+        candle_share * candles + 0.4 * taps
     }
 
     /// 사망: 초록 해골 1개를 잃는다. 빨간 해골과 촛불, 제단은 그대로 남는다.
