@@ -191,11 +191,12 @@ button.primary:hover:not(:disabled) { background: #f3d9a8; }
 }
 /* 멈춘 동안에는 전투를 어둡게 하고 그 위에 적는다. 개발자 정보를 켰을 때는 장면이 보이게 그대로 둔다 */
 #paused-badge {
-  --band: 60px;
+  --band: 76px;
   position: absolute;
   inset: 0;
   display: grid;
-  place-items: center;
+  place-content: center;
+  justify-items: center;
   border-radius: inherit;
   background: linear-gradient(90deg, #08050f00, #08050fe6 30% 70%, #08050f00) center / 100% var(--band) no-repeat, #08050f73;
   font-size: 26px;
@@ -204,7 +205,10 @@ button.primary:hover:not(:disabled) { background: #f3d9a8; }
   text-indent: .12em;
   pointer-events: none;
 }
-#debug-panel:not([hidden]) ~ #paused-badge { background: linear-gradient(90deg, #08050f00, #08050fe6 30% 70%, #08050f00) center 34% / 100% 40px no-repeat; place-items: start center; padding-top: calc(34cqh - 14px); font-size: 18px; }
+#paused-badge small { color: var(--dim); font-size: 13px; font-weight: 400; letter-spacing: 0; text-indent: 0; }
+#paused-badge .finger, .touch #paused-badge .mouse, .touch.watching #paused-badge small, #debug-panel:not([hidden]) ~ #paused-badge small { display: none; }
+.touch:not(.watching) #paused-badge .finger { display: block; }
+#debug-panel:not([hidden]) ~ #paused-badge { background: linear-gradient(90deg, #08050f00, #08050fe6 30% 70%, #08050f00) center 34% / 100% 40px no-repeat; place-content: start center; padding-top: calc(34cqh - 14px); font-size: 18px; }
 #restart-badge, #notice { padding: 8px 18px; border-radius: 4px; background: #08050fe0; font-size: 15px; }
 #restart-badge { top: 45%; font-weight: 700; }
 #notice { top: 33%; }
@@ -304,6 +308,24 @@ body:not(.touch) .slot-row + .slot-row .left { inset: auto 3px 2px auto; padding
 .slot.casting.held .face { background: #2b6485; }
 .slot.away { visibility: hidden; }
 
+/* 칸의 설명. 싸우는 동안에는 옆 묶음을 덮는 두 줄(strip), 멈춘 동안에는 칸 위의 자세한 설명(card-tip) */
+#skill-tip { position: fixed; z-index: 1; border-radius: 4px; background: #0b0714f2; font-size: 13px; line-height: 20px; word-break: keep-all; animation: appear .1s; }
+#skill-tip-text { display: grid; }
+.tip-head { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
+.tip-name { font-size: 15px; }
+.tip-key, .tip-cooldown { color: var(--dim); }
+.tip-cooldown { margin-left: auto; }
+#skill-tip.strip { display: grid; align-items: center; min-width: max-content; padding: 0 12px; background: #0b0714; pointer-events: none; }
+#skill-tip.card-tip { width: 320px; padding: 14px 16px; pointer-events: auto; }
+.card-tip #skill-tip-text { gap: 6px; }
+.card-tip .tip-name { font-size: 17px; }
+.card-tip .tip-more { color: var(--dim); }
+#skill-tip dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 16px; margin-top: 4px; }
+#skill-tip dt { color: var(--dim); }
+#skill-tip dd { font-weight: 700; text-align: right; }
+#skill-tip a { display: block; width: max-content; margin-top: 10px; color: var(--ink); text-underline-offset: 4px; text-decoration-color: var(--dim); }
+#skill-tip a:hover { text-decoration-color: currentColor; }
+
 /* ── 시작과 설정 ── */
 .overlay { position: fixed; inset: 0; }
 .card h3 { font-size: 13px; color: var(--dim); font-weight: 400; }
@@ -362,10 +384,11 @@ details > * + * { margin-top: 10px !important; }
 .key-row button.waiting { background: var(--ink); color: #0b0714; }
 .keys-message { min-height: 21px; color: var(--gold); }
 
-.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 14px 24px 20px; box-shadow: 0 -1px var(--hair); }
-.actions > * { padding: 9px 12px; }
+.actions { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; padding: 14px 24px 20px; box-shadow: 0 -1px var(--hair); }
+.actions > * { grid-column: span 2; padding: 9px 4px; }
+#watch-ai { white-space: normal; word-break: keep-all; }
 #start, #resume { grid-column: 1 / -1; padding: 12px; font-size: 17px; font-weight: 700; }
-#resume:not([hidden]), #resume:not([hidden]) + #start { grid-column: auto; }
+#resume:not([hidden]), #resume:not([hidden]) + #start { grid-column: span 3; }
 
 /* ── 결과: 화면을 가로지르는 띠 ── */
 #result { display: grid; align-items: center; background: #08050f80; animation: appear .24s var(--ease); }
@@ -414,6 +437,9 @@ details > * + * { margin-top: 10px !important; }
   .resource .track { height: 5px; }
   .slot kbd { font-size: 12px; }
   .slot .name { font-size: 12px; }
+  #skill-tip { font-size: 14px; line-height: 22px; }
+  #skill-tip.card-tip { width: 344px; }
+  #skill-tip .tip-name { font-size: 18px; }
   #settings .card { width: 520px; }
   .sheet { gap: 20px; padding-inline: 32px; }
   .sheet h2 { font-size: 46px; }
@@ -510,7 +536,8 @@ details > * + * { margin-top: 10px !important; }
 /* 좁은 화면에서는 양옆의 목록과 겹치지 않게 바닥 아래에 둔다 */
 .touch #cast { top: auto; bottom: 3px; font-size: 12px; }
 .touch.side.watching #cast { top: 76px; bottom: auto; }
-.touch #paused-badge { --band: 44px; font-size: 20px; }
+.touch #paused-badge { --band: 60px; font-size: 20px; }
+.touch.watching #paused-badge { --band: 44px; }
 .touch #notice { padding: 5px 12px; font-size: 13px; width: max-content; max-width: 88%; white-space: normal; word-break: keep-all; text-align: center; }
 /* 전투 화면 바로 아래, HP의 오른쪽 */
 .touch .frame { overflow: visible; }
@@ -534,6 +561,9 @@ details > * + * { margin-top: 10px !important; }
 .touch .slots .name.long { font-size: 10px; letter-spacing: -.1em; }
 .touch .slots .slot:not(.cooling) .left { top: 2px; bottom: auto; right: 3px; font-size: 11px; }
 .touch .slot.cooling .left { place-items: center; padding: 0 0 13px; font-size: 15px; }
+/* 전투 화면의 아래쪽에 놓고 뒤가 비치지 않게 한다. 화면을 돌려도 맞게 자리를 재지 않는다 */
+.touch #skill-tip { position: static; grid-area: stage; align-self: end; justify-self: center; z-index: 4; width: min(440px, 100% - 16px); max-height: calc(100% - 8px); margin-bottom: 8px; overflow: auto; background: #0b0714; }
+.touch #skill-tip a { padding: 12px 0; margin: 0 0 -10px; }
 
 .touch .pad {
   grid-area: pad;
@@ -633,6 +663,10 @@ details > * + * { margin-top: 10px !important; }
 .touch.side .actions-pad { --box: calc(var(--pad) * 1.15); }
 .touch.side.low { --pad: 118px; }
 .touch.side.low .actions-pad { --box: 130px; }
+/* 남은 시간과 해골이 보이게 설명을 낮춘다 */
+.touch.side #skill-tip { padding: 9px 16px 8px; margin-bottom: 4px; }
+.touch.side #skill-tip :is(#skill-tip-text, dl) { gap: 2px 16px; margin-top: 0; }
+.touch.side #skill-tip a { margin: -2px 0 -8px; }
 .touch.side #handover { right: 6px; top: auto; bottom: 5px; height: 30px; }
 .touch.side #handover::after { content: ''; position: absolute; inset: -9px 0 -5px; }
 /* 설정은 왼쪽에 고를 것, 오른쪽에 버튼 */

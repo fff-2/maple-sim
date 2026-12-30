@@ -285,7 +285,8 @@ async function movementKeys() {
   await key.up('Space');
   check('점프를 누르고 있으면 계속 뛴다', hops.n >= 3 && !hops.volt, hops);
 
-  // HUD 칸으로도 누를 수 있다
+  // HUD 칸으로도 누를 수 있다. 멈춘 채 한 프레임씩 진행하며 누르는 것은 개발자 정보를 켰을 때만 된다
+  await key.press('Backquote');
   await fresh();
   const box = await page.locator('#slots .slot').first().boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -293,6 +294,7 @@ async function movementKeys() {
   b = await step(3);
   await page.mouse.up();
   check('공격 칸 누르기', b.player.act !== null);
+  await key.press('Backquote');
 
   await fresh();
   await key.down('ArrowDown');
@@ -793,8 +795,42 @@ async function turning(phone, context, name, inside) {
   check(`${name}: 다시 누르면 돌아온다`, !now.turned && now.wide === (width > height) && await inside(parts), now);
 }
 
+/** 손가락으로는 멈춘 동안 버튼을 누르면 설명이 전투 화면 안에 나온다. */
+async function fingerTips(phone, name) {
+  const tip = phone.locator('#skill-tip');
+  const id = await phone.getAttribute('.actions-pad .slot', 'data-id');
+  await phone.tap(`.slot[data-id="${id}"]`);
+  const look = await phone.evaluate(() => {
+    const [t, g] = ['skill-tip', 'game'].map((k) => document.getElementById(k).getBoundingClientRect());
+    const el = document.getElementById('skill-tip');
+    return {
+      inside: t.width > 0 && t.left >= g.left - 1 && t.right <= g.right + 1 && t.top >= g.top - 1 && t.bottom <= g.bottom + 1,
+      fits: el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
+      idle: __viewer.state.snap.player.act === null,
+    };
+  });
+  check(`${name}: 멈춘 동안 버튼을 누르면 설명이 전투 화면 안에 나온다`, look.inside && look.fits, look);
+  if (shots) await phone.screenshot({ path: join(shots, `mobile_${name}_tip.png`) });
+  await phone.tap('.slot[data-id="jump"]');
+  const jump = await phone.textContent('.tip-name') === '점프' && !await phone.isVisible('#skill-tip a');
+  await phone.tap('#boss-name', { force: true });
+  const outside = !await tip.isVisible();
+  await phone.tap(`.slot[data-id="${id}"]`);
+  await phone.tap('#pause');
+  await wait(120);
+  const resumed = !await tip.isVisible() && await phone.evaluate(() => __viewer.state.snap.player.act === null && __viewer.state.snap.player.grounded);
+  check(`${name}: 설명은 바깥을 누르거나 계속하면 닫히고, 누른 스킬은 나가지 않는다`, jump && outside && resumed, { jump, outside, resumed });
+  await phone.tap(`.slot[data-id="${id}"]`);
+  check(`${name}: 싸우는 동안에는 설명이 나오지 않는다`, !await tip.isVisible());
+  await phone.tap('#pause');
+}
+
 async function fingers(phone, context, name, turned = false) {
   await phone.tap('#pause');
+  await fingerTips(phone, name);
+  // 멈춘 채 버튼을 누르며 진행하려면 개발자 정보가 켜져 있어야 한다
+  const debug = (on) => phone.evaluate((v) => { const box = document.getElementById('debug'); if (box.checked !== v) box.click(); }, on);
+  await debug(true);
   const cdp = await context.newCDPSession(phone);
   // 돌려 놓은 페이지의 오른쪽은 기기의 아래쪽이다
   const center = (selector, x = 0, y = 0, [dx, dy] = turned ? [-y, x] : [x, y]) => phone.evaluate(([s, x, y]) => {
@@ -835,6 +871,8 @@ async function fingers(phone, context, name, turned = false) {
   check(`${name}: 위 + 점프로 윗점프`, s.player.vy > single, [single, s.player.vy]);
   await touch('touchEnd');
 
+  await debug(false);
+
   // 관전하면 버튼을 치우고 전투를 키운다
   const area = () => phone.evaluate(() => { const r = document.getElementById('game').getBoundingClientRect(); return r.width * r.height; });
   const before = await area();
@@ -851,6 +889,139 @@ async function fingers(phone, context, name, turned = false) {
   if (shots) await phone.screenshot({ path: join(shots, `mobile_${name}_watch.png`) });
   await phone.tap('#handover');
   check(`${name}: 다시 넘겨받는다`, await phone.evaluate(() => __viewer.state.mode) === 'manual' && await phone.isVisible('#pad'));
+}
+
+/** 스킬 칸의 설명. 싸우는 동안에는 옆 칸들 자리에, 멈춘 동안에는 칸 위에 나온다. */
+async function skillTips() {
+  const tip = page.locator('#skill-tip');
+  const slot = (id) => page.locator(`#slots .slot[data-id="${id}"]`);
+  const text = (part) => page.textContent(`#skill-tip .tip-${part}`);
+  const away = () => page.mouse.move(640, 200);
+  const pause = async (on) => { if (await page.evaluate(() => __viewer.state.paused) !== on) await key.press('p'); };
+  const box = () => page.evaluate(() => {
+    const el = document.getElementById('skill-tip');
+    const { left, right, top, bottom } = el.getBoundingClientRect();
+    return { left, right, top, bottom, fits: el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight };
+  });
+  /** 보스에게 죽지 않게 새 전투를 이어서 한다 */
+  const fight = async () => { await away(); await page.evaluate(() => __viewer.reset(7)); await pause(false); };
+
+  for (const [width, height] of [[1280, 720], [1024, 700], [1920, 1080]]) {
+    await page.setViewportSize({ width, height });
+    await wait(100);
+    await fight();
+    const bad = [];
+    const ids = await page.evaluate(() => [...document.querySelectorAll('#slots .slot:not([data-id="interact"])')].map((e) => e.dataset.id));
+    for (const id of ids) {
+      await slot(id).hover();
+      await tip.waitFor({ timeout: 2000 }).catch(() => {});
+      const b = await box();
+      const row = await slot(id).locator('..').boundingBox();
+      // 바닥은 전투 화면의 아래에서 1/10 자리에 있다
+      const floor = await page.evaluate(() => { const g = document.getElementById('game').getBoundingClientRect(); return g.bottom - g.height * 0.1; });
+      const covers = b.left < row.x + row.width && b.right > row.x && b.bottom > row.y && b.top < row.y + row.height;
+      if (!b.fits || covers || b.top < floor || b.right > width || b.bottom > height || !await text('line')) bad.push({ id, floor, covers, ...b });
+    }
+    check(`칸 설명 ${width}x${height}: 싸우는 동안 바닥과 그 칸들을 가리지 않는다`, ids.length > 20 && !bad.length, bad.slice(0, 2));
+    await shot(`tip_fight_${width}`);
+
+    await away();
+    await pause(true);
+    const wrong = [];
+    for (const id of ids) {
+      await slot(id).hover();
+      await page.waitForFunction((k) => document.querySelector(`.slot[data-id="${k}"]`).hasAttribute('aria-describedby'), id, { timeout: 2000 }).catch(() => {});
+      const b = await box();
+      const row = await slot(id).locator('..').boundingBox();
+      const href = await page.getAttribute('#skill-tip a', 'href');
+      if (!b.fits || b.left < 15.5 || b.right > width - 15.5 || b.top < 0 || b.bottom > row.y || !await text('more') || href !== `jobs.html#adele/${id}`) wrong.push({ id, href, ...b });
+    }
+    check(`칸 설명 ${width}x${height}: 멈추면 칸 위에 자세히 나온다`, !wrong.length, wrong.slice(0, 2));
+    await shot(`tip_paused_${width}`);
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await wait(100);
+
+  await fight();
+  await slot('divide').hover();
+  await wait(100);
+  const early = await tip.isVisible();
+  await tip.waitFor();
+  await slot('ruin').hover();
+  const swapped = await text('name') === '루인' && await text('cooldown') === '쿨타임 51.4초';
+  await away();
+  check('칸 설명: 머물면 뜨고 옆 칸으로 가면 바로 바뀌고 벗어나면 사라진다', !early && swapped && !await tip.isVisible(), { early, swapped });
+  await slot('erda_nova').hover();
+  await tip.waitFor();
+  check('칸 설명: 충전식 스킬은 충전 시간을 적는다', await text('cooldown') === '89초마다 충전, 최대 2번', await text('cooldown'));
+  await slot('divide').hover();
+  await page.mouse.down();
+  await page.mouse.up();
+  await wait(500);
+  check('칸 설명: 싸우는 동안 누르면 사라진다', !await tip.isVisible());
+
+  // 멈춰 있을 때 누른 칸
+  await fight();
+  await pause(true);
+  await page.evaluate(() => { sent.length = 0; });
+  await slot('divide').hover();
+  await page.mouse.down();
+  await wait(60);
+  await page.mouse.up();
+  await tip.waitFor();
+  await page.locator('#skill-tip a').hover();
+  await wait(450);
+  check('칸 설명: 멈춘 동안에는 설명으로 옮겨 갈 수 있다', await tip.isVisible());
+  await key.press('Escape');
+  const escaped = !await tip.isVisible();
+  await slot('ruin').hover();
+  await tip.waitFor();
+  await pause(false);
+  const resumed = !await tip.isVisible();
+  await wait(200);
+  const cast = await page.evaluate(() => [sent.length, sent.filter((x) => x[3] >= 0).length]);
+  check('멈춰 있을 때 누른 칸은 계속해도 나가지 않는다', cast[0] > 0 && cast[1] === 0, cast);
+  await pause(true);
+  await away();
+  await slot('ruin').hover();
+  await tip.waitFor();
+  await page.click('#open-settings');
+  const covered = !await tip.isVisible();
+  await page.click('#cut-presets button[value="0,0"]');
+  await page.click('#start');
+  await slot('ruin').hover();
+  await tip.waitFor();
+  check('칸 설명: 쿨타임이 쿨감 설정을 따른다', await text('cooldown') === '쿨타임 60초', await text('cooldown'));
+  await key.press('Enter');
+  await key.press('Enter');
+  check('칸 설명: Esc, 계속하기, 설정, 새 전투에서 닫힌다', escaped && resumed && covered && !await tip.isVisible(), { escaped, resumed, covered });
+  await page.click('#open-settings');
+  await page.click('#cut-presets button[value="6,5"]');
+  await page.click('#start');
+
+  // 키보드로는 멈춘 동안에만 칸을 고른다
+  const tabs = () => page.evaluate(() => [...new Set([...document.querySelectorAll('#slots .slot')].map((e) => e.tabIndex))].join());
+  const fighting = await tabs();
+  await pause(true);
+  const paused = await tabs();
+  await away();
+  await page.evaluate(() => document.getElementById('open-settings').focus());
+  for (let i = 0; i < 12 && !await tip.isVisible(); i++) await key.press('Tab');
+  const first = await text('name');
+  await key.press('Tab');
+  const second = await text('name');
+  const label = await page.evaluate(() => [document.activeElement.getAttribute('aria-label'), document.activeElement.getAttribute('aria-describedby'), document.activeElement.title].join('|'));
+  await key.press('Enter');
+  const link = await page.evaluate(() => document.activeElement.closest('#skill-tip') !== null);
+  await key.press('Escape');
+  const back = await page.evaluate(() => document.activeElement.dataset.id) === 'burst' && !await tip.isVisible();
+  check('칸 설명: 멈춘 동안 Tab으로 고른다', fighting === '-1' && paused === '0' && first === '디바이드 VI' && second === '극딜 시퀀스' && link && back, { fighting, paused, first, second, link, back });
+  check('칸 이름과 키를 읽어 준다', label === '극딜 시퀀스, V|skill-tip-text|', label);
+  await key.press('p');
+  await key.press('Space');
+  await wait(100);
+  check('칸을 고른 채 계속해도 Space로 뛴다', !(await snap()).player.grounded && await tabs() === '-1');
+  await pause(true);
 }
 
 /** 싸우던 상황을 그대로 AI와 주고받는다. */
@@ -1056,6 +1227,30 @@ async function patternGuide() {
   await page.waitForFunction('window.__viewer', null, { timeout: 10000 });
   await page.click('#open-guide');
   await page.waitForFunction('window.__guide', null, { timeout: 10000 });
+  await wait(300);
+  const first = await guide(() => {
+    const canvas = document.getElementById('art');
+    const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+    let lit = 0;
+    for (let i = 0; i < data.length; i += 400) if (data[i] + data[i + 1] + data[i + 2] > 200) lit++;
+    return {
+      lit, scene: document.querySelector('.screen').getBoundingClientRect().width,
+      links: [...document.querySelectorAll('#overview [data-hash]')].map((b) => b.dataset.hash),
+      ids: [...document.querySelectorAll('#list [data-hash]')].map((b) => b.dataset.hash),
+      phases: document.querySelectorAll('#new-patterns > div').length,
+    };
+  });
+  check('도감: 첫 화면에 그림과 규칙이 나온다', first.lit > 200 && first.scene === 0 && first.phases === 4, first.lit);
+  check('도감: 첫 화면의 링크가 모두 있는 패턴이다', first.links.every((id) => first.ids.includes(id)) && first.ids.every((id) => first.links.includes(id)));
+  await page.click('.flow [data-hash="altar"]');
+  await wait(60);
+  check('도감: 첫 화면에서 패턴으로 간다', await page.textContent('#name') === '제단' && await page.isHidden('#overview'));
+  await page.goBack();
+  await wait(60);
+  check('도감: 첫 화면으로 돌아온다', await page.isVisible('#overview') && await page.isHidden('#name'));
+  await key.press('ArrowRight');
+  await wait(60);
+  check('도감: 첫 화면 다음은 첫 패턴이다', await page.textContent('#name') === '전방 베기');
   const t0 = await guide(() => __guide.state.t);
   await wait(400);
   check('도감: 저절로 재생된다', await guide(() => __guide.state.t) > t0);
@@ -1105,8 +1300,64 @@ async function patternGuide() {
   await page.setViewportSize({ width: 1280, height: 720 });
 }
 
+async function jobGuide() {
+  const guide = (f, arg) => page.evaluate(f, arg);
+  await page.goto(new URL('jobs.html', url).href);
+  await page.waitForFunction('window.__guide', null, { timeout: 10000 });
+  for (const job of ['basic', 'adele']) {
+    await page.click(`#jobs [data-job="${job}"]`);
+    await wait(100);
+    const first = await guide(() => ({
+      name: document.getElementById('job-name').textContent,
+      traits: document.querySelectorAll('#traits > div').length,
+      list: [...document.querySelectorAll('#list [data-hash]')].map((b) => b.dataset.hash),
+      tiles: [...document.querySelectorAll('#skill-groups [data-hash]')].map((b) => b.dataset.hash),
+      links: [...document.querySelectorAll('#traits [data-hash]')].map((b) => b.dataset.hash),
+    }));
+    check(`직업 도감(${job}): 소개`, first.name && first.traits >= 2 && first.links.every((h) => first.list.includes(h)) && first.tiles.join() === first.list.join(), `${first.list.length}개`);
+    const bad = [];
+    for (const hash of first.list) {
+      await page.click(`#list [data-hash="${hash}"]`);
+      await wait(30);
+      const now = await guide(() => {
+        __guide.seek(Math.floor(__guide.length() * 0.4));
+        __guide.draw();
+        const text = (id) => document.getElementById(id).textContent;
+        return {
+          hash: location.hash.slice(1), name: text('name'), line: text('summary'), more: text('detail'),
+          how: document.querySelectorAll('#dodge li').length, facts: text('facts'), stages: document.querySelectorAll('#stages button').length,
+        };
+      });
+      const complete = now.hash === hash && now.name && now.line && now.more && now.how && now.stages && !/NaN|undefined|null/.test(JSON.stringify(now));
+      if (!complete) bad.push(now);
+    }
+    check(`직업 도감(${job}): 모든 항목에 장면과 글이 있다`, bad.length === 0, bad.length ? bad : '');
+  }
+  await page.goto(new URL('jobs.html#adele/erda_nova', url).href);
+  await wait(100);
+  check('직업 도감: 충전식 스킬은 충전 시간을 적는다', /충전/.test(await page.textContent('#facts')), await page.textContent('#facts'));
+  await page.goto(new URL('jobs.html#adele/ruin', url).href);
+  await wait(100);
+  const ruin = await guide(() => document.getElementById('facts').textContent);
+  check('직업 도감: 감소 전의 쿨타임을 적는다', /쿨타임60초/.test(ruin), ruin);
+  await page.goto(new URL('jobs.html#adele/bloom', url).href);
+  await wait(100);
+  await page.click('#plays button:nth-child(2)');
+  check('직업 도감: 비교 장면', await guide(() => __guide.state.play) === 'plain');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await wait(100);
+  check('직업 도감: 휴대전화에서 옆으로 넘치지 않는다', await guide(() => document.documentElement.scrollWidth) <= 390);
+  await page.selectOption('#jump', 'adele/divide');
+  await wait(100);
+  check('직업 도감: 휴대전화에서 스킬을 고른다', await page.textContent('#name') === '디바이드 VI');
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.click('.books a:not([aria-current])');
+  await page.waitForFunction('window.__guide', null, { timeout: 10000 });
+  check('도감 사이를 오간다', page.url().includes('patterns.html') && await page.isVisible('#overview'), page.url());
+}
+
 try {
-  const parts = [readyKeys, realTime, movementKeys, skillKeys, attackHeld, hudStates, settings, altarKey, modesAndButtons, situations, drawTime, extremeMode, damageMult, result, basicClass, handover, mobile, watchAi, patternGuide];
+  const parts = [readyKeys, realTime, movementKeys, skillKeys, skillTips, attackHeld, hudStates, settings, altarKey, modesAndButtons, situations, drawTime, extremeMode, damageMult, result, basicClass, handover, mobile, watchAi, patternGuide, jobGuide];
   await loading();
   if (only && !only.includes('realTime')) {
     // 뒤쪽 점검은 전투가 시작되어 멈춰 있는 상태를 전제로 한다

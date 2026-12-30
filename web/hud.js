@@ -109,11 +109,15 @@ function definitions(list, rows) {
 
 /** 직업마다 새로 만든다. */
 export class Hud {
-  /** @param data {classDef, bossDef, sources, actions}  actions는 sim.actions_json() */
-  constructor(data, input, touch) {
+  /**
+   * @param data {classDef, bossDef, sources, actions}  actions는 sim.actions_json()
+   * @param canPress () => 지금 칸을 누르면 입력으로 보낼지
+   */
+  constructor(data, input, touch, canPress) {
     Object.assign(this, data);
     this.input = input;
     this.touch = touch;
+    this.canPress = canPress;
     this.hpHistory = new Float64Array(RECENT_FRAMES + 1);
     this.bossLag = new Lag(45);
     this.hpLag = new Lag(24);
@@ -170,7 +174,12 @@ export class Hud {
   /** 스킬 칸과 조작 안내에 지금의 키를 적는다. */
   showKeys() {
     const { keys, layout } = this.input;
-    for (const slot of this.slots) slot.key.textContent = keyLabel(keys[slot.id]);
+    for (const slot of this.slots) {
+      const key = keyLabel(keys[slot.id]);
+      const name = layout.bindings.find((b) => b.id === slot.id).label;
+      slot.key.textContent = key;
+      slot.el.setAttribute('aria-label', this.touch ? name : `${name}, ${key}`);
+    }
     if (this.touch) {
       const rows = ['왼쪽 패드로 이동, 아래로 엎드리기', '공중에서 점프를 한 번 더 누르면 앞으로 뜁니다'];
       if (layout.upJump) rows.push('공중에서 위 + 점프: 위로 뜁니다');
@@ -283,7 +292,6 @@ export class Hud {
       face.append(slot.shade, slot.key, slot.left);
       const label = short[id] ?? names[id] ?? def?.name.replace(/ VI$/, '') ?? MOVE_NAMES[id];
       const name = element('span', label.replace(' ', '').length > 4 ? 'name long' : 'name', label);
-      if (def) el.title = def.name;
       el.append(face, name);
       this.#makePressable(el, id);
       return slot;
@@ -303,12 +311,13 @@ export class Hud {
     }));
   }
 
-  /** 칸을 마우스나 손가락으로 누르면 그 키를 누른 것과 같다. */
+  /** 칸을 마우스나 손가락으로 누르면 그 키를 누른 것과 같다. 멈춰 있을 때는 설명만 본다 (skill-tip.js). */
   #makePressable(el, id) {
     el.tabIndex = -1;
     const release = () => this.input.release(id);
     el.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      if (!this.canPress()) return;
       el.setPointerCapture(e.pointerId);
       this.input.press(id);
     });

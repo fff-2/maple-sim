@@ -66,7 +66,7 @@
       </div>
 
       <pre id="debug-panel" hidden></pre>
-      <div id="paused-badge" hidden>일시정지</div>
+      <div id="paused-badge" hidden><span>일시정지</span><small class="mouse">스킬에 마우스를 올리면 설명이 나옵니다</small><small class="finger">스킬을 누르면 설명이 나옵니다</small></div>
       <div id="restart-badge" role="status" hidden>한 번 더 누르면 다시 시작</div>
       <div id="notice" role="status" hidden></div>
       <button id="handover" hidden><kbd></kbd><span></span></button>
@@ -124,6 +124,7 @@
           <div class="actions">
             <button class="turn">화면 회전</button>
             <a class="button" id="open-guide" href="patterns.html">보스 패턴 보기</a>
+            <a class="button" id="open-jobs" href="jobs.html">직업 보기</a>
             <button id="watch-ai">AI 플레이 보기</button>
             <button id="resume" hidden>계속하기</button>
             <button id="start" class="primary">시작</button>
@@ -139,6 +140,15 @@
       <div class="bar resource" id="resource-bar"><span id="resource-name"></span><b id="resource-text"></b><div class="track"><div class="fill" id="resource-fill"></div></div></div>
     </div>
     <div class="slots" id="slots"></div>
+    <div id="skill-tip" hidden>
+      <div id="skill-tip-text" role="tooltip">
+        <p class="tip-head"><b class="tip-name"></b><span class="tip-key"></span><span class="tip-cooldown"></span></p>
+        <p class="tip-line"></p>
+        <p class="tip-more"></p>
+        <dl></dl>
+      </div>
+      <a target="_blank" rel="noopener">직업 도감에서 보기</a>
+    </div>
   </footer>
 
   <!-- 손가락으로 조작하는 기기에서만 보인다 -->

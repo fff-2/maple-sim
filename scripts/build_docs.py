@@ -46,7 +46,7 @@ def perk(e):
         case "iframe":
             return f"무적 {sec(e['frames'])}"
         case "barrier":
-            return f"보호막 HP {pct(e['ratio'])} {sec(e['frames'])}"
+            return f"받은 피해의 {pct(e['ratio'])}가 보호막이 됨 {sec(e['frames'])}"
         case "mark":
             return f"표식: 데미지 {e['damage_mult']:g}배"
         case "stance":

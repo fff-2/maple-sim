@@ -1,6 +1,7 @@
 // 실행 루프와 화면 전환. 게임 규칙은 모두 WASM(sim_core)에 있다.
 import { Hud, KeyEditor } from './hud.js';
 import { Input, keyLabel } from './input.js';
+import { SkillTip } from './skill-tip.js';
 import { Pad } from './touch.js';
 
 const TICK = 1 / 60;
@@ -95,6 +96,14 @@ function start(Sim, Renderer) {
     cooldowns: null,
   };
   const input = new Input(command);
+  const tip = new SkillTip($('skill-tip'), $('slots'), () => ({
+    phase: !canResume() || state.settingsOpen ? null : state.paused ? 'paused' : 'fight',
+    classDef: view?.data.classDef,
+    keys: input.keys,
+    touch: state.touch,
+    canPress: canPress(),
+    full: sim.full_cooldowns(),
+  }));
   /** 직업마다 다시 만드는 것 */
   let view = null;
   /** 학습된 AI가 배운 조건 {class, damage_mult}. 처음 볼 때 불러온다. */
@@ -146,7 +155,7 @@ function start(Sim, Renderer) {
       actions: JSON.parse(sim.actions_json()),
     };
     input.setClass(classDef, Object.fromEntries(data.actions.map((a) => [a.key, a.id])));
-    view = { id: classDef.id, data, renderer: new Renderer($('game'), data), hud: new Hud(data, input, state.touch) };
+    view = { id: classDef.id, data, renderer: new Renderer($('game'), data), hud: new Hud(data, input, state.touch, canPress) };
     view.renderer.skullRow = $('skulls');
     keyEditor.show();
     $('cut-setting').hidden = !classDef.skills.some((s) => s.cooldown > 0 && !s.no_cooldown_cut);
@@ -160,7 +169,9 @@ function start(Sim, Renderer) {
     (on ? document.body : $('frame')).append($('result'), $('settings'));
     $('fullscreen').hidden = !on || !document.fullscreenEnabled;
     input.clear();
+    tip.close();
     view?.hud.setTouch(on, sim.full_cooldowns());
+    tip.sync();
     layout();
   }
 
@@ -296,6 +307,9 @@ function start(Sim, Renderer) {
 
   const canResume = () => state.started && !isOver();
 
+  /** 멈춰 있을 때 누른 칸은 계속해도 나가지 않는다. 개발자 정보를 켰으면 한 프레임씩 진행하며 쓸 수 있다. */
+  const canPress = () => !state.paused || state.debug;
+
   function showSettings() {
     syncInput();
     $('resume').hidden = !canResume();
@@ -306,6 +320,7 @@ function start(Sim, Renderer) {
   function syncInput() {
     input.fighting = canResume() && !state.paused && !state.settingsOpen;
     syncHandover();
+    tip.sync();
   }
 
   const aiKnowsClass = () => ai !== null && classId === ai.class;
@@ -408,6 +423,7 @@ function start(Sim, Renderer) {
 
   function reset(seed) {
     state.seed = seed;
+    tip.close();
     sim.reset(seed);
     syncView();
     state.usedModes.clear();
@@ -427,6 +443,7 @@ function start(Sim, Renderer) {
     // 잘못된 입력은 되돌린다
     $('mult').value = chosenMult;
     [$('cut-percent').value, $('cut-seconds').value] = chosenCut;
+    $('open-jobs').href = `jobs.html#${classId}`;
     state.started = false;
     setPaused(false);
     reset(state.seed);
