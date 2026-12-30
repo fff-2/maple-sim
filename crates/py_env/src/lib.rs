@@ -195,6 +195,8 @@ struct Starts {
     late: LateStart,
     /// 연습이 아닌 전투를 이 비율만큼 해골이 이 개수인 채로 시작한다
     skulls: (f64, u32),
+    /// 연습이 아닌 전투를 이 비율만큼 해골 3개나 4개로 시작한다
+    mid_skulls: f64,
     /// 후반 시작에서 목숨과 HP도 줄여 놓을 비율
     wear: f64,
     /// 줄여 놓은 전투 가운데 빨간 해골과 촛불을 채워 곧 제단이 생기게 할 비율
@@ -212,6 +214,17 @@ struct Starts {
 }
 
 impl Starts {
+    /// 줄어든 채로 시작할 해골 수. `None`이면 5개 그대로다.
+    fn pick_skulls(&self, seed: u64) -> Option<u32> {
+        let mut rng = SimRng::new(seed ^ 0x736b_756c);
+        let at = rng.unit() as f64;
+        if at < self.skulls.0 {
+            Some(self.skulls.1)
+        } else {
+            (at < self.skulls.0 + self.mid_skulls).then(|| rng.int(3, 4))
+        }
+    }
+
     /// 첫 낫까지 남은 시간의 비율. 처음부터 하는 전투는 늘 꽉 차 있다.
     fn pick_scythe(&self, seed: u64, start_hp: f64) -> f64 {
         if start_hp < 1.0 && chance(seed ^ 0x7363_7974, self.late_scythe) {
@@ -491,8 +504,8 @@ impl Slot {
                         missing: 0,
                     });
                 }
-            } else if chance(seed ^ 0x736b_756c, starts.skulls.0) {
-                self.skulls = starts.skulls.1;
+            } else if let Some(skulls) = starts.pick_skulls(seed) {
+                self.skulls = skulls;
                 self.env.start_worn(WornStart {
                     player_hp: 1.0,
                     skulls: self.skulls,
@@ -642,7 +655,7 @@ impl VecSim {
 #[pymethods]
 impl VecSim {
     #[new]
-    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, job="basic", cooldown_cut=None, gamma=None, skull_lost=None, killed=None, defeat=None, hp_value=None, heal_bonus=None, survive=None, late_start=(0.0, 1.0), late_wear=0.0, late_altar=0.0, altar_start=(0.0, 0), few_skulls=(0.0, 2), skulls=(0.0, 2), retry_share=0.0, hard_share=0.0, random_threads=0.0, random_start=0.0, mist_damage=None, downed_damage=None, damage_reward=None, candle_progress=None, late_scythe=0.0, threads=None))]
+    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, job="basic", cooldown_cut=None, gamma=None, skull_lost=None, killed=None, defeat=None, hp_value=None, heal_bonus=None, survive=None, late_start=(0.0, 1.0), late_wear=0.0, late_altar=0.0, altar_start=(0.0, 0), few_skulls=(0.0, 2), skulls=(0.0, 2), mid_skulls=0.0, retry_share=0.0, hard_share=0.0, random_threads=0.0, random_start=0.0, mist_damage=None, downed_damage=None, damage_reward=None, candle_progress=None, late_scythe=0.0, threads=None))]
     #[allow(clippy::too_many_arguments)] // Python에서는 이름으로 넘긴다
     fn new(
         num_envs: usize,
@@ -663,6 +676,7 @@ impl VecSim {
         altar_start: (f64, u32),
         few_skulls: (f64, u32),
         skulls: (f64, u32),
+        mid_skulls: f64,
         retry_share: f64,
         hard_share: f64,
         random_threads: f64,
@@ -686,8 +700,14 @@ impl VecSim {
         if !(0.0..=1.0).contains(&skulls.0) || !(1..=MAX_SKULLS).contains(&skulls.1) {
             return Err(PyValueError::new_err("skulls는 비율 0~1, 해골 1~5"));
         }
+        if !(0.0..=1.0 - skulls.0).contains(&mid_skulls) {
+            return Err(PyValueError::new_err(
+                "skulls와 mid_skulls의 비율은 더해서 1 이하",
+            ));
+        }
         let starts = Starts {
             skulls,
+            mid_skulls,
             wear: late_wear,
             wear_altar: late_altar,
             late: LateStart::new(late_start.0, late_start.1, 1.0)?,

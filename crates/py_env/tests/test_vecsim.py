@@ -629,3 +629,12 @@ def test_look_ahead_does_not_advance_the_battle():
         sims[0].look_ahead(policy, np.array([8]), 20, 2)
     with pytest.raises(ValueError):
         sims[0].look_ahead(b"no", envs, 20, 2)
+
+
+def test_battles_start_with_three_or_four_skulls():
+    at = {n: i for n, i, _ in maple_sim.obs_layout()}["green_skulls"]
+    mixed = maple_sim.VecSim(4000, skulls=(0.2, 2), mid_skulls=0.3).reset_batch(3)[0][:, at]
+    share = [np.mean(np.rint(mixed * 5) == k) for k in (2, 3, 4, 5)]
+    assert np.allclose(share, [0.2, 0.15, 0.15, 0.5], atol=0.03)
+    with pytest.raises(ValueError):
+        maple_sim.VecSim(1, skulls=(0.8, 2), mid_skulls=0.3)
