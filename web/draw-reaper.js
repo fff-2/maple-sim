@@ -280,7 +280,7 @@ function drawSlash(r, t, actor) {
 }
 
 /** 큰 낫. 손이 원점이고 자루는 +x로 뻗으며 날은 +y로 휜다. */
-function greatScythe(ctx, heat) {
+export function greatScythe(ctx, heat, edge = '#ff3b3f') {
   ctx.lineCap = ctx.lineJoin = 'round';
   const shaft = () => {
     ctx.beginPath();
@@ -314,14 +314,15 @@ function greatScythe(ctx, heat) {
   ctx.stroke();
   ctx.fill();
   // 날이 선 쪽의 핏빛
-  ctx.strokeStyle = '#ff3b3f';
+  const base = ctx.globalAlpha;
+  ctx.strokeStyle = edge;
   ctx.lineWidth = 2 + heat * 3;
-  ctx.globalAlpha = 0.6 + heat * 0.4;
+  ctx.globalAlpha = base * (0.6 + heat * 0.4);
   ctx.beginPath();
   ctx.moveTo(REACH - 112, 190);
   ctx.bezierCurveTo(REACH - 46, 138, REACH - 8, 86, REACH - 12, 16);
   ctx.stroke();
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = base;
   // 등에 돋은 가시와 이음새의 눈
   ctx.fillStyle = '#2a1a26';
   ctx.beginPath();

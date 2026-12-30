@@ -1,8 +1,8 @@
 // 월드 렌더러: 스냅샷을 읽어 그리기만 한다. 판정은 모두 sim_core에 있다.
 // 이미지는 쓰지 않고, 모든 그림을 캔버스 도형으로 직접 만든다.
-import { clamp, easeOut, FLOOR, hash, makeCanvas, mix, rad, sy, TAU, VIEW_H } from './draw-kit.js';
+import { clamp, easeOut, FLOOR, hash, makeCanvas, mix, rad, smooth, sy, TAU, VIEW_H } from './draw-kit.js';
 import { drawAir, LAYERS, paintVignette } from './draw-stage.js';
-import { cloak, drawReaper, drawReturn, drawSplitSkulls, drawVeil, hood, reaperTime, rising, shroud } from './draw-reaper.js';
+import { cloak, drawReaper, drawReturn, drawSplitSkulls, drawVeil, greatScythe, hood, reaperTime, rising, shroud } from './draw-reaper.js';
 
 /** 보이는 폭의 기본값. 캔버스의 비율이 다르면 높이는 그대로 두고 폭만 바꾼다. */
 const VIEW_W = 1366;
@@ -34,6 +34,9 @@ const POSES = {
 };
 const poseFor = (id) =>
   POSES[id] ?? (/wave/.test(id) ? POSES.wave : /summon|teleport/.test(id) ? POSES.cast : POSES.forward_slash);
+
+/** 두 마디 팔의 팔꿈치 */
+const elbow = (x0, y0, x1, y1) => [(x0 + x1) / 2 - (y1 - y0) * 0.16, (y0 + y1) / 2 + Math.abs(x1 - x0) * 0.16 + 5];
 
 function makeGlow(r, g, b) {
   const c = makeCanvas(128, 128);
@@ -152,9 +155,16 @@ function makeHatch(ctx, color) {
 
 /** 직업별 옷차림. 없는 직업은 기본 캐릭터의 모습을 쓴다. */
 const LOOKS = {
-  basic: { coat: ['#c98d4e', '#8a5528', '#4d2d14'], arm: '#d9a566', back: '#8f6233', leg: '#5a6b52', hair: '#6b432a', hairLine: '#3a2214', long: false },
+  basic: { coat: ['#c98d4e', '#8a5528', '#4d2d14'], arm: '#d9a566', back: '#8f6233', leg: '#5a6b52', hair: '#6b432a', hairLine: '#3a2214', scarf: '#e8c27a', long: false },
   adele: { coat: ['#5d83d6', '#2c3f80', '#1a2450'], arm: '#7fa3ec', back: '#5f82cc', leg: '#4a5da8', hair: '#eef6ff', hairLine: '#5c78ad', long: true },
 };
+/** 평소에 드는 낫의 크기. 영혼베기 때는 같은 낫이 커진다 */
+const SCYTHE_SCALE = 0.55;
+/** 한꺼번에 튀는 타격 불꽃의 수와, 같은 스킬의 불꽃 사이 간격(프레임) */
+const MAX_SPARKS = 10;
+const SPARK_GAP = 7;
+/** 보스가 맞아서 번쩍이는 간격. 연타에도 늘 켜져 있지 않게 한다 */
+const FLINCH_GAP = 16;
 /** 이보다 긴 경직은 밀려난 것이 아니라 묶인 것으로 그린다 (프레임) */
 const TIED_FRAMES = 60;
 /** 손이 화면 안으로 내려오고 물러나는 데 걸리는 프레임 */
@@ -213,9 +223,9 @@ export class Renderer {
       return g;
     };
     this.grad = {
-      hair: lin(20, -200, -90, 0, '#ff4d62', '#b3122f', '#4a0618'),
-      gown: lin(0, -120, 0, 4, '#4a2148', '#2a1030', '#120616'),
-      blade: lin(70, 100, 150, -10, '#f4ffe9', '#a9c9a0', '#48604f'),
+      hair: lin(20, -200, -90, 0, '#ff5a6c', '#c0162f', '#560a1e'),
+      gown: lin(0, -120, 0, 4, '#5c2a5e', '#33143d', '#160820'),
+      flesh: lin(-16, -190, 22, -150, '#c99a98', '#f0d6cd'),
       echo: lin(0, -110, 0, 0, '#5c6b2c', '#28331c', '#0c120b'),
       coat: lin(0, -46, 0, -8, ...this.look.coat),
     };
@@ -224,6 +234,8 @@ export class Renderer {
   resetEffects() {
     this.fx = [];
     this.popups = [];
+    this.sparks = []; // 타격 불꽃. 다른 효과를 밀어내지 않게 따로 센다
+    this.flinchAt = -1e9;
     this.fading = [];
     this.lastZones = [];
     this.prev = null;
@@ -321,6 +333,7 @@ export class Renderer {
     this.drawBoss(snap.boss);
     this.drawEffects('back');
     this.drawEffects('skill');
+    this.drawSparks();
     this.drawAct(snap.player);
     this.drawSwords(snap);
     for (const m of snap.mists ?? []) if (m) this.drawMist(m);
@@ -344,6 +357,7 @@ export class Renderer {
     const p = snap.player;
     const bx = snap.boss.actor.x;
     const gim = snap.gimmick ?? {};
+    this.bossMaxHp = snap.boss_max_hp || 1;
     this.moveCamera(p, this.prev ? snap.frame - prev.frame : null);
 
     if (this.prev) {
@@ -351,13 +365,17 @@ export class Renderer {
       const top = this.boss.body.height;
       snap.damage_by_source?.forEach((v, i) => {
         const d = v - (prev.damage[i] ?? 0);
-        if (d > 1e-6) this.addDamage(`s${i}`, d, bx, top, '#fff0b8');
+        if (d <= 1e-6) return;
+        this.addDamage(`s${i}`, d, bx, top, '#fff0b8');
+        this.addSpark(`s${i}`, bx, 105, p, d);
+        if (this.f - this.flinchAt >= FLINCH_GAP) this.flinchAt = this.f;
       });
       snap.minions?.forEach((m, i) => {
         const old = prev.minions[i];
         if (m && old && old.kind === m.kind && old.hp - m.hp > 1e-6) {
           const h = this.boss.minions[m.kind]?.body.height ?? 100;
           this.addDamage(`m${i}`, old.hp - m.hp, m.actor.x, h, '#d6e8a0');
+          this.addSpark(`m${i}`, m.actor.x, h * 0.5, p, old.hp - m.hp);
         }
       });
     }
@@ -385,15 +403,18 @@ export class Renderer {
           break;
         case 'altar_cleared':
           this.addFx('ring', 40, { x: p.x, y: p.y + 20, glow: 'gold', r: 330 });
+          this.addFx('pillar', 54, { x: p.x, glow: 'gold', color: '#ffe9a8', w: 74 });
           break;
         case 'altar_spawned':
           this.addFx('ring', 30, { x: e.x, y: 20, glow: 'green', r: 160 });
+          this.addFx('pillar', 40, { x: e.x, glow: 'green', color: '#b8ffd0', w: 40 });
           break;
         case 'minion_summoned':
-          this.addFx('ring', 26, { x: bx, y: 20, glow: 'purple', r: 170 });
+          this.addFx('sigil', 48, { x: bx, r: 150 });
           break;
         case 'boss_bound':
           this.addFx('ring', 30, { x: bx, y: 100, glow: 'ether', r: 260 });
+          this.addFx('chains', 34, { x: bx, y: 100 });
           break;
         case 'scythe_cut':
           cut = e.lost;
@@ -411,6 +432,7 @@ export class Renderer {
     this.trackZones(snap);
     this.fx = this.fx.filter((e) => this.f - e.born < e.life);
     this.popups = this.popups.filter((e) => this.f - e.born < e.life);
+    this.sparks = this.sparks.filter((e) => this.f - e.born < e.life);
     this.prev = {
       frame: snap.frame,
       player: p,
@@ -452,6 +474,19 @@ export class Renderer {
 
   addFx(type, life, data) {
     if (this.fx.length < 40) this.fx.push({ type, life, born: this.f, ...data });
+  }
+
+  /** 맞은 자리의 불꽃. 때린 쪽의 몸 가장자리에서 튄다. */
+  addSpark(key, x, y, p, damage) {
+    if (this.sparks.length >= MAX_SPARKS || this.sparks.some((q) => q.key === key && this.f - q.born < SPARK_GAP)) return;
+    const n = this.f * 7 + key.charCodeAt(1);
+    const dir = p.x < x ? -1 : 1;
+    this.sparks.push({
+      key, dir, n, born: this.f, life: 15,
+      x: x + dir * Math.min(46, Math.abs(p.x - x)) + (hash(n) - 0.5) * 30,
+      y: y + (hash(n + 1) - 0.5) * 60,
+      size: clamp(0.7 + Math.log2(1 + damage) * 0.09, 0.7, 1.3),
+    });
   }
 
   /** 연타는 한 숫자에 합쳐서 화면이 숫자로 덮이지 않게 한다. */
@@ -535,9 +570,9 @@ export class Renderer {
     ctx.globalAlpha = 1;
   }
 
-  text(str, x, y, size, color, align = 'center') {
+  text(str, x, y, size, color, align = 'center', weight = 700) {
     const { ctx } = this;
-    ctx.font = `700 ${size}px ${FONT}`;
+    ctx.font = `${weight} ${size}px ${FONT}`;
     ctx.textAlign = align;
     ctx.lineJoin = 'round';
     ctx.lineWidth = Math.max(3, size / 6);
@@ -863,11 +898,19 @@ export class Renderer {
         case 'divide':
           this.slash(front, -0.16, -1.5, mix(-1.3, 1.3, g), 120, '#3f94ff', a);
           this.slash(front * 0.94, -0.16, -1.4, mix(-1.2, 1.2, g), 44, '#d8f2ff', a);
+          this.slash(front, -0.16, mix(-1.4, -0.4, clamp(t / 9)), mix(-1.2, 1.2, g), 12, '#ffffff', a * 1.3);
           this.slash(front * 0.8, -0.03, 1.4, mix(1.2, -1.2, g), 60, '#6fbcff', a * 0.8);
           break;
-        case 'attack':
-          this.slash(front, -0.1, -1.4, mix(-1.2, 1.3, g), 60, '#ffe2a8', a);
+        case 'attack': {
+          // 어두운 꼬리, 금빛 띠, 얇은 흰 심. 꼬리가 늦게 따라온다
+          const end = mix(-1.35, 1.35, g);
+          const late = mix(-1.35, 1.1, clamp((t - 1) / 9));
+          this.slash(front * 0.97, -0.1, late * 0.9 - 0.15, end, 96, '#a8541c', a * 0.75, 0.32);
+          this.slash(front, -0.1, late, end, 50, '#ffc766', a * 1.2, 0.32);
+          this.slash(front, -0.1, mix(late, end, 0.25), end, 15, '#fffaf0', a * 1.5, 0.32);
+          this.streak(front * 0.45, -22, front * (0.75 + g * 0.35), -30, 5 * a, a, '#ffe9b8');
           break;
+        }
         case 'tread':
           this.streak(0, -150, 0, 40, 18, a);
           this.ellipse(0, 34, front * g, 18 * g, ETHER, 5, a);
@@ -925,12 +968,12 @@ export class Renderer {
   }
 
   /** 앞쪽을 가로로 쓸어내는 납작한 베기. */
-  slash(r, tilt, a0, a1, thick, color, alpha) {
+  slash(r, tilt, a0, a1, thick, color, alpha, flat = 0.2) {
     const { ctx } = this;
     ctx.save();
     ctx.translate(0, -28);
     ctx.rotate(tilt);
-    ctx.scale(1, 0.2);
+    ctx.scale(1, flat);
     this.crescent(0, 0, r, a0, a1, thick, color, alpha);
     ctx.restore();
   }
@@ -1301,7 +1344,7 @@ export class Renderer {
       this.drawGlow('purple', actor.x, sy(30), 130, 0.45);
     }
 
-    this.drawGlow('red', actor.x, sy(105), 165, 0.2 * alpha);
+    this.drawAura(b, alpha);
     ctx.fillStyle = 'rgba(0,0,0,.45)';
     ctx.beginPath();
     ctx.ellipse(actor.x, FLOOR + 5, 84, 9, 0, 0, TAU);
@@ -1314,11 +1357,20 @@ export class Renderer {
     if (pose.swing > 0 && /slash|swing/.test(pat?.id ?? '')) {
       const from = rad(pose.from);
       const to = rad(pose.to ?? pose.a);
-      if (to - from > 0.1) this.crescent(20, -100, 205, from, to, 46, '#ff5a5a', pose.swing * 0.5);
+      if (to - from > 0.1) {
+        // 몸 둘레의 잔상일 뿐이라 옅게 둔다. 실제 범위는 예고 상자가 알려 준다
+        const start = mix(from, to, 0.25 * pose.swing);
+        this.crescent(20, -100, 205, start, to, 58, '#7d1230', pose.swing * 0.45);
+        this.crescent(20, -100, 205, mix(from, to, 0.4), to, 30, '#ff5a5a', pose.swing * 0.5);
+        this.crescent(20, -100, 206, mix(from, to, 0.62), to, 9, '#ffe9e0', pose.swing * 0.6);
+      }
       ctx.globalAlpha = alpha;
     }
     ctx.rotate(rad(pose.lean) * 0.5);
-    this.bossFigure({ ...pose, grow }, time, phase === 'telegraph' && !bound, bound);
+    const charging = phase === 'telegraph' && !bound;
+    // 예고 중에는 노란 눈과 낫이 묻히지 않게 번쩍임을 줄인다
+    const flinch = clamp(1 - (f - this.flinchAt) / 7) * (charging ? 0.35 : 1);
+    this.bossFigure({ ...pose, grow, flinch }, time, charging, bound);
     ctx.restore();
     ctx.globalAlpha = 1;
 
@@ -1327,6 +1379,22 @@ export class Renderer {
       const y = sy(this.boss.body.height + 34) + Math.sin(f * 0.08) * 4;
       this.drawGlow('ether', actor.x, y, 34, 0.7);
       this.drawSword(actor.x, y, Math.PI, 46, 1);
+    }
+  }
+
+  /** 등 뒤의 붉은 기운. 페이즈가 오를수록 짙고 높다. */
+  drawAura({ actor, hp }, alpha) {
+    if (alpha <= 0) return;
+    const { f } = this;
+    const ratio = hp / this.bossMaxHp;
+    const phase = this.boss.phase_thresholds?.filter((at) => ratio <= at).length ?? 0;
+    this.drawGlow('red', actor.x, sy(108), 170 + phase * 12, (0.26 + phase * 0.07) * alpha);
+    for (let k = 0; k < phase * 4; k++) {
+      const p = (hash(k + 31) + f * (0.007 + hash(k) * 0.006)) % 1;
+      const x = actor.x + (hash(k + 13) - 0.5) * 170 + Math.sin(f * 0.05 + k) * 8;
+      const y = sy(6 + p * (170 + phase * 26));
+      const l = 16 + 22 * hash(k + 5);
+      this.streak(x, y + l, x + Math.sin(f * 0.08 + k) * 5, y - l, 3.4 * (1 - p) + 0.8, 0.5 * Math.sin(p * Math.PI) * alpha, k % 3 ? '#e0304a' : '#ff9a7a');
     }
   }
 
@@ -1346,8 +1414,14 @@ export class Renderer {
       ctx.bezierCurveTo(-46 + i * 4, -206, -34 - (5 - i) * 13, -110, ex, ey);
       ctx.bezierCurveTo(-34 - (5 - i) * 8, -72, -10, -112, 10, -160);
     }
+    // 뒤에서 드는 붉은빛. 칠보다 먼저 그어 바깥 테두리만 남긴다. 맞으면 밝아진다
+    const flinch = pose.flinch ?? 0;
+    const rim = flinch > 0 ? `rgb(255,${Math.round(mix(96, 236, flinch))},${Math.round(mix(110, 200, flinch))})` : '#ff606e';
+    ctx.strokeStyle = rim;
+    ctx.lineWidth = 4 + flinch * 3;
+    ctx.stroke();
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255,130,140,.4)';
+    ctx.strokeStyle = 'rgba(255,150,155,.45)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     for (let i = 0; i < 4; i++) {
@@ -1358,8 +1432,8 @@ export class Renderer {
 
     // 드레스: 해진 밑단
     ctx.fillStyle = grad.gown;
-    ctx.strokeStyle = '#8b4c86';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = flinch > 0 ? rim : '#b0588c';
+    ctx.lineWidth = 2 + flinch * 2;
     ctx.beginPath();
     ctx.moveTo(-13, -122);
     ctx.bezierCurveTo(-24, -84, -56, -50, -66 + sway(1, 5), -2);
@@ -1372,12 +1446,25 @@ export class Renderer {
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(190,120,190,.3)';
-    ctx.beginPath();
-    for (const x of [-30, -6, 20]) {
-      ctx.moveTo(x * 0.2, -108);
-      ctx.quadraticCurveTo(x * 0.6, -60, x + sway(x, 3), -16);
+    // 주름: 어두운 골과 밝은 결
+    for (const [color, width, dx] of [['rgba(12,3,18,.55)', 5, 0], ['rgba(214,140,206,.4)', 1.4, 4]]) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      for (const x of [-40, -18, 6, 28]) {
+        ctx.moveTo(x * 0.2 + dx * 0.4, -108);
+        ctx.quadraticCurveTo(x * 0.6 + dx, -60, x + dx + sway(x, 3), -15);
+      }
+      ctx.stroke();
     }
+    // 앞자락의 금실 장식
+    ctx.strokeStyle = '#c9a050';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(4, -114);
+    ctx.quadraticCurveTo(10, -66, 17 + sway(2, 3), -20);
+    ctx.moveTo(-1, -114);
+    ctx.quadraticCurveTo(-3, -66, -5 + sway(2, 3), -20);
     ctx.stroke();
 
     // 상체
@@ -1388,7 +1475,17 @@ export class Renderer {
     ctx.lineTo(22, -156);
     ctx.quadraticCurveTo(27, -138, 17, -118);
     ctx.fill();
-    ctx.fillStyle = '#d9b7b4';
+    ctx.strokeStyle = 'rgba(224,185,90,.75)';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    for (let k = 0; k < 4; k++) {
+      ctx.moveTo(-3, -140 + k * 5);
+      ctx.lineTo(9, -136 + k * 5);
+      ctx.moveTo(9, -140 + k * 5);
+      ctx.lineTo(-3, -136 + k * 5);
+    }
+    ctx.stroke();
+    ctx.fillStyle = grad.flesh;
     ctx.beginPath();
     ctx.moveTo(-17, -156);
     ctx.quadraticCurveTo(2, -166, 22, -156);
@@ -1397,13 +1494,31 @@ export class Renderer {
     ctx.fillRect(-2, -172, 10, 16);
     ctx.fillStyle = '#e0b95a';
     ctx.fillRect(-14, -121, 32, 5);
+    // 목걸이와 붉은 보석
+    ctx.fillStyle = '#2a0c1c';
+    ctx.fillRect(-3, -166, 12, 3.5);
+    ctx.fillStyle = '#ff3b52';
+    ctx.beginPath();
+    ctx.arc(4, -159, 2.6, 0, TAU);
+    ctx.arc(2, -118.5, 3.2, 0, TAU);
+    ctx.fill();
 
     this.limb(-14, -152, bound ? -38 : 10, bound ? -96 : -112, 9, '#b98f94'); // 뒤쪽 팔
+    this.cuff(-14, -152, bound ? -38 : 10, bound ? -96 : -112);
 
     // 머리
-    ctx.fillStyle = '#ecd0c8';
+    ctx.fillStyle = '#f0d6cd';
     ctx.beginPath();
-    ctx.ellipse(7, -184, 14, 17, 0.08, 0, TAU);
+    ctx.moveTo(-6, -196);
+    ctx.quadraticCurveTo(8, -206, 20, -196);
+    ctx.quadraticCurveTo(24, -184, 18, -174);
+    ctx.quadraticCurveTo(13, -166, 8, -168);
+    ctx.quadraticCurveTo(-7, -172, -6, -196);
+    ctx.fill();
+    // 눈가의 그늘
+    ctx.fillStyle = 'rgba(90,20,50,.45)';
+    ctx.beginPath();
+    ctx.ellipse(14, -187, 7, 3.6, -0.15, 0, TAU);
     ctx.fill();
     ctx.fillStyle = charging ? '#ffe45e' : '#ff3b52';
     ctx.beginPath();
@@ -1427,25 +1542,49 @@ export class Renderer {
     ctx.fill();
     // 뼈 관
     ctx.fillStyle = '#e6dfc2';
+    ctx.strokeStyle = '#6b4a3a';
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    for (const [x, h, w] of [[-9, 20, 5], [1, 29, 6], [12, 21, 5]]) {
-      ctx.moveTo(x - w, -202);
-      ctx.lineTo(x + (x - 1) * 0.4, -202 - h);
-      ctx.lineTo(x + w, -203);
+    for (const [x, h, w] of [[-10, 20, 4.5], [1, 32, 5.5], [12, 23, 4.5], [19, 14, 3]]) {
+      ctx.moveTo(x - w, -201);
+      ctx.quadraticCurveTo(x - w * 0.5, -202 - h * 0.5, x + (x - 1) * 0.5, -202 - h);
+      ctx.quadraticCurveTo(x + w, -202 - h * 0.4, x + w, -202);
     }
     ctx.fill();
+    ctx.stroke();
 
     if (pose.grow > 0) hood(this, pose.grow, time, pose.flow);
     if (pose.bare) return; // 낫과 앞쪽 팔은 부르는 쪽에서 그린다
     this.scythe(pose, charging);
     this.limb(16, -151, pose.hx, pose.hy, 10, '#e2c0b8');
+    this.cuff(16, -151, pose.hx, pose.hy);
+  }
+
+  /** 팔꿈치 아래로 퍼지는 소맷자락. 팔과 같은 꺾임을 쓴다. */
+  cuff(x0, y0, x1, y1) {
+    const { ctx, f } = this;
+    const [mx, my] = elbow(x0, y0, x1, y1);
+    const [ex, ey] = [mix(mx, x1, 0.72), mix(my, y1, 0.72)];
+    ctx.fillStyle = '#4a1d4c';
+    ctx.strokeStyle = '#c05a8e';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0 - 6);
+    ctx.lineTo(mx, my - 7);
+    ctx.lineTo(ex, ey - 6);
+    ctx.lineTo(ex - 1, ey + 8);
+    ctx.lineTo(mix(mx, ex, 0.6) - 4, Math.max(my, ey) + 26 + Math.sin(f * 0.06) * 2);
+    ctx.lineTo(mx - 3, my + 9);
+    ctx.lineTo(x0 - 3, y0 + 7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
   }
 
   /** 어깨에서 손까지 두 마디 팔. */
   limb(x0, y0, x1, y1, w, color) {
     const { ctx } = this;
-    const mx = (x0 + x1) / 2 - (y1 - y0) * 0.16;
-    const my = (y0 + y1) / 2 + Math.abs(x1 - x0) * 0.16 + 5;
+    const [mx, my] = elbow(x0, y0, x1, y1);
     ctx.strokeStyle = color;
     ctx.lineCap = 'round';
     ctx.lineWidth = w;
@@ -1457,40 +1596,15 @@ export class Renderer {
     ctx.lineCap = 'butt';
   }
 
+  /** 예고 중에는 날이 노랗게 달아오른다. */
   scythe(pose, charging) {
-    const { ctx, grad } = this;
+    const { ctx } = this;
     ctx.save();
     ctx.translate(pose.hx, pose.hy);
     ctx.rotate(rad(pose.a));
-    ctx.strokeStyle = '#1b1214';
-    ctx.lineWidth = 9;
-    ctx.beginPath();
-    ctx.moveTo(-72, 3);
-    ctx.quadraticCurveTo(20, -6, 118, 0);
-    ctx.stroke();
-    ctx.strokeStyle = '#7b5a48';
-    ctx.lineWidth = 5;
-    ctx.stroke();
-    ctx.fillStyle = grad.blade;
-    ctx.strokeStyle = charging ? '#ffe45e' : '#7dffa0';
-    ctx.lineWidth = charging ? 4 : 2.5;
-    ctx.beginPath();
-    ctx.moveTo(104, -13);
-    ctx.quadraticCurveTo(152, 0, 146, 46);
-    ctx.quadraticCurveTo(136, 92, 74, 118);
-    ctx.quadraticCurveTo(112, 82, 112, 44);
-    ctx.quadraticCurveTo(112, 20, 100, 12);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#e6dfc2';
-    ctx.beginPath();
-    ctx.arc(110, 0, 10, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = '#c2183a';
-    ctx.beginPath();
-    ctx.arc(110, 0, 4.5, 0, TAU);
-    ctx.fill();
+    ctx.scale(SCYTHE_SCALE, SCYTHE_SCALE);
+    if (charging) greatScythe(ctx, 1.6, '#ffe45e');
+    else greatScythe(ctx, 0.4);
     ctx.restore();
   }
 
@@ -1897,6 +2011,25 @@ export class Renderer {
     return { legs: [[-13, -15, -17, -3], [11, -13, 12, 0]], hand: [18, -55, 0.75], free: [-20, -56], sx: 0.98, sy: 1.03, lean: -0.08 };
   }
 
+  /** 시전 중 검을 든 손: 뒤로 당김 → 앞으로 휘두름 → 잠깐 멈췄다가 원래 자세로. */
+  swingPose({ skill, phase, left }, rest) {
+    const def = this.cls.skills[skill];
+    const back = [-13, -52, -1.25];
+    const front = [21, -31, 2.15];
+    const blend = (a, b, t) => a.map((v, i) => mix(v, b[i], t));
+    const done = (total) => clamp(1 - left / Math.max(1, total));
+    if (phase === 'startup') {
+      const t = easeOut(done(def.startup));
+      return { hand: blend(rest, back, t), lean: -0.13 * t };
+    }
+    if (phase === 'active') {
+      const t = easeOut(clamp((def.active - left + 1) / Math.min(5, Math.max(1, def.active))));
+      return { hand: blend(back, front, t), lean: mix(-0.13, 0.17, t) };
+    }
+    const t = smooth(clamp((done(def.recovery) - 0.3) / 0.7));
+    return { hand: blend(front, rest, t), lean: 0.17 * (1 - t) };
+  }
+
   /** 발이 (x, y)에 오는 캐릭터. 키 70, 폭 40. */
   playerFigure(p, x, y, alpha) {
     const { ctx, f, grad, look } = this;
@@ -1904,13 +2037,14 @@ export class Renderer {
     const act = p.act;
     const air = !p.grounded;
     const pose = this.bodyPose(p);
+    const swing = act && this.swingPose(act, pose.hand);
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(p.facing < 0 ? -1 : 1, 1);
     // 묶이면 쓰러지지 않고 선 채로 버둥거린다
     if (this.tied && stunned) ctx.rotate(Math.sin(f * 0.5) * 0.05);
     else if (stunned) ctx.rotate(-0.28);
-    else ctx.rotate(pose.lean);
+    else ctx.rotate(pose.lean + (swing?.lean ?? 0));
     if (p.crouching) ctx.scale(1.12, 0.52);
     else ctx.scale(pose.sx, pose.sy);
     ctx.globalAlpha = alpha;
@@ -1932,6 +2066,7 @@ export class Renderer {
     }
     // 망토
     const flow = clamp(-p.vx * p.facing * 0.03, -18, 8);
+    if (look.scarf) this.scarf(p, flow);
     ctx.fillStyle = look.long ? '#dbeeff' : 'transparent';
     ctx.beginPath();
     ctx.moveTo(-3, -44);
@@ -1955,9 +2090,7 @@ export class Renderer {
 
     // 검을 든 팔: 시전 단계에 따라 뒤로 당겼다가 앞으로 휘두른다
     let hand = pose.hand;
-    if (act?.phase === 'startup') hand = [-10, -50, -1.0];
-    else if (act?.phase === 'active') hand = [21, -38, 1.5];
-    else if (act?.phase === 'recovery') hand = [18, -28, 2.1];
+    if (swing) hand = swing.hand;
     else if (stunned) hand = this.tied ? [8, -30, 2.0] : [10, -18, 2.6];
     ctx.save();
     ctx.translate(hand[0], hand[1]);
@@ -1993,6 +2126,23 @@ export class Renderer {
     ctx.restore();
   }
 
+  /** 목에서 뒤로 날리는 목도리 두 가닥 */
+  scarf(p, flow) {
+    const { ctx, f, look } = this;
+    const lift = p.grounded ? 0 : clamp(p.vy * 0.03, -20, 8);
+    ctx.lineCap = 'round';
+    for (const [k, color, w] of [[1, '#9a6f34', 4.5], [0, look.scarf, 4]]) {
+      const wave = (q) => Math.sin(f * 0.16 + k * 1.3 + q) * 3;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      ctx.moveTo(-2, -45);
+      ctx.bezierCurveTo(-12, -46 + wave(0), -18 + flow * 0.6, -40 + lift * 0.5 + wave(1), -25 + flow * 1.1, -34 + k * 6 + lift + wave(2));
+      ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
+  }
+
   drawDead(p, y) {
     const { ctx, f } = this;
     const total = this.boss.respawn?.frames || 120;
@@ -2024,9 +2174,38 @@ export class Renderer {
 
   // ── 짧은 효과와 숫자 ──
 
+  /** 타격 불꽃: 번쩍이는 심과 맞은 반대쪽으로 튀는 파편 */
+  drawSparks() {
+    const { ctx, f } = this;
+    const [glow, color] = this.look.long ? ['ether', '#a8e2ff'] : ['gold', '#ffd98a'];
+    ctx.globalCompositeOperation = 'lighter';
+    for (const { x, y, dir, n, born, life, size } of this.sparks) {
+      const t = clamp((f - born) / life);
+      const out = easeOut(t);
+      const a = 1 - t;
+      const cy = sy(y);
+      this.drawGlow(glow, x, cy, 46 * size * (1 - t * 0.5), 0.75 * a * a);
+      const l = 40 * size * (1 - t);
+      const q = (hash(n + 2) - 0.5) * 1.1;
+      for (const [turn, k] of [[q, 1], [q + Math.PI / 2, 0.55]]) {
+        const [cx, sx] = [Math.cos(turn) * l * k, Math.sin(turn) * l * k];
+        this.streak(x - cx, cy - sx, x + cx, cy + sx, 4.5 * a, 0.9 * a, '#fff6e4');
+      }
+      for (let k = 0; k < 6; k++) {
+        const angle = (hash(n + k * 3) - 0.5) * 2.3 + (dir > 0 ? Math.PI : 0);
+        const d = (24 + hash(n + k * 5) * 62) * out * size;
+        const [cx, sx] = [Math.cos(angle), Math.sin(angle)];
+        const [px, py] = [x + cx * d, cy + sx * d + 34 * t * t];
+        this.streak(px, py, px + cx * 17 * a, py + sx * 17 * a, 2.4 * a + 0.3, a, color);
+      }
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+  }
+
   drawEffects(layer) {
     const { ctx, f } = this;
-    const layers = { auto: 'skill', flash: 'skill', up: 'skill', dust: 'skill', cut: 'back' };
+    const layers = { auto: 'skill', flash: 'skill', up: 'skill', dust: 'skill', cut: 'back', pillar: 'skill', sigil: 'back', chains: 'skill' };
     for (const e of this.fx) {
       if ((layers[e.type] ?? 'top') !== layer) continue;
       const t = clamp((f - e.born) / e.life);
@@ -2069,12 +2248,83 @@ export class Renderer {
         case 'up':
           this.drawUpJump(e, t);
           break;
+        case 'pillar':
+          this.drawPillar(e, t);
+          break;
+        case 'sigil':
+          this.drawSigil(e, t);
+          break;
+        case 'chains':
+          this.drawChains(e, t);
+          break;
         case 'cut':
           drawSplitSkulls(this, f - e.born, e);
           break;
       }
     }
     ctx.globalAlpha = 1;
+  }
+
+  /** 제단이 생기거나 정화될 때 솟는 빛기둥 */
+  drawPillar({ x, glow, color, w }, t) {
+    const { ctx } = this;
+    const a = Math.sin(Math.min(1, t * 3) * Math.PI * 0.5) * (1 - t);
+    const top = -this.cam.y;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.7 * a;
+    ctx.drawImage(this.glow[glow], 0, 40, 128, 48, x - w, top, w * 2, FLOOR - top);
+    for (let k = 0; k < 9; k++) {
+      const p = (hash(k) + t * (0.7 + hash(k + 3))) % 1;
+      const px = x + (hash(k + 6) - 0.5) * w * 1.5;
+      const y = sy(p * 420);
+      this.streak(px, y + 20, px, y - 20, 2.6, a, color);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+  }
+
+  /** 소환할 때 보스 발밑에 도는 마법진 */
+  drawSigil({ x, r }, t) {
+    const { ctx } = this;
+    const a = 1 - t * t;
+    const size = r * easeOut(clamp(t * 2.5));
+    const turn = t * 1.6;
+    this.drawGlow('purple', x, FLOOR, size, 0.5 * a);
+    this.ellipse(x, FLOOR + 3, size, size * 0.15, '#e0a8ff', 3, a);
+    this.ellipse(x, FLOOR + 3, size * 0.74, size * 0.11, '#a55cf0', 2, a);
+    ctx.globalAlpha = a;
+    ctx.strokeStyle = '#c98bff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (const from of [0, Math.PI / 3]) {
+      for (let k = 0; k <= 3; k++) {
+        const q = turn + from + (k / 3) * TAU;
+        ctx[k ? 'lineTo' : 'moveTo'](x + Math.cos(q) * size * 0.74, FLOOR + 3 + Math.sin(q) * size * 0.11);
+      }
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  /** 바인드: 사방에서 날아와 조이는 사슬 */
+  drawChains({ x, y }, t) {
+    const { ctx } = this;
+    const pull = easeOut(clamp(t * 2.4));
+    const a = 1 - smooth(clamp((t - 0.55) / 0.45));
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.lineWidth = 3;
+    for (const q of [-2.6, -0.54, 0.4, 2.74]) {
+      const [c, s] = [Math.cos(q), Math.sin(q)];
+      for (let k = 0; k < 9; k++) {
+        const d = 60 + k * 21 + (1 - pull) * 190;
+        ctx.strokeStyle = k % 2 ? '#e6f6ff' : '#6fc3ff';
+        ctx.beginPath();
+        ctx.ellipse(x + c * d, Math.min(sy(y) + s * d, FLOOR - 4), 12, k % 2 ? 3 : 7, q, 0, TAU);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
   }
 
   /** 플래시 점프: 뒤로 터지는 고리와 부채꼴 칼날 날개. */
@@ -2119,7 +2369,7 @@ export class Renderer {
       const x = q.size ? q.x : clamp(q.x, this.left + 150, this.right - 150) + col * 62;
       const y = sy(q.y + 26 + Math.floor(q.lane / 2) * 34) - easeOut(t) * 22;
       ctx.globalAlpha = clamp((1 - t) * 2.5);
-      this.text(q.text, clamp(x, this.left + 40, this.right - 40), Math.max(110 - this.cam.y, y), Math.round(size * pop), q.color);
+      this.text(q.text, clamp(x, this.left + 40, this.right - 40), Math.max(110 - this.cam.y, y), Math.round(size * pop), q.color, 'center', 900);
     }
     ctx.globalAlpha = 1;
   }
