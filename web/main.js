@@ -151,7 +151,6 @@ function start(Sim, Renderer) {
     (on ? document.body : $('frame')).append($('result'), $('settings'));
     $('fullscreen').hidden = !on || !document.fullscreenEnabled;
     input.clear();
-    if (on) setDebug(false);
     view?.hud.setTouch(on, sim.full_cooldowns());
     layout();
   }
@@ -349,6 +348,7 @@ function start(Sim, Renderer) {
     state.mode = mode;
     input.clear();
     document.body.classList.toggle('watching', mode !== 'manual');
+    syncTools();
     view?.hud.history.clear();
     for (const id of Object.keys(MODE_NAMES)) $(`mode-${id}`).setAttribute('aria-pressed', id === mode);
     syncHandover();
@@ -481,8 +481,21 @@ function start(Sim, Renderer) {
   function setDebug(on) {
     state.debug = on;
     $('debug').checked = on;
-    $('dev-tools').hidden = !on;
+    syncTools();
     dirty = true;
+  }
+
+  /** 배속은 관전할 때와 개발자 정보를 켰을 때만 쓴다. 버튼이 사라지면 원래 속도로 돌린다. */
+  function syncTools() {
+    const fast = state.debug || state.mode !== 'manual';
+    $('speeds').hidden = !fast;
+    $('step').hidden = !state.debug;
+    if (!fast) setSpeed(1);
+  }
+
+  function setSpeed(speed) {
+    state.speed = speed;
+    speedButtons.forEach((b, i) => b.setAttribute('aria-pressed', SPEEDS[i] === speed));
   }
 
   /** 설정 화면의 시작 버튼 */
@@ -506,14 +519,11 @@ function start(Sim, Renderer) {
   const speedButtons = SPEEDS.map((speed) => {
     const button = document.createElement('button');
     button.textContent = `${speed}x`;
-    button.addEventListener('click', () => {
-      state.speed = speed;
-      speedButtons.forEach((b) => b.setAttribute('aria-pressed', b === button));
-    });
-    button.setAttribute('aria-pressed', speed === state.speed);
+    button.addEventListener('click', () => setSpeed(speed));
     return button;
   });
   $('speeds').append(...speedButtons);
+  setSpeed(state.speed);
 
   const keyEditor = new KeyEditor($('keys'), input, () => { view.hud.showKeys(); syncHandover(); });
 

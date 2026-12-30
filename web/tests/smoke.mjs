@@ -701,10 +701,43 @@ async function mobile() {
       check(`${name} ${job}: 버튼이 화면 안에 있고 전투를 가리지 않는다`, fits && !layout.covers && layout.smallest >= 40 && ratio > 1.16 && ratio < 2.34, layout);
       if (shots) await phone.screenshot({ path: join(shots, `mobile_${width}x${height}_${job}.png`) });
     }
+    await tools(phone, name, inside);
     if (name === '가로' || name === '세로') await fingers(phone, context, name);
     if (!name.includes('태블릿')) await turning(phone, context, name, inside);
     await context.close();
   }
+}
+
+/** 휴대전화에서도 관전할 때 배속을 고르고, 설정에서 개발자 정보를 켤 수 있다. */
+async function tools(phone, name, inside) {
+  const { width, height } = phone.viewportSize();
+  const shot = (what) => shots && phone.screenshot({ path: join(shots, `mobile_${width}x${height}_${what}.png`) });
+  const parts = '.bar, #game, #modes button, .commands button';
+  const off = !await phone.isVisible('#speeds') && !await phone.isVisible('#debug-panel');
+  await phone.tap('#mode-bot');
+  await phone.tap('#speeds button >> nth=3');
+  await wait(80);
+  check(`${name}: 관전할 때 배속을 고른다`, off && await phone.evaluate(() => __viewer.state.speed) === 2 && await inside(parts));
+  await shot('speed');
+  await phone.tap('#open-settings');
+  await phone.tap('#debug');
+  await phone.tap('#resume');
+  await wait(80);
+  check(`${name}: 개발자 정보를 켠다`, await phone.isVisible('#debug-panel') && await phone.isVisible('#step') && await inside(parts));
+  const covers = await phone.evaluate(() => {
+    const [a, b] = ['.fight', '#debug-panel'].map((q) => document.querySelector(q).getBoundingClientRect());
+    return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  });
+  check(`${name}: 개발자 정보가 남은 시간과 해골을 가리지 않는다`, !covers);
+  await shot('debug');
+  await phone.tap('#mode-manual');
+  await wait(80);
+  check(`${name}: 개발자 정보를 켜면 직접 플레이에서도 배속을 고른다`, await phone.isVisible('#speeds') && await inside(`${parts}, .pad, .slot`));
+  await shot('debug_manual');
+  await phone.tap('#open-settings');
+  await phone.tap('#debug');
+  await phone.tap('#start');
+  await wait(80);
 }
 
 /** 회전 버튼은 기기를 돌리지 않아도 가로와 세로를 바꾼다. */
@@ -840,13 +873,19 @@ async function modesAndButtons() {
   const a = await step(120);
   const sentByBot = await page.evaluate(() => sent.length);
   check('관전 모드에서 봇이 움직인다', a.boss.hp < a.boss_max_hp && sentByBot === 0, `보스 HP ${a.boss.hp.toFixed(0)}/${a.boss_max_hp}`);
+  const speeds = () => page.evaluate(() => [!document.getElementById('speeds').hidden, __viewer.state.speed]);
+  const watching = await speeds();
+  await page.click('#speeds button >> nth=3');
+  const fast = await speeds();
+  check('관전할 때는 배속을 고를 수 있다', String([watching, fast]) === 'true,1,true,2' && !await page.isVisible('#step'), [watching, fast]);
   await page.click('#mode-manual');
+  check('직접 플레이하면 배속 버튼이 사라지고 원래 속도가 된다', String(await speeds()) === 'false,1', await speeds());
   await step(10);
   check('직접 플레이로 돌아온다', await page.evaluate(() => sent.length) === 10);
 
   await key.press('Backquote');
   await wait(50);
-  check('개발자 정보', await page.isVisible('#dev-tools') && (await page.innerText('#debug-panel')).includes('DPS'));
+  check('개발자 정보', await page.isVisible('#step') && await page.isVisible('#speeds') && (await page.innerText('#debug-panel')).includes('DPS'));
   await shot('debug');
   await key.press('p'); // 재개
   for (const [i, speed] of [0.25, 0.5, 1, 2].entries()) {
@@ -875,7 +914,7 @@ async function modesAndButtons() {
 
   await key.press('Backquote');
   await wait(50);
-  check('개발자 정보를 끈다', !await page.isVisible('#debug-panel') && !await page.isVisible('#dev-tools'));
+  check('개발자 정보를 끈다', !await page.isVisible('#debug-panel') && !await page.isVisible('#step') && !await page.isVisible('#speeds'));
 }
 
 /** 상황별 화면. 디버그를 켠 채로 찍는다. */

@@ -65,7 +65,6 @@ button[aria-pressed="true"], button.primary {
   border-bottom: 1px solid var(--line);
 }
 .spacer { flex: 1; }
-.dev { display: flex; gap: 6px; }
 .commands { display: flex; gap: 10px; }
 .number { white-space: nowrap; }
 .number input {
@@ -393,6 +392,7 @@ body:not(.watching) #history { display: none; }
   #handover { right: 4px; bottom: 3px; padding: 2px 9px; font-size: 12px; }
   #notice { font-size: 12px; padding: 3px 10px; width: max-content; max-width: 88%; white-space: normal; word-break: keep-all; text-align: center; }
   #paused-badge { right: 6px; top: 50px; padding: 1px 8px; }
+  .touch .frame #debug-panel { left: 6px; top: 48px; }
 }
 
 /* ── 손가락 조작 ──
@@ -431,7 +431,7 @@ body:not(.watching) #history { display: none; }
 }
 .touch .turn { display: block; }
 .touch .toolbar { display: contents; }
-.touch .spacer, .touch .dev, .touch .wide, .touch #keys, .touch #debug-setting, .touch .slot kbd, .touch #handover kbd { display: none; }
+.touch .spacer, .touch .wide, .touch #keys, .touch .slot kbd, .touch #handover kbd { display: none; }
 .touch #modes { grid-area: modes; justify-self: start; align-self: start; }
 .touch .commands { grid-area: commands; justify-self: end; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
 .touch #modes button, .touch .commands button { min-height: 32px; padding: 3px 9px; font-size: 13px; }
@@ -512,6 +512,9 @@ body:not(.watching) #history { display: none; }
 /* 제단은 잠깐만 나타나므로 눈에 띄게 한다 */
 .actions-pad .slot[data-id="interact"].usable { background: #2f7d45; border-color: var(--green); }
 
+/* 남은 시간과 해골을 가리지 않게 그 아래에 작게 */
+.touch #debug-panel { top: 78px; padding: 3px 6px; font-size: 9px; line-height: 1.3; }
+
 /* 관전할 때는 버튼을 치우고 전투를 크게 보여준다 */
 .touch.watching .pad, .touch.watching .actions-pad, .touch.watching .slots { display: none; }
 
@@ -531,6 +534,8 @@ body:not(.watching) #history { display: none; }
 .touch.side.watching #modes, .side.watching .commands { flex-direction: column; width: auto; }
 .touch.side .commands, .side.watching .commands { align-self: start; }
 .touch.side.watching .commands button { flex: none; padding: 3px 9px; }
+.touch.side #speeds { display: grid; grid-template-columns: 1fr 1fr; flex: 1 1 100%; }
+.touch.side #speeds button { margin: 0; border-radius: 0; }
 .touch.side.watching #modes button { margin: -1px 0 0; border-radius: 0; }
 .touch.side.watching #modes { align-self: start; }
 .touch.side .slots .slot { height: 34px; }
