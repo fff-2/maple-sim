@@ -56,6 +56,7 @@ class VecSim:
         few_skulls: tuple[float, int] = (0.0, 2),
         skulls: tuple[float, int] = (0.0, 2),
         retry_share: float = 0.0,
+        hard_share: float = 0.0,
         random_threads: float = 0.0,
         threads: int | None = None,
     ) -> None:
@@ -76,6 +77,7 @@ class VecSim:
         `random_threads`는 실 다발을 순서표 대신 무작위(손의 순서, 모양, 좌우)로 내릴 비율이다. 배치를 외우지 않게 할 때 쓴다.
         `retry_share`는 죽은 장면을 다시 하는 데 쓸 스텝의 비율(0 이상 1 미만). 죽기 5초 전에서 시작하고, 또 죽으면 10, 20, 40초 전으로 간다.
         그 뒤의 전개는 새로 뽑고, 원래 죽은 시점보다 5초 더 살거나 죽으면 `truncated`로 끊는다. 이때 `outcome`은 "running"이다.
+        `hard_share`는 `keep_scenes`로 골라 준 장면을 연습하는 데 쓸 스텝의 비율(0 이상 1 미만). 20초 뒤에 `truncated`로 끊고 `retry`는 0이다.
         `threads`를 비우면 코어 수에 맞춘다."""
 
     def set_late_start(self, chance: float, min_hp: float, max_hp: float = 1.0) -> None:
@@ -92,6 +94,19 @@ class VecSim:
 
     def set_retry_share(self, share: float) -> None:
         """죽은 장면을 다시 하는 데 쓸 스텝의 비율을 바꾼다. 진행 중인 전투는 그대로 둔다."""
+
+    def set_hard_share(self, share: float) -> None:
+        """골라 둔 장면을 연습하는 데 쓸 스텝의 비율을 바꾼다. 진행 중인 전투는 그대로 둔다."""
+
+    def set_start_cells(self, weights: list[float]) -> None:
+        """시작 칸마다 고를 비중을 정한다. 칸은 (해골 수 - 2) × 10 + 보스 HP 칸(0은 10% 이하, 9는 100%)으로 모두 40개다.
+        다음에 시작하는 전투부터 `late_start` 등 다른 시작 설정 대신 쓴다. 플레이어 HP는 가득하고 남은 시간은 보스 HP와 같은 비율이다."""
+
+    def mark_scenes(self) -> None:
+        """전투마다 지금 장면을 남긴다. 다시 부르면 덮어쓴다."""
+
+    def keep_scenes(self, battles: list[int]) -> None:
+        """남겨 둔 장면 가운데 이 전투들의 것을 연습할 장면으로 모은다. 최근 512개만 쓰고, 그 뒤의 전개는 할 때마다 새로 뽑는다."""
 
     def reset_batch(self, seed: int | None = None) -> tuple[NDArray[np.float32], NDArray[np.bool_]]:
         """모든 전투를 새로 시작하고 (관측, 마스크)를 돌려준다."""

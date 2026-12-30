@@ -5,8 +5,11 @@ import pytest
 
 def play(sim, steps, seed=0):
     """허용된 행동을 무작위로 골라 진행하고 관측·보상·끝난 전투를 모은다."""
+    return play_on(sim, steps, *sim.reset_batch(0), seed)
+
+
+def play_on(sim, steps, obs, mask, seed=0):
     rng = np.random.default_rng(seed)
-    obs, mask = sim.reset_batch(0)
     log = [obs]
     episodes = []
     for _ in range(steps):
@@ -273,6 +276,47 @@ def test_retry_does_not_depend_on_threads():
     assert np.array_equal(a, b)
     assert [e["retry"] for e in ea] == [e["retry"] for e in eb]
     assert any(e["retry"] for e in ea)
+
+
+def test_chosen_scenes_are_practised_within_the_share():
+    def run(threads=None):
+        sim = maple_sim.VecSim(16, hard_share=0.4, late_start=(1.0, 0.5), threads=threads)
+        _, before = play(sim, 1500)
+        sim.mark_scenes()
+        sim.keep_scenes([3, 5])
+        obs, _, _, mask, _ = sim.step_batch(np.zeros(16, dtype=np.int64))
+        obs, ended = play_on(sim, 2500, obs, mask)
+        return obs, before, ended
+
+    obs, before, ended = run()
+    assert all(e["retry"] is None for e in before), "고른 장면이 없으면 보통 전투만 한다"
+    tries = [e for e in ended if e["retry"] is not None]
+    assert len(tries) > 30 and not any(e["truncated"] for e in ended if e["retry"] is None)
+    for e in tries:
+        # 20초를 버티면 끊는다
+        assert e["seconds"] <= 20.1 and e["truncated"] == (e["outcome"] == "running")
+        assert e["deaths"] or e["outcome"] != "running" or e["seconds"] >= 19.9
+    assert len({e["start_hp"] for e in tries}) == 2, "고른 두 장면에서만 시작한다"
+    assert len({e["boss_hp"] for e in tries}) > 10, "그 뒤의 전개는 매번 다르다"
+    assert sum(e["seconds"] for e in tries) < 0.45 * 16 * 4000 / 15
+    assert np.array_equal(obs, run(1)[0])
+
+
+def test_start_cells_decide_where_battles_begin():
+    at = {name: i for name, i, _ in maple_sim.obs_layout()}
+    sim = maple_sim.VecSim(3000, late_start=(1.0, 0.1))
+    weights = np.zeros(40)
+    weights[9], weights[34] = 1.0, 3.0  # 해골 2개에 HP 100%, 해골 5개에 40~50%
+    sim.set_start_cells(weights.tolist())
+    obs = sim.reset_batch(0)[0]
+    skulls, hp = np.rint(obs[:, at["green_skulls"]] * 5), obs[:, at["boss_hp_ratio"]]
+    two = skulls == 2
+    assert 0.22 < two.mean() < 0.28 and (skulls[~two] == 5).all()
+    assert (hp[two] == 1.0).all() and (0.4 < hp[~two]).all() and (hp[~two] <= 0.5).all()
+    assert (obs[:, at["hp_ratio"]] == 1.0).all()
+    for bad in ([1.0], [0.0] * 40, [-1.0] + [1.0] * 39):
+        with pytest.raises(ValueError):
+            sim.set_start_cells(bad)
 
 
 def test_reset_with_a_seed_forgets_earlier_deaths():

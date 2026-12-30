@@ -200,17 +200,57 @@ struct Starts {
     altar: AltarPractice,
     /// 전체 스텝에서 죽은 장면을 다시 하는 데 쓸 비율
     retry: f64,
+    /// 전체 스텝에서 골라 둔 장면을 연습하는 데 쓸 비율
+    hard: f64,
 }
 
 fn chance(seed: u64, p: f64) -> bool {
     (SimRng::new(seed).unit() as f64) < p
 }
 
-fn retry_share(share: f64) -> PyResult<f64> {
+fn step_share(share: f64) -> PyResult<f64> {
     if !(0.0..1.0).contains(&share) {
-        return Err(PyValueError::new_err("retry_share는 0 이상 1 미만"));
+        return Err(PyValueError::new_err(
+            "retry_share와 hard_share는 0 이상 1 미만",
+        ));
     }
     Ok(share)
+}
+
+/// 골라 둔 장면을 이만큼 연습하고 끊는다
+const HARD_FRAMES: u32 = 20 * TICK_HZ;
+/// 골라 둔 장면을 이만큼 모으고, 넘치면 오래된 것부터 버린다
+const HARD_SCENES: usize = 512;
+
+/// 시작 칸: 해골 2~5개 × 보스 HP 10칸
+const CELL_SKULLS: u32 = 4;
+const CELL_HP: u32 = 10;
+
+/// 학습이 스스로 고른 연습거리. 모든 전투가 함께 쓴다.
+#[derive(Default)]
+struct Focus {
+    /// 골라 둔 장면
+    scenes: VecDeque<SimEnv>,
+    /// 시작 칸마다 고를 가능성을 차례로 더한 것(마지막은 1). 비어 있으면 `Starts`를 따른다
+    cells: Vec<f64>,
+}
+
+impl Focus {
+    /// (해골 수, 보스 HP). 맨 위 칸은 늘 HP 100%다.
+    fn pick(&self, seed: u64) -> Option<(u32, f64)> {
+        self.cells.last()?;
+        let mut rng = SimRng::new(seed ^ 0x6365_6c6c);
+        let r = rng.unit() as f64;
+        let cell = self.cells.partition_point(|c| *c <= r) as u32;
+        let cell = cell.min(CELL_SKULLS * CELL_HP - 1);
+        let (skulls, bin) = (cell / CELL_HP + 2, cell % CELL_HP + 1);
+        let below = if bin == CELL_HP {
+            0.0
+        } else {
+            rng.unit() as f64 * 0.9
+        };
+        Some((skulls, (bin as f64 - below) / CELL_HP as f64))
+    }
 }
 
 /// 죽은 장면 하나. 바로 앞에서 시작해도 살지 못하면 더 앞으로 간다.
@@ -225,7 +265,8 @@ struct Failure {
 /// 다시 하기 중인 장면
 #[derive(Clone, Copy)]
 struct Retry {
-    failure: usize,
+    /// `None`이면 죽은 장면이 아니라 밖에서 골라 준 장면
+    failure: Option<usize>,
     /// 몇 초 전 장면인지
     back: f64,
     /// 이때까지 살아 있으면 성공
@@ -289,7 +330,7 @@ impl Failures {
         let f = &self.deaths[i];
         let mut env = f.scenes[f.level].clone()?;
         let retry = Retry {
-            failure: i,
+            failure: Some(i),
             back: (f.died_at - env.world.frame) as f64 / TICK_HZ as f64,
             until: f.died_at + Self::GRACE,
         };
@@ -298,12 +339,29 @@ impl Failures {
         Some((env, retry))
     }
 
+    /// 연습에 쓴 스텝이 전체의 `share`보다 적으면 골라 둔 장면 하나를 고른다.
+    fn pick_hard(&self, seed: u64, share: f64, hard: &VecDeque<SimEnv>) -> Option<(SimEnv, Retry)> {
+        if hard.is_empty() || self.retry_steps as f64 >= share * self.steps as f64 {
+            return None;
+        }
+        let mut rng = SimRng::new(seed ^ 0x6861_7264);
+        let mut env = hard[rng.int(0, hard.len() as u32 - 1) as usize].clone();
+        let retry = Retry {
+            failure: None,
+            back: 0.0,
+            until: env.world.frame + HARD_FRAMES,
+        };
+        env.world.rng = SimRng::new(seed);
+        Some((env, retry))
+    }
+
     /// 살았으면 그 장면은 끝낸다. 죽었으면 더 앞에서 시작하고, 더 앞이 없으면 버린다.
     fn tried(&mut self, retry: Retry, survived: bool) {
-        let f = &mut self.deaths[retry.failure];
+        let Some(i) = retry.failure else { return };
+        let f = &mut self.deaths[i];
         f.level += 1;
         if survived || f.scenes.get(f.level).is_none_or(Option::is_none) {
-            self.deaths.remove(retry.failure);
+            self.deaths.remove(i);
         }
     }
 }
@@ -318,6 +376,8 @@ struct Slot {
     altar_missing: Option<u32>,
     retry: Option<Retry>,
     failures: Failures,
+    /// `mark_scenes`를 부른 순간의 장면
+    mark: Option<SimEnv>,
     start_frame: u32,
     tally: Tally,
 }
@@ -333,25 +393,36 @@ impl Slot {
             altar_missing: None,
             retry: None,
             failures: Failures::default(),
+            mark: None,
             start_frame: 0,
             tally: Tally::default(),
         };
-        slot.reset(seed, starts);
+        slot.reset(seed, starts, &Focus::default());
         slot
     }
 
-    fn reset(&mut self, seed: u64, starts: Starts) {
+    fn reset(&mut self, seed: u64, starts: Starts, focus: &Focus) {
         self.seed = seed;
         self.altar_missing = None;
         self.few_skulls = None;
         self.skulls = MAX_SKULLS;
         self.failures.recent.clear();
-        let scene = self.failures.pick(seed, starts.retry);
+        let scene = (self.failures.pick(seed, starts.retry))
+            .or_else(|| self.failures.pick_hard(seed, starts.hard, &focus.scenes));
         self.retry = scene.as_ref().map(|s| s.1);
         if let Some((mut env, _)) = scene {
             env.set_config(self.env.shared_config()); // 보상은 지금 설정을 따른다
             self.env = env;
             self.start_hp = self.env.world.boss_hp_ratio(self.env.config()) as f64;
+        } else if let Some((skulls, hp)) = focus.pick(seed) {
+            (self.skulls, self.start_hp) = (skulls, hp);
+            self.env.reset_at(seed, hp);
+            self.env.start_worn(WornStart {
+                player_hp: 1.0,
+                skulls,
+                time_left: hp,
+                scythe_left: 1.0,
+            });
         } else {
             // 목숨 연습은 남은 시간과 같은 비율의 보스 HP에서 시작한다
             let few = starts.few.pick(seed);
@@ -407,7 +478,13 @@ impl Slot {
     /// 합쳐지면 안 된다. rayon이 일을 나누는 재귀 함수에 합쳐지면 한 단계마다 스택을 약 96KB씩 써서,
     /// 전투가 많을 때 스택이 넘친다.
     #[inline(never)]
-    fn step(&mut self, action: ActionId, stride: u64, starts: Starts) -> (f32, Option<Finished>) {
+    fn step(
+        &mut self,
+        action: ActionId,
+        stride: u64,
+        starts: Starts,
+        focus: &Focus,
+    ) -> (f32, Option<Finished>) {
         let respawning = self.env.world.player.respawn > 0;
         let r = self.env.step(action);
         self.count(respawning);
@@ -416,7 +493,7 @@ impl Slot {
         let running = r.outcome == Outcome::Running;
         let mut decided = false;
         // 비율을 0으로 낮춰도 하던 다시 하기는 끝까지 한다
-        if starts.retry > 0.0 || self.retry.is_some() {
+        if starts.retry > 0.0 || starts.hard > 0.0 || self.retry.is_some() {
             let (frame, f) = (self.env.world.frame, &mut self.failures);
             f.steps += 1;
             if let Some(retry) = self.retry {
@@ -425,6 +502,8 @@ impl Slot {
                 if decided {
                     f.tried(retry, !died);
                 }
+            } else if starts.retry == 0.0 {
+                // 죽은 장면은 쓰지 않으므로 모으지 않는다
             } else if died {
                 f.died(frame);
             } else if running {
@@ -448,7 +527,7 @@ impl Slot {
             truncated: running,
             tally: self.tally,
         };
-        self.reset(self.seed.wrapping_add(stride), starts);
+        self.reset(self.seed.wrapping_add(stride), starts, focus);
         (r.reward as f32, Some(done))
     }
 }
@@ -475,6 +554,7 @@ type Batch<'py> = (
 struct VecSim {
     slots: Vec<Slot>,
     starts: Starts,
+    focus: Focus,
     pool: rayon::ThreadPool,
 }
 
@@ -507,7 +587,7 @@ impl VecSim {
 #[pymethods]
 impl VecSim {
     #[new]
-    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, job="basic", cooldown_cut=None, gamma=None, skull_lost=None, killed=None, defeat=None, hp_value=None, heal_bonus=None, survive=None, late_start=(0.0, 1.0), late_wear=0.0, late_altar=0.0, altar_start=(0.0, 0), few_skulls=(0.0, 2), skulls=(0.0, 2), retry_share=0.0, random_threads=0.0, threads=None))]
+    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, job="basic", cooldown_cut=None, gamma=None, skull_lost=None, killed=None, defeat=None, hp_value=None, heal_bonus=None, survive=None, late_start=(0.0, 1.0), late_wear=0.0, late_altar=0.0, altar_start=(0.0, 0), few_skulls=(0.0, 2), skulls=(0.0, 2), retry_share=0.0, hard_share=0.0, random_threads=0.0, threads=None))]
     #[allow(clippy::too_many_arguments)] // Python에서는 이름으로 넘긴다
     fn new(
         num_envs: usize,
@@ -529,6 +609,7 @@ impl VecSim {
         few_skulls: (f64, u32),
         skulls: (f64, u32),
         retry_share: f64,
+        hard_share: f64,
         random_threads: f64,
         threads: Option<usize>,
     ) -> PyResult<Self> {
@@ -551,7 +632,8 @@ impl VecSim {
             late: LateStart::new(late_start.0, late_start.1, 1.0)?,
             altar: AltarPractice::new(altar_start.0, altar_start.1)?,
             few: FewSkulls::new(few_skulls.0, few_skulls.1)?,
-            retry: self::retry_share(retry_share)?,
+            retry: step_share(retry_share)?,
+            hard: step_share(hard_share)?,
         };
         if !(0.0..=1.0).contains(&random_threads) {
             return Err(PyValueError::new_err("random_threads는 0~1"));
@@ -626,6 +708,7 @@ impl VecSim {
         Ok(Self {
             slots,
             starts,
+            focus: Focus::default(),
             pool,
         })
     }
@@ -673,7 +756,55 @@ impl VecSim {
 
     /// 죽은 장면을 다시 하는 데 쓸 스텝의 비율을 바꾼다. 진행 중인 전투는 그대로 둔다.
     fn set_retry_share(&mut self, share: f64) -> PyResult<()> {
-        self.starts.retry = retry_share(share)?;
+        self.starts.retry = step_share(share)?;
+        Ok(())
+    }
+
+    /// 골라 둔 장면을 연습하는 데 쓸 스텝의 비율을 바꾼다. 진행 중인 전투는 그대로 둔다.
+    fn set_hard_share(&mut self, share: f64) -> PyResult<()> {
+        self.starts.hard = step_share(share)?;
+        Ok(())
+    }
+
+    /// 시작 칸(해골 2~5개 × 보스 HP 10칸)마다 고를 비중을 정한다. 다음에 시작하는 전투부터 다른 시작 설정 대신 쓴다.
+    fn set_start_cells(&mut self, weights: Vec<f64>) -> PyResult<()> {
+        let total: f64 = weights.iter().sum();
+        let fits = weights.len() == (CELL_SKULLS * CELL_HP) as usize;
+        if !(fits && total.is_finite() && total > 0.0 && weights.iter().all(|w| *w >= 0.0)) {
+            return Err(PyValueError::new_err(
+                "비중은 0 이상 40개, 합은 0보다 커야 함",
+            ));
+        }
+        let mut sum = 0.0;
+        self.focus.cells = (weights.iter())
+            .map(|w| {
+                sum += w / total;
+                sum
+            })
+            .collect();
+        Ok(())
+    }
+
+    /// 전투마다 지금 장면을 남긴다. 다시 부르면 덮어쓴다.
+    fn mark_scenes(&mut self) {
+        for s in &mut self.slots {
+            s.mark = Some(s.env.clone());
+        }
+    }
+
+    /// 남겨 둔 장면 가운데 이 전투들의 것을 연습할 장면으로 모은다. 최근 512개만 쓴다.
+    fn keep_scenes(&mut self, battles: Vec<usize>) -> PyResult<()> {
+        if battles.iter().any(|i| *i >= self.slots.len()) {
+            return Err(PyValueError::new_err("없는 전투 번호"));
+        }
+        for i in battles {
+            if let Some(scene) = self.slots[i].mark.take() {
+                if self.focus.scenes.len() == HARD_SCENES {
+                    self.focus.scenes.pop_front();
+                }
+                self.focus.scenes.push_back(scene);
+            }
+        }
         Ok(())
     }
 
@@ -685,13 +816,15 @@ impl VecSim {
     ) -> (Bound<'py, PyArray2<f32>>, Bound<'py, PyArray2<bool>>) {
         let stride = self.slots.len() as u64;
         let starts = self.starts;
+        self.focus.scenes.clear();
         for (i, s) in self.slots.iter_mut().enumerate() {
             let seed = match seed {
                 Some(base) => base.wrapping_add(i as u64),
                 None => s.seed.wrapping_add(stride),
             };
             s.failures = Failures::default();
-            s.reset(seed, starts);
+            s.mark = None;
+            s.reset(seed, starts, &self.focus);
         }
         let (obs, mask) = py.detach(|| self.observe());
         (obs.into_pyarray(py), mask.into_pyarray(py))
@@ -714,13 +847,13 @@ impl VecSim {
             })?;
         let (results, obs, mask) = py.detach(|| {
             let mut results = Vec::with_capacity(n);
-            let (slots, starts) = (&mut self.slots, self.starts);
+            let (slots, starts, focus) = (&mut self.slots, self.starts, &self.focus);
             self.pool.install(|| {
                 slots
                     .par_iter_mut()
                     .zip(&actions)
                     .with_min_len(Self::CHUNK)
-                    .map(|(s, &a)| s.step(a, n as u64, starts))
+                    .map(|(s, &a)| s.step(a, n as u64, starts, focus))
                     .collect_into_vec(&mut results);
             });
             let (obs, mask) = self.observe();
