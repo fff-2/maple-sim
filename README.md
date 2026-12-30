@@ -28,4 +28,4 @@ cargo test --release --workspace
 bash scripts/test_py_env.sh      # Python 바인딩 검사 (uv 필요)
 ```
 
-직업과 보스의 상세 내용은 [docs](docs/README.md)에, 수치는 `data/*.json`에 있다. 게임의 이미지와 음원은 쓰지 않는다. 도감 첫 화면의 그림(`web/art/`)은 생성형 AI로 만든 것이다.
+직업과 보스의 상세 내용은 [docs](docs/README.md)에, 수치는 `data/*.json`에 있다. 게임의 이미지와 음원은 쓰지 않는다. 도감 첫 화면과 직업 고르기의 그림(`web/art/`)은 생성형 AI로 만든 것이다.
