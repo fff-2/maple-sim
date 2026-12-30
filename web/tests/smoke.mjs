@@ -972,8 +972,64 @@ async function result() {
   check('결과 화면에서 다시 시작', (await snap()).frame < 30 && !await page.isVisible('#result'));
 }
 
+/** 패턴 도감: 첫 화면에서 들어가 모든 패턴을 눌러 본다. */
+async function patternGuide() {
+  const guide = (f, arg) => page.evaluate(f, arg);
+  await page.goto(url);
+  await page.waitForFunction('window.__viewer', null, { timeout: 10000 });
+  await page.click('#open-guide');
+  await page.waitForFunction('window.__guide', null, { timeout: 10000 });
+  const t0 = await guide(() => __guide.state.t);
+  await wait(400);
+  check('도감: 저절로 재생된다', await guide(() => __guide.state.t) > t0);
+
+  const names = await page.$$eval('#list button', (list) => list.map((b) => b.textContent));
+  const bad = [];
+  for (const name of names) {
+    await page.click(`#list button:text-is("${name}")`);
+    await wait(60);
+    const now = await guide(() => ({
+      name: document.getElementById('name').textContent,
+      current: document.querySelector('#list [aria-current]').textContent,
+      dodge: document.querySelectorAll('#dodge li').length,
+      facts: document.querySelectorAll('#facts dd').length,
+      stages: document.querySelectorAll('#stages button').length,
+      fits: [...document.querySelectorAll('#stages button')].every((b) => b.scrollWidth <= b.clientWidth + 1),
+    }));
+    if (now.name !== name || now.current !== name || !now.dodge || !now.facts || now.stages < 2 || !now.fits) bad.push(now);
+  }
+  check('도감: 이름을 누르면 그 패턴이 나온다', names.length >= 15 && bad.length === 0, bad.length ? bad : `${names.length}개`);
+
+  await page.click('#list button:text-is("초록 뼈 파동")');
+  await page.click('#plays .hit');
+  await guide(() => { __guide.setPaused(true); __guide.seek(170); __guide.draw(); });
+  check('도감: 맞는 모습에서는 HP가 줄어든다', await page.textContent('#hp-text') === '내 HP 50%', await page.textContent('#hp-text'));
+  await shot('guide_hit');
+  await page.click('#plays .dodge');
+  await guide(() => { __guide.seek(170); __guide.draw(); });
+  check('도감: 피하는 모습에서는 그대로다', await page.textContent('#hp-text') === '내 HP 100%', await page.textContent('#hp-text'));
+  await page.click('#stages button:nth-child(2)');
+  check('도감: 단계를 누르면 그 순간으로 간다', await guide(() => __guide.state.t === __guide.state.snap.boss.actor.timer || __guide.state.snap.boss.actor.phase === 'active'));
+  await page.click('#big-play');
+  check('도감: 재생 단추', await guide(() => !__guide.state.paused));
+  await page.focus('#name');
+  await key.press('ArrowRight');
+  await wait(60);
+  check('도감: 화살표로 다음 패턴', await page.textContent('#name') === '보라 뼈 파동', await page.textContent('#name'));
+  await page.goBack();
+  await wait(60);
+  check('도감: 뒤로 가기', await page.textContent('#name') === '초록 뼈 파동');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await wait(100);
+  const wide = await guide(() => document.documentElement.scrollWidth);
+  check('도감: 휴대전화에서 옆으로 넘치지 않는다', wide <= 390, `${wide}px`);
+  await shot('guide_phone');
+  await page.setViewportSize({ width: 1280, height: 720 });
+}
+
 try {
-  const parts = [readyKeys, realTime, movementKeys, skillKeys, attackHeld, hudStates, settings, altarKey, modesAndButtons, situations, drawTime, damageMult, result, basicClass, handover, mobile, watchAi];
+  const parts = [readyKeys, realTime, movementKeys, skillKeys, attackHeld, hudStates, settings, altarKey, modesAndButtons, situations, drawTime, damageMult, result, basicClass, handover, mobile, watchAi, patternGuide];
   await loading();
   if (only && !only.includes('realTime')) {
     // 뒤쪽 점검은 전투가 시작되어 멈춰 있는 상태를 전제로 한다

@@ -18,6 +18,7 @@ const WAVES = {
 };
 const WARN = '#ffb340';
 const HIT = '#ff4b3a';
+const BIND = '#4f8dff'; // 맞으면 묶이는 푸른 영혼
 const ETHER = '#9fdcff';
 
 const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
@@ -1244,7 +1245,7 @@ export class Renderer {
       const pat = pats?.[(m ?? snap.boss).actor.pattern];
       const id = pat?.id ?? '';
       const wave = /green/.test(id) ? 'green' : /purple/.test(id) ? 'purple' : null;
-      visit(z, { key: `${i}`, wave, telegraph: pat?.telegraph || 1, touch: !!m && m.downed > 0 });
+      visit(z, { key: `${i}`, wave, bind: id === 'bind_volley', telegraph: pat?.telegraph || 1, touch: !!m && m.downed > 0 });
     });
   }
 
@@ -1314,11 +1315,12 @@ export class Renderer {
     });
   }
 
-  drawHitZone(z, { wave }, alpha) {
+  drawHitZone(z, { wave, bind }, alpha) {
     const { ctx } = this;
-    const color = wave ? WAVES[wave].edge : HIT;
+    const hit = bind ? BIND : HIT;
+    const color = wave ? WAVES[wave].edge : hit;
     ctx.globalAlpha = 0.34 * alpha;
-    ctx.fillStyle = wave ? WAVES[wave].fill : HIT;
+    ctx.fillStyle = wave ? WAVES[wave].fill : hit;
     this.zonePath(z);
     ctx.fill();
     if (wave) {
@@ -1330,7 +1332,7 @@ export class Renderer {
       const cx = (z.x_min + z.x_max) / 2;
       for (let k = 0; k < 3; k++) {
         const y = sy(h * (0.25 + k * 0.25));
-        this.streak(cx - w * 0.5, y + 16, cx + w * 0.5, y - 16, 15 - k * 2, alpha * 0.75, k === 1 ? '#fff1e2' : '#ff8168');
+        this.streak(cx - w * 0.5, y + 16, cx + w * 0.5, y - 16, 15 - k * 2, alpha * 0.75, k === 1 ? '#fff1e2' : bind ? '#7fb8ff' : '#ff8168');
       }
     }
     ctx.globalAlpha = alpha;

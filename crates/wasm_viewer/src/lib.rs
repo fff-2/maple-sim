@@ -37,18 +37,19 @@ impl Sim {
     #[wasm_bindgen(constructor)]
     pub fn new(seed: u32, class: &str) -> Result<Sim, String> {
         let cfg = Config::builtin(class, None, EnvDef::default()).map_err(|e| e.to_string())?;
-        let cfg = Arc::new(cfg);
-        Ok(Sim {
-            env: SimEnv::new(cfg.clone(), seed as u64),
-            cfg,
-            policy_action: ActionId::Idle,
-            policy_frame: 0,
-            decided: None,
-            class: class.into(),
-            cut: None,
-            auto_order: false,
-            ai: None,
-        })
+        Ok(Sim::from_config(seed, class, cfg))
+    }
+
+    /// 보스 설정을 바꾼 전투. 패턴 도감에서 패턴 하나만 되풀이하게 할 때 쓴다.
+    /// `boss`는 `boss_json`이 돌려준 것을 고친 JSON이다. 직업, 배율, 쿨타임 감소를 바꾸면 원래 보스로 돌아간다.
+    pub fn with_boss(seed: u32, class: &str, boss: &str) -> Result<Sim, String> {
+        let boss = serde_json::from_str(boss).map_err(|e| e.to_string())?;
+        let class_def = Config::classes()
+            .into_iter()
+            .find(|c| c.id == class)
+            .ok_or_else(|| format!("없는 직업 '{class}'"))?;
+        let cfg = Config::new(class_def, boss, EnvDef::default()).map_err(|e| e.to_string())?;
+        Ok(Sim::from_config(seed, class, cfg))
     }
 
     pub fn reset(&mut self, seed: u32) {
@@ -210,6 +211,21 @@ impl Sim {
 }
 
 impl Sim {
+    fn from_config(seed: u32, class: &str, cfg: Config) -> Sim {
+        let cfg = Arc::new(cfg);
+        Sim {
+            env: SimEnv::new(cfg.clone(), seed as u64),
+            cfg,
+            policy_action: ActionId::Idle,
+            policy_frame: 0,
+            decided: None,
+            class: class.into(),
+            cut: None,
+            auto_order: false,
+            ai: None,
+        }
+    }
+
     fn rebuild(&mut self, class: &str, damage_mult: f64, cut: Option<CooldownCut>) -> bool {
         let env = EnvDef {
             damage_mult,

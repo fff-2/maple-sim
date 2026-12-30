@@ -211,3 +211,36 @@ fn class_can_be_chosen() {
     assert_eq!(s.skill_mask().len(), 3);
     assert!(Sim::new(1, "nobody").is_err());
 }
+
+#[test]
+fn a_custom_boss_uses_only_the_patterns_it_is_given() {
+    let mut boss = parse(new_sim(1).boss_json());
+    for p in boss["patterns"].as_array_mut().unwrap() {
+        let only = p["id"] == "green_wave";
+        p["weight"] = (only as u32).into();
+        if only {
+            p["min_phase"] = 0.into();
+        }
+    }
+    let mut sim = Sim::with_boss(1, "basic", &boss.to_string()).unwrap();
+    let mut seen = 0;
+    for _ in 0..1200 {
+        sim.tick(0, false, -1, -1, -1, false);
+        let actor = &parse(sim.snapshot())["boss"]["actor"];
+        if actor["phase"] == "telegraph" {
+            let used = actor["pattern"].as_u64().unwrap() as usize;
+            assert_eq!(boss["patterns"][used]["id"], "green_wave");
+            seen += 1;
+        }
+    }
+    assert!(seen > 0);
+    // 고치지 않은 보스면 보통 전투와 같다
+    let mut plain = Sim::new(3, "basic").unwrap();
+    let mut same = Sim::with_boss(3, "basic", &plain.boss_json()).unwrap();
+    for _ in 0..900 {
+        plain.tick_policy();
+        same.tick_policy();
+    }
+    assert_eq!(plain.snapshot(), same.snapshot());
+    assert!(Sim::with_boss(1, "basic", "{}").is_err());
+}

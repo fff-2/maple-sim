@@ -39,6 +39,8 @@ jobs:
         run: |
           cargo run --release -p wasm_viewer --example trace > "$RUNNER_TEMP/trace.json"
           node crates/wasm_viewer/tests/determinism.mjs "$RUNNER_TEMP/trace.json"
+      - name: 패턴 도감의 장면이 설명대로 되는지 확인
+        run: node web/tests/patterns.mjs
       - name: 올릴 파일만 모으기
         run: |
           mkdir site
