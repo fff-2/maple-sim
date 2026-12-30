@@ -61,8 +61,8 @@ fn divide_recovery_rejects_other_skills() {
     for a in [
         ActionId::MainAttack,
         ActionId::Burst,
-        ActionId::SemiBurst,
-        ActionId::Combo,
+        ActionId::Skill2,
+        ActionId::Skill1,
         ActionId::Jump,
     ] {
         assert!(!can(&e, a), "{a:?}");
@@ -235,7 +235,7 @@ fn creation_scales_with_resource() {
         e.world.player.cooldowns[order] = 1000;
         press(&mut e, ActionId::MainAttack);
         wait(&mut e, 6);
-        let want = swords * 1020.0 / 5663.52;
+        let want = swords * 1020.0 / UNIT;
         assert!((dealt(&e, "크리에이션 VI") - want).abs() < 1e-9, "{res}");
     }
 }
@@ -255,17 +255,17 @@ fn guard_activates_on_first_frame_and_lasts_60() {
 fn burst_cancels_only_into_guard() {
     let mut e = dummy();
     press(&mut e, ActionId::Burst);
-    let mut seen_recovery = false;
-    for _ in 0..200 {
+    while current(&e).is_some() {
         let m = e.action_mask();
         for a in ActionId::ALL {
             let expect = matches!(a, ActionId::Idle | ActionId::Guard);
             assert_eq!(m[a as usize], expect, "{a:?} {:?}", e.world.player.act);
         }
-        seen_recovery |= phase(&e) == Some(SkillPhase::Recovery);
         wait(&mut e, 1);
     }
-    assert!(seen_recovery);
+    let mut e = dummy();
+    press(&mut e, ActionId::Burst);
+    wait(&mut e, 10);
     press(&mut e, ActionId::Guard);
     assert_eq!(current(&e), Some("dike"));
 }
@@ -273,7 +273,7 @@ fn burst_cancels_only_into_guard() {
 #[test]
 fn guard_removes_channel_damage() {
     let mut e = dummy();
-    press(&mut e, ActionId::Burst);
+    cast(&mut e, "maestro");
     wait_until(&mut e, 600, |e| {
         current(e) == Some("maestro") && phase(e) == Some(SkillPhase::Active)
     });
@@ -315,32 +315,6 @@ fn mask_opens_in_buffer_window() {
     assert!(!can(&e, ActionId::Jump), "점프는 버퍼 대상이 아니다");
 }
 
-/// 크리에이션이 에테르 300 이상에서 최대이므로, 자동 오더는 400이 되어야 쓴다.
-#[test]
-fn auto_order_waits_for_a_full_gauge() {
-    let mut e = dummy();
-    e.world.player.resource = 399.0;
-    wait(&mut e, 60);
-    assert_eq!(skills::sword_count(&e.world), 0);
-    e.world.player.resource = 400.0;
-    e.world.player.stun = 5;
-    wait(&mut e, 1);
-    assert_eq!(skills::sword_count(&e.world), 0, "경직 중");
-    wait(&mut e, 5);
-    assert_eq!(skills::sword_count(&e.world), 2);
-    assert_eq!(e.world.player.resource, 300.0);
-}
-
-/// 버프를 켜는 동안에는 크리에이션이 나가지 않으므로 검부터 채운다.
-#[test]
-fn burst_opens_with_as_many_swords_as_possible() {
-    let mut e = dummy();
-    e.world.player.resource = 400.0;
-    press(&mut e, ActionId::Burst);
-    wait_until(&mut e, 90, |e| current(e) == Some("grave"));
-    assert!(skills::sword_count(&e.world) >= 4);
-}
-
 #[test]
 fn order_replaces_the_oldest_swords_at_the_cap() {
     let mut e = dummy();
@@ -370,102 +344,44 @@ fn order_replaces_the_oldest_swords_at_the_cap() {
     assert_eq!(skills::sword_count(&e.world), 8);
 }
 
-/// 직접 플레이에서는 자동 오더를 끄고 키로 쓴다.
-#[test]
-fn manual_play_can_turn_auto_order_off() {
-    let mut e = dummy();
-    e.world.player.resource = 400.0;
-    let off = InputFrame {
-        skip_optional_rules: true,
-        ..InputFrame::default()
-    };
-    for _ in 0..60 {
-        e.tick(off);
-    }
-    assert_eq!(skills::sword_count(&e.world), 0);
-    e.tick(InputFrame {
-        skill: Some(skill(&e, "order") as u8),
-        ..off
-    });
-    assert_eq!(skills::sword_count(&e.world), 2);
-}
-
 /// 오더로 끊으면 앞 스킬의 타격은 그대로 나가고 남은 동작만 83ms로 바뀐다.
 #[test]
 fn order_cuts_the_rest_of_the_motion() {
     // 스킬, 끊을 수 있는 프레임, 끊지 않았을 때의 길이
-    for (id, from, full) in [
-        ("divide", 2, 30),
-        ("territory", 8, 24),
-        ("marker", 18, 32),
-        ("gathering", 4, 18),
-        ("bloom", 8, 18),
-    ] {
-        let run = |at: Option<u32>| {
-            let mut e = dummy();
-            let x = [e.world.boss.actor.x, 100.0];
-            put_swords(&mut e, 6, x);
-            mark(&mut e);
-            let (territory, divide) = (skill(&e, "territory"), skill(&e, "divide"));
-            e.world.player.cooldowns[territory] = 0;
-            e.world.player.empowered_cd[divide] = 9999;
-            e.world.player.resource = 100.0;
-            cast(&mut e, id);
-            // 시전을 시작한 틱에 이미 1프레임이 지났다
-            let mut f = 1;
-            while current(&e).is_some() {
-                if Some(f) == at {
-                    cast(&mut e, "order");
-                } else {
-                    wait(&mut e, 1);
-                }
-                f += 1;
-            }
-            wait(&mut e, 120);
-            let name = &e.config().class.skills[skill(&e, id)].name;
-            (f, dealt(&e, name), e.world.player.resource)
-        };
-        let (len, dmg, res) = run(None);
-        assert_eq!((len, res >= 100.0), (full, true), "{id}");
-        assert!(dmg > 0.0, "{id}");
-        let (cut_len, cut_dmg, res) = run(Some(from));
-        assert!(
-            cut_len <= (from + 6).max(8) && cut_len < len,
-            "{id}: {cut_len}"
-        );
-        assert!(close(cut_dmg, dmg), "{id}: {cut_dmg} {dmg}");
-        assert!(res < 100.0, "{id}");
-        // 너무 이르면 오더가 나가지 않는다
-        assert_eq!(run(Some(from - 1)).0, len, "{id}");
-    }
-}
-
-/// 게더링→블로섬 매크로 도중에도 오더로 끊을 수 있고, 남은 단계는 이어진다.
-#[test]
-fn order_cut_keeps_the_sequence_going() {
-    let run = |order: bool| {
+    let (id, from, full) = ("bloom", 8, 18);
+    let run = |at: Option<u32>| {
         let mut e = dummy();
         let x = [e.world.boss.actor.x, 100.0];
         put_swords(&mut e, 6, x);
         mark(&mut e);
         e.world.player.resource = 100.0;
-        press(&mut e, ActionId::Combo);
-        wait_until(&mut e, 60, |e| {
-            current(e) == Some("gathering") && phase(e) == Some(SkillPhase::Active)
-        });
-        if order {
-            cast(&mut e, "order");
-        }
-        let mut f = 0;
-        while e.world.player.act.is_some() {
-            wait(&mut e, 1);
+        cast(&mut e, id);
+        // 시전을 시작한 틱에 이미 1프레임이 지났다
+        let mut f = 1;
+        while current(&e).is_some() {
+            if Some(f) == at {
+                cast(&mut e, "order");
+            } else {
+                wait(&mut e, 1);
+            }
             f += 1;
         }
-        wait(&mut e, 100);
-        assert!(dealt(&e, "블로섬 VI") > 0.0);
-        f
+        wait(&mut e, 120);
+        let name = &e.config().class.skills[skill(&e, id)].name;
+        (f, dealt(&e, name), e.world.player.resource)
     };
-    assert!(run(true) + 5 < run(false));
+    let (len, dmg, res) = run(None);
+    assert_eq!((len, res >= 100.0), (full, true), "{id}");
+    assert!(dmg > 0.0, "{id}");
+    let (cut_len, cut_dmg, res) = run(Some(from));
+    assert!(
+        cut_len <= (from + 6).max(8) && cut_len < len,
+        "{id}: {cut_len}"
+    );
+    assert!(close(cut_dmg, dmg), "{id}: {cut_dmg} {dmg}");
+    assert!(res < 100.0, "{id}");
+    // 너무 이르면 오더가 나가지 않는다
+    assert_eq!(run(Some(from - 1)).0, len, "{id}");
 }
 
 /// 계획서의 비율표와 JSON에서 계산한 값이 같은지.
@@ -525,7 +441,7 @@ fn damage_ratios_match_source_table() {
         ("스틱스", 1530.0 * 8.0),
         ("솔 헤카테", 855.0 * 24.0),
     ] {
-        let want = want / 5663.52;
+        let want = want / UNIT;
         assert!(
             close(total(name), want),
             "{name}: {} != {want}",
@@ -583,8 +499,10 @@ fn summon_all(e: &mut SimEnv) {
     e.world.player.cooldowns[territory] = 9999;
 }
 
-const BLOOM: f64 = 1270.0 * 8.0 / 5663.52;
-const GATHER: f64 = 1190.0 * 4.0 / 5663.52;
+/// 직업 JSON의 `unit_percent`
+const UNIT: f64 = 6200.0;
+const BLOOM: f64 = 1270.0 * 8.0 / UNIT;
+const GATHER: f64 = 1190.0 * 4.0 / UNIT;
 
 fn mark(e: &mut SimEnv) {
     e.world.boss.mark_left = 36_000;
@@ -597,7 +515,7 @@ fn bloom_scales_with_swords_and_needs_one() {
         e.world.player.resource = 0.0;
         e
     };
-    assert!(!can(&e, ActionId::Combo), "검이 없으면 사용 불가");
+    assert!(!can(&e, ActionId::Skill1), "검이 없으면 사용 불가");
     for (n, times) in [(1, 1.0), (6, 4.75)] {
         let mut e = dummy();
         let at = [e.world.boss.actor.x, 100.0];
@@ -632,7 +550,7 @@ fn gathering_brings_every_sword_to_the_marked_boss() {
     e.world.player.x = bx - 450.0;
     put_swords(&mut e, 6, [bx + 400.0, 100.0]);
     mark(&mut e);
-    press(&mut e, ActionId::Combo);
+    combo(&mut e);
     wait(&mut e, 110);
     assert!(close(dealt(&e, "게더링 VI"), GATHER * 6.0));
     assert!(close(dealt(&e, "블로섬 VI"), BLOOM * 4.75));
@@ -646,7 +564,7 @@ fn unmarked_gathering_returns_to_the_player() {
         let bx = e.world.boss.actor.x;
         e.world.player.x = bx - dist;
         put_swords(&mut e, 6, [bx + 400.0, 100.0]);
-        press(&mut e, ActionId::Combo);
+        combo(&mut e);
         wait(&mut e, 20);
         assert_eq!(e.world.swords[0].unwrap().x, bx - dist);
         wait(&mut e, 90);
@@ -679,7 +597,7 @@ fn sword_life_pauses_during_gathering_and_bloom() {
     put_swords(&mut e, 1, at);
     mark(&mut e);
     let life = |e: &SimEnv| e.world.swords[0].unwrap().life;
-    press(&mut e, ActionId::Combo);
+    combo(&mut e);
     wait(&mut e, 180);
     let paused = 181 - (9999 - life(&e));
     assert!((100..=130).contains(&paused), "{paused}");
@@ -689,7 +607,7 @@ fn sword_life_pauses_during_gathering_and_bloom() {
 /// 게더링을 먼저 쓰면 항상 전부 맞는다. 검의 타격 간격은 그대로다.
 #[test]
 fn swords_swing_out_so_gathering_first_pays_off() {
-    let (mut alone, mut combo) = (0.0, 0.0);
+    let (mut alone, mut together) = (0.0, 0.0);
     for start in 0..17 {
         for with in [false, true] {
             let mut e = dummy();
@@ -697,7 +615,7 @@ fn swords_swing_out_so_gathering_first_pays_off() {
             wait(&mut e, 100 + start * 4);
             mark(&mut e);
             if with {
-                press(&mut e, ActionId::Combo);
+                combo(&mut e);
             } else {
                 cast(&mut e, "bloom");
             }
@@ -705,13 +623,13 @@ fn swords_swing_out_so_gathering_first_pays_off() {
             let d = dealt(&e, "블로섬 VI");
             if with {
                 assert!(close(d, BLOOM * 4.75), "{start}: {d}");
-                combo += d;
+                together += d;
             } else {
                 alone += d;
             }
         }
     }
-    let ratio = alone / combo;
+    let ratio = alone / together;
     assert!((0.3..0.6).contains(&ratio), "{ratio}");
 
     let mut e = dummy();
@@ -748,78 +666,17 @@ fn casts(e: &mut SimEnv, a: ActionId, frames: u32) -> Vec<String> {
 }
 
 #[test]
-fn burst_runs_in_order_and_skips_cooldowns() {
-    let mut e = dummy();
-    let full = casts(&mut e, ActionId::Burst, 1700);
-    let seq = e.config().class.skills[skill(&e, "burst")].sequence.clone();
-    // 검이 없으면 블로섬은 건너뛴다
-    let want: Vec<_> = seq
-        .iter()
-        .filter(|s| *s != "bloom" && *s != "gathering")
-        .cloned()
-        .collect();
-    assert_eq!(full, want);
-    // 게임의 시퀀스 기능처럼 버프는 거의 동작 없이 켜진다
-    let mut e = dummy();
-    press(&mut e, ActionId::Burst);
-    wait_until(&mut e, 60, |e| current(e) == Some("grave"));
-    assert_eq!(e.world.player.buffs.iter().flatten().count(), 5);
-
-    let mut e = dummy();
-    for id in ["maestro", "einheit", "ruin", "grave"] {
-        let i = skill(&e, id);
-        e.world.player.cooldowns[i] = 100_000;
-    }
-    let ran = casts(&mut e, ActionId::Burst, 1700);
-    let want: Vec<_> = want
-        .into_iter()
-        .filter(|s| !["maestro", "einheit", "ruin", "grave"].contains(&s.as_str()))
-        .collect();
-    assert_eq!(ran, want);
-}
-
-#[test]
-fn semi_burst_bundles_buffs_and_waits_for_ruin() {
-    let mut e = dummy();
-    assert_eq!(
-        casts(&mut e, ActionId::SemiBurst, 400),
-        ["grave", "styx", "storm", "marker", "ruin"]
-    );
-    let mut e = dummy();
-    let ruin = skill(&e, "ruin");
-    e.world.player.cooldowns[ruin] = 100;
-    assert!(
-        !can(&e, ActionId::SemiBurst),
-        "루인이 없으면 낭비하지 않는다"
-    );
-    wait(&mut e, 100);
-    assert!(can(&e, ActionId::SemiBurst));
-}
-
-#[test]
 fn marker_hits_more_when_centered() {
     let hit = |offset: f32| {
         let mut e = dummy();
         e.world.player.x = e.world.boss.actor.x + offset;
         cast(&mut e, "marker");
         wait(&mut e, 80);
-        (dealt(&e, "마커 VI") / 3.0723).round() as u32
+        (dealt(&e, "마커 VI") / (17_400.0 / UNIT)).round() as u32
     };
     assert!(hit(0.0) > hit(200.0));
     assert!(hit(200.0) > 0);
     assert_eq!(hit(400.0), 0);
-}
-
-/// 극딜과 준극딜에 묶여 나가는 스킬은 AI가 따로 고르는 행동에 없다.
-#[test]
-fn burst_skills_are_not_separate_actions() {
-    let e = dummy();
-    let cfg = e.config();
-    for only in ["marker", "ruin", "einheit", "maestro"] {
-        let i = Some(skill(&e, only) as u8);
-        assert!(!cfg.slots.contains(&i), "{only}");
-    }
-    assert!(can(&e, ActionId::Burst) && can(&e, ActionId::SemiBurst));
 }
 
 /// AI도 페더로 디바이드를 끊고 물러난다.
@@ -949,8 +806,8 @@ fn ruefe_releases_early_and_allows_sword_skills() {
         wait(&mut e, 80);
         dealt(&e, "에테르 뤼페")
     };
-    let finish = 942.0 * 13.0 * 15.0 / 5663.52;
-    let full = finish + 1225.0 * 350.0 / 5663.52;
+    let finish = 942.0 * 13.0 * 15.0 / UNIT;
+    let full = finish + 1225.0 * 350.0 / UNIT;
     assert!(close(run(260), full), "{} {full}", run(260));
     let short = run(60);
     assert!(short > finish && short < full * 0.7, "{short}");
@@ -1098,7 +955,6 @@ const FLOAT: InputFrame = InputFrame {
     skill: None,
     hold: None,
     float: true,
-    skip_optional_rules: false,
 };
 
 #[test]
@@ -1151,4 +1007,97 @@ fn releasing_blink_ends_the_float() {
     // 다시 눌러도 이어지지 않는다
     e.tick(FLOAT);
     assert_eq!(e.world.player.float_left, 0);
+}
+
+/// 게더링이 끝나자마자 블로섬을 쓴다.
+fn combo(e: &mut SimEnv) {
+    cast(e, "gathering");
+    wait_until(e, 60, |e| e.world.player.act.is_none());
+    cast(e, "bloom");
+}
+
+/// 게임의 시퀀스 기능처럼 버프만 거의 동작 없이 켜고, 쿨타임 중인 버프는 건너뛴다.
+#[test]
+fn burst_only_turns_on_buffs() {
+    let want = [
+        "aura_weapon",
+        "restore",
+        "race_of_god",
+        "body_of_steel",
+        "blessing",
+        "overdrive",
+        "nobility",
+    ];
+    let mut e = dummy();
+    assert_eq!(casts(&mut e, ActionId::Burst, 100), want);
+    assert_eq!(e.world.player.buffs.iter().flatten().count(), 5);
+    let mut e = dummy();
+    press(&mut e, ActionId::Burst);
+    wait_until(&mut e, 45, |e| e.world.player.act.is_none());
+
+    let mut e = dummy();
+    let i = skill(&e, "restore");
+    e.world.player.cooldowns[i] = 100_000;
+    let ran = casts(&mut e, ActionId::Burst, 100);
+    assert!(ran.len() == want.len() - 1 && !ran.contains(&"restore".into()));
+}
+
+/// 공격 스킬은 하나씩 고르는 행동이다.
+#[test]
+fn every_attack_skill_is_its_own_action() {
+    let e = dummy();
+    let cfg = e.config();
+    for (action, id) in [
+        (ActionId::Skill1, "gathering"),
+        (ActionId::Skill2, "ruin"),
+        (ActionId::Skill3, "bloom"),
+        (ActionId::Skill4, "territory"),
+        (ActionId::Skill5, "marker"),
+        (ActionId::Skill6, "grave"),
+        (ActionId::Skill7, "styx"),
+        (ActionId::Skill8, "storm"),
+        (ActionId::Skill9, "infinite"),
+        (ActionId::Skill10, "squall"),
+        (ActionId::Skill11, "ruefe"),
+        (ActionId::Skill12, "einheit"),
+        (ActionId::Skill13, "maestro"),
+        (ActionId::Skill14, "order"),
+    ] {
+        assert_eq!(cfg.slots[action as usize], Some(skill(&e, id) as u8));
+        let mut e = dummy();
+        put_swords(&mut e, 2, [0.0, 0.0]);
+        e.world.player.cooldowns.fill(0);
+        e.world.player.resource = 100.0;
+        assert!(can(&e, action), "{id}");
+        assert_eq!(casts(&mut e, action, 3), [id]);
+    }
+}
+
+/// 표식은 10분 동안 남으므로, 남아 있으면 AI가 다시 쓰지 못한다. 키로는 쓸 수 있다.
+#[test]
+fn marking_again_is_not_an_action() {
+    let mut e = dummy();
+    mark(&mut e);
+    assert!(!can(&e, ActionId::Skill6));
+    press(&mut e, ActionId::Skill6);
+    assert_eq!(current(&e), None);
+    cast(&mut e, "grave");
+    assert_eq!(current(&e), Some("grave"));
+}
+
+/// 오더는 저절로 나가지 않고, 블로섬만 끊는다.
+#[test]
+fn order_is_manual_and_cuts_only_bloom() {
+    let mut e = dummy();
+    wait(&mut e, 600);
+    assert_eq!(skills::sword_count(&e.world), 0);
+    for id in ["divide", "territory", "gathering", "marker", "bloom"] {
+        let mut e = dummy();
+        put_swords(&mut e, 2, [0.0, 0.0]);
+        e.world.player.cooldowns.fill(0);
+        e.world.player.resource = 100.0;
+        cast(&mut e, id);
+        wait_until(&mut e, 60, |e| phase(e) == Some(SkillPhase::Active));
+        assert_eq!(can(&e, ActionId::Skill14), id == "bloom", "{id}");
+    }
 }

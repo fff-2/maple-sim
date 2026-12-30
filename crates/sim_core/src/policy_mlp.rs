@@ -9,6 +9,7 @@
 use crate::env::{SimEnv, OBS_DIM};
 use crate::types::{ActionId, ActionMask, NUM_ACTIONS, TICK_HZ};
 use serde::{Deserialize, Serialize};
+use std::ops::RangeInclusive;
 
 const MAGIC: &[u8] = b"MLP1";
 const WIN_MAGIC: &[u8] = b"WIN1";
@@ -43,11 +44,16 @@ pub struct MlpPolicy {
 
 impl MlpPolicy {
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
-        // 새 관측은 맨 뒤에 붙으므로 예전 모델은 앞부분만 본다
-        Self::parse(bytes, MAGIC, OBS_DIM, NUM_ACTIONS)
+        // 새 관측과 새 행동은 맨 뒤에 붙으므로 예전 모델은 앞부분만 보고 고른다
+        Self::parse(bytes, MAGIC, OBS_DIM, 1..=NUM_ACTIONS)
     }
 
-    fn parse(bytes: &[u8], magic: &[u8], inputs: usize, outputs: usize) -> Result<Self, String> {
+    fn parse(
+        bytes: &[u8],
+        magic: &[u8],
+        inputs: usize,
+        outputs: RangeInclusive<usize>,
+    ) -> Result<Self, String> {
         let short = || "정책 파일이 잘렸다".to_string();
         let rest = bytes.strip_prefix(magic).ok_or("정책 파일이 아니다")?;
         let (len, rest) = rest.split_first_chunk::<4>().ok_or_else(short)?;
@@ -58,7 +64,7 @@ impl MlpPolicy {
         let shape_ok = |n: &Vec<usize>| {
             n.len() >= 2
                 && n[0] <= inputs
-                && n[n.len() - 1] == outputs
+                && outputs.contains(&n[n.len() - 1])
                 && n.iter().all(|w| (1..=MAX_WIDTH).contains(w))
         };
         if info.nets.is_empty() || !info.nets.iter().all(shape_ok) {
@@ -186,7 +192,7 @@ pub struct WinModel(MlpPolicy);
 
 impl WinModel {
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
-        let model = MlpPolicy::parse(bytes, WIN_MAGIC, OBS_DIM + WIN_EXTRA, 1)?;
+        let model = MlpPolicy::parse(bytes, WIN_MAGIC, OBS_DIM + WIN_EXTRA, 1..=1)?;
         if model.nets.iter().any(|n| n[0].inputs <= WIN_EXTRA) {
             return Err("관측이 없는 승률 파일이다".into());
         }
@@ -357,11 +363,23 @@ mod tests {
         assert!(MlpPolicy::from_bytes(b"<!doctype html>").is_err());
         for sizes in [
             &[OBS_DIM + 1, NUM_ACTIONS][..],
-            &[4, 3],
+            &[4, 3, NUM_ACTIONS + 1],
             &[4, 0, NUM_ACTIONS],
         ] {
             assert!(MlpPolicy::from_bytes(&file(sizes, 1, &[0x3c00])).is_err());
         }
         assert!(MlpPolicy::from_bytes(&file(&[4, 3, NUM_ACTIONS], 1, &[0x7e00])).is_err());
+    }
+
+    /// 행동이 늘기 전에 배운 모델은 아는 행동 안에서만 고른다.
+    #[test]
+    fn older_models_with_fewer_actions_still_work() {
+        let mut p = MlpPolicy::from_bytes(&file(&[4, 3, 15], 1, &[0x3c00])).unwrap();
+        let mut mask = [true; NUM_ACTIONS];
+        let probs = p.probs(&[0.0; OBS_DIM], &mask);
+        assert!((probs[..15].iter().sum::<f32>() - 1.0).abs() < 1e-5);
+        assert!(probs[15..].iter().all(|x| *x == 0.0));
+        mask[..14].fill(false);
+        assert_eq!(p.act(&[0.0; OBS_DIM], &mask), ActionId::SubAttack);
     }
 }

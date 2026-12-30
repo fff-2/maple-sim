@@ -27,7 +27,6 @@ pub struct Sim {
     class: String,
     /// `None`이면 직업 JSON의 기본값
     cut: Option<CooldownCut>,
-    auto_order: bool,
     extreme: bool,
     /// 학습된 AI
     ai: Option<MlpPolicy>,
@@ -86,11 +85,6 @@ impl Sim {
         )
     }
 
-    /// 직접 플레이에서 오더를 자동으로 쓸지. 끄면 키로 써야 한다. 관전에서는 항상 자동이다.
-    pub fn set_auto_order(&mut self, on: bool) {
-        self.auto_order = on;
-    }
-
     /// 진행 중인 전투의 스킬별 쿨타임(감소를 적용한 값).
     pub fn full_cooldowns(&self) -> Vec<u32> {
         self.per_skill(|cfg, i| {
@@ -124,7 +118,6 @@ impl Sim {
             skill: u8::try_from(skill).ok(),
             hold: u8::try_from(hold).ok().map(HoldKey::Skill),
             float,
-            skip_optional_rules: !self.auto_order,
         });
     }
 
@@ -251,7 +244,6 @@ impl Sim {
             decided: None,
             class: class.into(),
             cut: None,
-            auto_order: false,
             extreme: false,
             ai: None,
             win: None,

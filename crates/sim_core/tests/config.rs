@@ -50,13 +50,13 @@ fn bad_class_json_is_rejected() {
     rejects(CLASS, r#""percent": 874"#, r#""percent": -1"#, "양수");
     rejects(
         CLASS,
-        r#"["territory", "gathering", "bloom"]"#,
-        r#"["burst"]"#,
+        r#"["aura_weapon", "restore","#,
+        r#"["burst", "restore","#,
         "시퀀스 안에 시퀀스",
     );
     rejects(
         CLASS,
-        r#""unit_percent": 5663.52"#,
+        r#""unit_percent": 6200"#,
         r#""unit_percent": 0"#,
         "unit_percent",
     );

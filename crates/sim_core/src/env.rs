@@ -36,7 +36,10 @@ pub const OBS_DIM: usize = 31
     + MAX_MINIONS
     + 2 * DANGER_CELLS
     + NEAR_CELLS
-    + 4 * LOOK_ACTIONS.len();
+    + 4 * LOOK_ACTIONS.len()
+    + LATER_SKILLS;
+/// 나중에 더한 행동의 쿨타임 칸. 예전 모델이 앞부분을 그대로 쓰도록 맨 뒤에 둔다.
+const LATER_SKILLS: usize = NUM_ACTIONS - ActionId::Skill3 as usize;
 const ZONE_SLOTS: usize = 4;
 const MINION_SLOTS: usize = 2;
 const SHOT_SLOTS: usize = 4;
@@ -306,7 +309,7 @@ impl SimEnv {
         skills::tick_fsm(cfg, w);
         w.player.steer = 0;
         physics::tick(cfg, w, &input, free);
-        skills::tick_auto(cfg, w, input.skip_optional_rules);
+        skills::tick_auto(cfg, w);
         skills::tick_swords(cfg, w);
         skills::tick_fields(cfg, w);
         if !cfg.env.dummy_boss {
@@ -439,8 +442,8 @@ impl SimEnv {
         out.put("dash_cd", cd(ActionId::Dash));
         out.put("guard_cd", cd(ActionId::Guard));
         out.put("burst_cd", cd(ActionId::Burst));
-        out.put("combo_cd", cd(ActionId::Combo));
-        out.put("semi_burst_cd", cd(ActionId::SemiBurst));
+        out.put("skill1_cd", cd(ActionId::Skill1));
+        out.put("skill2_cd", cd(ActionId::Skill2));
         out.put("retreat_cd", cd(ActionId::Retreat));
 
         out.put("sub_attack_cd", cd(ActionId::SubAttack));
@@ -640,6 +643,10 @@ impl SimEnv {
 
         // ── 행동마다, 지금 하면 보이는 것에 언제 닿는가 ──
         outlook::write_obs(cfg, w, &self.gimmick, out);
+
+        for &a in &ActionId::ALL[NUM_ACTIONS - LATER_SKILLS..] {
+            out.put("later_skill_cd", cd(a));
+        }
     }
 
     pub fn debug_boxes(&self) -> DebugBoxes {

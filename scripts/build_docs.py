@@ -93,7 +93,7 @@ def reach(s):
 
 
 def skills(c):
-    auto = {r["skill"] for r in c["auto_rules"] if not r.get("optional")}
+    auto = {r["skill"] for r in c["auto_rules"]}
     return [s for s in c["skills"] if not s.get("sequence")], auto
 
 

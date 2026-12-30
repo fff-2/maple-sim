@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 pub const TICK_HZ: u32 = 60;
 pub const DT: f32 = 1.0 / 60.0;
 
-pub const NUM_ACTIONS: usize = 15;
+pub const NUM_ACTIONS: usize = 27;
 pub const MAX_SKILLS: usize = 48;
 pub const MAX_SOURCES: usize = 32;
 pub const MAX_SWORDS: usize = 8;
@@ -46,20 +46,31 @@ pub enum ActionId {
     Dash = 6,
     /// 아델: 다이크
     Guard = 7,
-    /// 아델: 극딜 시퀀스
+    /// 아델: 극딜 시퀀스 (버프만 켠다)
     Burst = 8,
     /// 보스 기믹 상호작용 (진 힐라: 제단)
     Interact = 9,
-    /// 아델: 게더링→블로섬
-    Combo = 10,
-    /// 아델: 루인
-    SemiBurst = 11,
+    /// `Skill1`부터는 직업마다 다른 스킬. 번호는 배운 모델이 쓰므로 바꾸지 않고 맨 뒤에 더한다.
+    Skill1 = 10,
+    Skill2 = 11,
     /// 아델: 페더 (뒤로 순간이동)
     Retreat = 12,
     /// 누르고 있는 동안 엎드리기. 높이 나는 투사체를 피한다.
     Crouch = 13,
     /// 아델: 트레드
     SubAttack = 14,
+    Skill3 = 15,
+    Skill4 = 16,
+    Skill5 = 17,
+    Skill6 = 18,
+    Skill7 = 19,
+    Skill8 = 20,
+    Skill9 = 21,
+    Skill10 = 22,
+    Skill11 = 23,
+    Skill12 = 24,
+    Skill13 = 25,
+    Skill14 = 26,
 }
 
 impl ActionId {
@@ -74,11 +85,23 @@ impl ActionId {
         ActionId::Guard,
         ActionId::Burst,
         ActionId::Interact,
-        ActionId::Combo,
-        ActionId::SemiBurst,
+        ActionId::Skill1,
+        ActionId::Skill2,
         ActionId::Retreat,
         ActionId::Crouch,
         ActionId::SubAttack,
+        ActionId::Skill3,
+        ActionId::Skill4,
+        ActionId::Skill5,
+        ActionId::Skill6,
+        ActionId::Skill7,
+        ActionId::Skill8,
+        ActionId::Skill9,
+        ActionId::Skill10,
+        ActionId::Skill11,
+        ActionId::Skill12,
+        ActionId::Skill13,
+        ActionId::Skill14,
     ];
 
     pub fn from_index(i: usize) -> Option<ActionId> {
@@ -125,8 +148,6 @@ pub struct InputFrame {
     pub hold: Option<HoldKey>,
     /// 체공하는 스킬의 키를 누르고 있는지. 떠 있는 동안 다른 스킬도 쓸 수 있어 `hold`와 따로 둔다.
     pub float: bool,
-    /// `optional` 자동 규칙을 쓰지 않는다 (직접 플레이에서 오더를 키로 쓸 때)
-    pub skip_optional_rules: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -146,7 +167,6 @@ impl InputFrame {
             skill: None,
             hold: a.is_skill().then_some(HoldKey::Action(a)),
             float: false,
-            skip_optional_rules: false,
         }
     }
 }
@@ -492,12 +512,6 @@ pub struct AutoRule {
     pub require_unlocked: bool,
     #[serde(default)]
     pub require_in_range: bool,
-    /// 시퀀스로 버프를 켜는 동안의 `min_resource`. 그동안은 자원을 아껴도 쓸 곳이 없다.
-    #[serde(default)]
-    pub sequence_min_resource: Option<f32>,
-    /// 직접 플레이에서는 끄고 키로 쓸 수 있다
-    #[serde(default)]
-    pub optional: bool,
     /// 이 스킬의 버프가 켜져 있을 때만 발동
     #[serde(default)]
     pub while_buff: Option<String>,

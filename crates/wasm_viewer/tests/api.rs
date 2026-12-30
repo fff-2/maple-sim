@@ -113,20 +113,6 @@ fn json_has_the_documented_shape() {
 }
 
 #[test]
-fn cooldowns_include_required_skills() {
-    let cfg = Config::default_adele_hilla();
-    let mut sim = new_sim(1);
-    for _ in 0..1500 {
-        sim.tick_policy();
-    }
-    let cds = parse(sim.snapshot())["player"]["cooldowns"].clone();
-    let ruin = cds[cfg.skill_index("ruin").unwrap()].as_u64().unwrap();
-    let semi = cfg.skill_index("semi_burst").unwrap();
-    assert!(ruin > 0);
-    assert!(sim.skill_cooldowns()[semi] as u64 >= ruin);
-}
-
-#[test]
 fn events_stop_after_the_fight_ends() {
     let mut sim = new_sim(0);
     while parse(sim.snapshot())["outcome"] == "running" {
@@ -175,21 +161,6 @@ fn cooldown_cut_applies_from_next_reset_and_keeps_the_multiplier() {
     assert_eq!(sim.full_cooldowns()[storm], 3300);
     for (p, s) in [(-1.0, 0.0), (100.0, 0.0), (0.0, 20.0), (f64::NAN, 0.0)] {
         assert!(!sim.set_cooldown_cut(p, s), "{p} {s}");
-    }
-}
-
-#[test]
-fn order_is_manual_unless_auto_is_on() {
-    for (auto, resource) in [(false, "400.0"), (true, "300.0")] {
-        let mut sim = new_sim(1);
-        sim.set_auto_order(auto);
-        for _ in 0..10 {
-            sim.tick(0, false, -1, -1, -1, false);
-        }
-        assert!(
-            sim.snapshot().contains(&format!("\"resource\":{resource}")),
-            "{auto}"
-        );
     }
 }
 

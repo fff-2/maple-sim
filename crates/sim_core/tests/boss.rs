@@ -360,17 +360,19 @@ fn bind_resist_lasts_90_seconds() {
 }
 
 #[test]
-fn burst_binds_boss() {
+fn attack_skills_bind_the_boss() {
     let mut e = quiet();
     e.world.player.x = e.world.boss.actor.x - 100.0;
-    press(&mut e, ActionId::Burst);
-    // 스틱스가 먼저 4초 묶고, 스콜이 10초 바인드를 건다
-    wait_until(&mut e, 120, |e| e.world.boss.bound > 0);
+    // 스틱스는 저항 없이 4초, 스콜은 10초 묶고 저항을 남긴다
+    press(&mut e, ActionId::Skill7);
+    wait_until(&mut e, 10, |e| e.world.boss.bound > 0);
     assert_eq!(e.world.boss.bind_resist, 0);
-    wait_until(&mut e, 200, |e| e.world.boss.bind_resist > 0);
+    press(&mut e, ActionId::Skill10);
+    wait_until(&mut e, 60, |e| e.world.boss.bind_resist > 0);
+    wait_until(&mut e, 60, |e| e.world.player.act.is_none());
     // 마에스트로는 저항 중에도 묶는다
-    wait_until(&mut e, 900, |e| current(e) == Some("maestro"));
-    wait(&mut e, 1);
+    press(&mut e, ActionId::Skill13);
+    wait_until(&mut e, 10, |e| e.world.boss.bound >= 598);
     assert!(e.world.boss.bind_resist > 0 && e.world.boss.bound >= 598);
 }
 

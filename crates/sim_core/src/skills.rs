@@ -50,7 +50,7 @@ fn is_ready(cfg: &Config, w: &World, i: u8) -> bool {
     base && (s.sequence.is_empty() || next_step(cfg, w, i, 0).is_some())
 }
 
-/// 이미 표식이 남아 있어 다시 쓸 이유가 없는 스킬 (시퀀스에서 건너뛴다)
+/// 이미 표식이 남아 있어 다시 쓸 이유가 없는 스킬
 fn already_marked(cfg: &Config, w: &World, i: u8) -> bool {
     w.boss.mark_left > 0
         && skill(cfg, i)
@@ -140,8 +140,7 @@ fn accept(cfg: &Config, w: &World, i: u8) -> Accept {
 }
 
 fn is_auto_only(cfg: &Config, i: u8) -> bool {
-    let mut rules = cfg.auto_skills.iter().zip(&cfg.class.auto_rules);
-    rules.any(|(&k, r)| k == i && !r.optional)
+    cfg.auto_skills.contains(&i)
 }
 
 /// 스킬을 지금 직접 시전할 수 있는지. 자동으로 나가는 스킬은 직접 쓸 수 없다.
@@ -193,8 +192,10 @@ pub fn is_action_valid(cfg: &Config, w: &World, action: ActionId) -> bool {
         ActionId::Jump => physics::can_jump(cfg, w),
         ActionId::UpJump => physics::can_up_jump(cfg, w),
         ActionId::Interact => false,
-        _ => cfg.slots[action as usize]
-            .is_some_and(|i| can_cast(cfg, w, i) || is_holding(cfg, w, Some(HoldKey::Skill(i)))),
+        _ => cfg.slots[action as usize].is_some_and(|i| {
+            can_cast(cfg, w, i) && !already_marked(cfg, w, i)
+                || is_holding(cfg, w, Some(HoldKey::Skill(i)))
+        }),
     }
 }
 
@@ -229,7 +230,8 @@ pub fn handle_trigger(cfg: &Config, w: &mut World, action: ActionId, move_dir: i
         ActionId::Jump if physics::can_jump(cfg, w) => physics::jump(cfg, w, move_dir),
         ActionId::UpJump if physics::can_up_jump(cfg, w) => physics::up_jump(cfg, w),
         _ => {
-            if let Some(i) = cfg.slots[action as usize] {
+            // 표식이 남아 있으면 같은 표식을 다시 거는 액션은 막는다. 직접 플레이의 키는 막지 않는다.
+            if let Some(i) = cfg.slots[action as usize].filter(|&i| !already_marked(cfg, w, i)) {
                 cast(cfg, w, i);
             }
         }
@@ -688,26 +690,11 @@ fn move_dir_of(p: &PlayerState) -> f32 {
 }
 
 /// 입력 없이 조건만으로 나가는 스킬. 시전 동작이 없어 다른 스킬과 동시에 나간다.
-pub fn tick_auto(cfg: &Config, w: &mut World, skip_optional: bool) {
+pub fn tick_auto(cfg: &Config, w: &mut World) {
     let links = cfg.auto_skills.iter().zip(&cfg.auto_buffs);
     for (rule, (&i, need)) in cfg.class.auto_rules.iter().zip(links) {
-        let s = skill(cfg, i);
-        let summons = s
-            .effects
-            .iter()
-            .any(|e| matches!(e, Effect::SummonSwords { .. }));
-        if rule.optional && skip_optional {
-            continue;
-        }
-        let in_sequence = rule.sequence_min_resource.filter(|_| {
-            summons
-                && sword_count(w) < sword_cap(cfg, w)
-                && w.player.act.is_some_and(|a| {
-                    a.step.is_some() && skill(cfg, a.skill).sequence_frames.is_some()
-                })
-        });
         let ok = is_ready(cfg, w, i)
-            && w.player.resource >= in_sequence.unwrap_or(rule.min_resource)
+            && w.player.resource >= rule.min_resource
             && match rule.trigger {
                 AutoTrigger::Always => true,
                 AutoTrigger::OnTriggerHit => w.trigger_hit,
@@ -719,20 +706,9 @@ pub fn tick_auto(cfg: &Config, w: &mut World, skip_optional: bool) {
         if !ok {
             continue;
         }
-        // 동작이 있는 스킬은 직접 쓸 때와 같은 조건에서만 나간다
-        let has_motion = s.active + s.recovery > 0;
-        if has_motion && in_sequence.is_none() {
-            match accept(cfg, w, i) {
-                // 저절로 나간 스킬이 이동이나 회피를 막지 않게 한다
-                Accept::Start => overlay(cfg, w, i),
-                Accept::Cut => cut(cfg, w, i),
-                _ => {}
-            }
-        } else {
-            pay(cfg, w, i);
-            w.events.push(Event::AutoCast { skill: i });
-            fire(cfg, w, i);
-        }
+        pay(cfg, w, i);
+        w.events.push(Event::AutoCast { skill: i });
+        fire(cfg, w, i);
     }
     w.trigger_hit = false;
     w.skill_hit = false;

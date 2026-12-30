@@ -77,8 +77,9 @@ fn initial_mask() {
     assert_eq!(
         on,
         [
-            Idle, MoveLeft, MoveRight, Jump, MainAttack, Dash, Guard, Burst, SemiBurst, Retreat,
-            Crouch, SubAttack
+            Idle, MoveLeft, MoveRight, Jump, MainAttack, Dash, Guard, Burst, Skill2, Retreat,
+            Crouch, SubAttack, Skill4, Skill5, Skill6, Skill7, Skill8, Skill9, Skill10, Skill11,
+            Skill12, Skill13, Skill14
         ]
     );
 }
@@ -541,7 +542,7 @@ fn damage_multiplier_speeds_up_the_kill() {
     let (outcome, one) = run(1.0);
     assert_eq!(outcome, Outcome::Clear);
     // 허수아비는 낫 베기 때 사라지지 않아, 실제(약 585초)보다 9번 × 7.2초만큼 빠르다
-    assert!((505..535).contains(&one), "{one}초");
+    assert!((505..550).contains(&one), "{one}초");
     assert_eq!(run(0.8).0, Outcome::Timeout);
     let (outcome, fast) = run(1.5);
     assert_eq!(outcome, Outcome::Clear);
