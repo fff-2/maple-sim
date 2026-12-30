@@ -1,5 +1,5 @@
 // 진 힐라의 몸과 낫. 발이 원점이고 오른쪽을 보며, 키는 관까지 약 230이다.
-import { elbow, mix, rad, ribbon, taper, TAU } from './draw-kit.js';
+import { clamp, elbow, mix, rad, ribbon, smooth, still, taper, TAU } from './draw-kit.js';
 import { cloak, greatScythe, hood } from './draw-reaper.js';
 
 /** 평소에 드는 낫의 크기. 영혼베기 때는 같은 낫이 커진다 */
@@ -19,6 +19,104 @@ export function bossGradients(lin) {
   };
 }
 
+/** 돌기 시작하는 때와 다 멈추는 때 (판정의 앞뒤 프레임), 도는 빠르기 (프레임마다 도) */
+const SPIN_UP = 24;
+const SPIN_SPEED = 30;
+
+/**
+ * 회전 베기: 예고 끝에서 점점 빨라져 판정 동안 몸과 낫이 함께 돌고, 후딜에 서서히 멈춘다.
+ * t는 판정 시작 기준 프레임. 도는 동안이 아니면 null.
+ */
+export function spinTurn(t, active) {
+  if (t < -SPIN_UP || t >= active + SPIN_UP) return null;
+  const lap = (SPIN_SPEED * SPIN_UP) / 2;
+  const slow = clamp((t - active) / SPIN_UP);
+  const up = clamp((t + SPIN_UP) / SPIN_UP);
+  const turn = lap * up * up + SPIN_SPEED * clamp(t, 0, active) + lap * (1 - (1 - slow) ** 2);
+  // 빠를수록 낫은 바닥처럼 눕고 크게 돈다
+  const speed = smooth(t < 0 ? up : 1 - slow);
+  return { turn: rad(turn), a: rad(turn - 200), speed };
+}
+
+// 몸에서 움직이지 않는 부분 [왼쪽, 위, 폭, 높이]
+const BUST = [-60, -200, 120, 140];
+const HEAD = [-44, -246, 100, 130];
+const CALM = { sway: () => 0, flow: 0, rim: '#ff606e', flinch: 0 };
+const stillCollar = (r) => still(r, 'collar', BUST, () => collar(r, CALM));
+const stillTorso = (r) => still(r, 'torso', BUST, () => torso(r));
+/** 얼굴과 관. 예고 중에는 눈빛이 다르다. */
+const stillHead = (r, charging) =>
+  still(r, charging ? 'head-charging' : 'head', HEAD, () => {
+    head(r, CALM, charging);
+    crown(r);
+  });
+
+/** 머리카락과 치마가 한 번 흔들리는 동안을 나눈 수. 되풀이되는 움직임이라 이만큼만 그려 두고 돌려 쓴다. */
+const SWAYS = 32;
+const BODY = [-140, -250, 215, 262];
+
+function swayingBody(r, time, flinch, charging) {
+  const step = Math.floor(((time * 0.05) / TAU) * SWAYS) % SWAYS;
+  const q = (step / SWAYS) * TAU;
+  const body = (rim, lit) => {
+    const look = { sway: (k, amp) => Math.sin(q + k) * amp, flow: 0, rim, flinch: lit };
+    r.ctx.lineJoin = 'round';
+    backHair(r, look);
+    stillCollar(r);
+    gown(r, look);
+    torso(r);
+    arm(r, -13, -151, 11, -111, null, true);
+  };
+  still(r, `body-${step}`, BODY, () => body(CALM.rim, 0));
+  if (flinch > 0) {
+    // 맞은 순간에는 테두리가 밝은 그림을 겹친다
+    const { ctx } = r;
+    const base = ctx.globalAlpha;
+    ctx.globalAlpha = base * clamp(flinch);
+    still(r, `body-lit-${step}`, BODY, () => body('#ffecc8', 1));
+    ctx.globalAlpha = base;
+  }
+  stillHead(r, charging);
+}
+
+/** 몸은 세로축으로 돌고, 낫은 등 뒤와 앞을 번갈아 지난다. */
+function spinFigure(r, pose, time, look, charging) {
+  const { ctx } = r;
+  const { turn, a, speed } = pose.spin;
+  const c = Math.cos(turn);
+  const wide = (c < 0 ? -1 : 1) * mix(1, 0.42 + 0.58 * Math.abs(c), speed);
+  const size = mix(SCYTHE_SCALE, 1.28, speed);
+  const flat = mix(1, 0.3, speed);
+  const [hx, hy] = [Math.cos(a) * mix(32, 44, speed), -104 + Math.sin(a) * mix(-6, 12, speed)];
+  const blade = () => {
+    ctx.save();
+    ctx.translate(hx, hy);
+    ctx.transform(Math.cos(a) * size, Math.sin(a) * flat * size, -Math.sin(a) * size, Math.cos(a) * flat * size, 0, 0);
+    greatScythe(r, 1.4, charging ? '#ffe45e' : undefined);
+    ctx.restore();
+  };
+  const behind = Math.sin(a) < 0;
+  if (behind) blade();
+  ctx.save();
+  ctx.scale(wide, 1);
+  // 치마와 머리카락은 돌아가는 힘에 바깥으로 뜬다
+  look.flow = -1.5 * speed;
+  backHair(r, look);
+  stillCollar(r);
+  ctx.save();
+  ctx.translate(0, -118);
+  ctx.scale(1 + 0.3 * speed, 1 - 0.07 * speed);
+  ctx.translate(0, 118);
+  gown(r, look);
+  ctx.restore();
+  stillTorso(r);
+  stillHead(r, charging);
+  arm(r, -13, -151, (hx / wide) * 0.55, hy + 5, null, true);
+  arm(r, 16, -150, hx / wide, hy, 0, false);
+  ctx.restore();
+  if (!behind) blade();
+}
+
 /**
  * pose: 낫을 쥔 손(hx, hy)과 자루 각도(a), 맞아서 번쩍이는 정도(flinch),
  * 영혼베기 때 두건과 망토를 두른 정도(grow)와 머리카락이 쏠리는 정도(flow)
@@ -35,15 +133,28 @@ export function bossFigure(r, pose, time, charging, bound) {
     flinch,
   };
   ctx.lineJoin = 'round';
+  if (pose.spin && !(pose.grow > 0)) {
+    spinFigure(r, pose, time, look, charging);
+    return;
+  }
+  if (!pose.grow && !flow && !bound) {
+    swayingBody(r, time, flinch, charging);
+    scythe(r, pose, charging);
+    arm(r, 16, -150, pose.hx, pose.hy, pose.a, false);
+    return;
+  }
   if (pose.grow > 0) cloak(ctx, pose.grow, time, pose.flow);
   backHair(r, look);
-  if (!(pose.grow > 0.4)) collar(r, look); // 두건을 쓰면 가려진다
+  if (!(pose.grow > 0.4)) stillCollar(r); // 두건을 쓰면 가려진다
   gown(r, look);
-  torso(r);
-  const [bx, by] = bound ? [-38, -96] : [11, -111];
-  arm(r, -13, -151, bx, by, null, true);
-  head(r, look, charging);
-  crown(r);
+  if (bound) {
+    stillTorso(r);
+    arm(r, -13, -151, -38, -96, null, true);
+  } else {
+    stillTorso(r);
+    arm(r, -13, -151, 11, -111, null, true);
+  }
+  stillHead(r, charging);
   if (pose.grow > 0) hood(r, pose.grow, time, pose.flow);
   if (pose.bare) return; // 낫과 앞쪽 팔은 부르는 쪽에서 그린다
   scythe(r, pose, charging);
@@ -517,7 +628,12 @@ function arm(r, x0, y0, x1, y1, grip, far) {
     ctx.stroke();
   }
   ctx.restore();
-  if (!far) shoulder(ctx, grad, x0, y0);
+  if (!far) {
+    ctx.save();
+    ctx.translate(x0, y0);
+    still(r, 'shoulder', [-20, -28, 44, 40], () => shoulder(r.ctx, grad, 0, 0));
+    ctx.restore();
+  }
 }
 
 /** 어깨를 덮는 뼈 장식 */
@@ -552,7 +668,7 @@ function scythe(r, pose, charging) {
   ctx.translate(pose.hx, pose.hy);
   ctx.rotate(rad(pose.a));
   ctx.scale(SCYTHE_SCALE, SCYTHE_SCALE);
-  if (charging) greatScythe(ctx, 1.6, '#ffe45e');
-  else greatScythe(ctx, 0.4);
+  if (charging) greatScythe(r, 1.6, '#ffe45e');
+  else greatScythe(r, 0.4);
   ctx.restore();
 }

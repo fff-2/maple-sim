@@ -2,8 +2,9 @@
 // 이미지는 쓰지 않고, 모든 그림을 캔버스 도형으로 직접 만든다.
 import { clamp, easeOut, elbow, FLOOR, hash, makeCanvas, mix, rad, smooth, sy, TAU, VIEW_H } from './draw-kit.js';
 import { drawBossBind, drawTied, drawTiedBack, hangLift } from './draw-bind.js';
-import { bossFigure, bossGradients } from './draw-boss.js';
+import { bossFigure, bossGradients, spinTurn } from './draw-boss.js';
 import { prepareAttacks } from './draw-attacks.js';
+import { drawGuarded, drawPassed, drawShield, drawShieldBack, drawSpirit, drawSpiritBack, spiritAlpha, GUARD_GAP, GUARD_LIFE, prepareGuard } from './draw-guard.js';
 import { AFTER, drawAltar, drawHands, drawMist, drawProjectile, drawThreads, drawZones, eachZone, hazardImages, zonePath } from './draw-hazards.js';
 import { drawMinion } from './draw-minions.js';
 import { LOOKS, makeBlade, playerFigure, playerGradients } from './draw-player.js';
@@ -85,6 +86,7 @@ export class Renderer {
     };
     this.swordImg = prepareSkills(this.look);
     prepareAttacks();
+    prepareGuard();
     this.bladeImg = makeBlade(this.look);
     Object.assign(this, hazardImages(this.ctx));
     this.makeGradients();
@@ -116,6 +118,9 @@ export class Renderer {
     this.swordTrail = [];
     this.lastBloom = null;
     this.reaperFrom = null; // 낫을 들고 떠오른 자리와 방향
+    this.guardFrom = -1e9; // 무적이 켜진 때
+    this.revived = false; // 지금의 무적이 부활 때문인지
+    this.guardedAt = -1e9; // 마지막으로 막은 때
     this.trail = []; // 플레이어가 지나온 자리
     this.graves = []; // 소환수마다 나온 자리와 때
     this.hands = []; // 손마다 마지막으로 실을 내리던 모습
@@ -285,6 +290,14 @@ export class Renderer {
           if (e.damage > 0) this.addPopup('hp', `-${Math.round(e.damage * 100)}%`, p.x, p.y + 80, '#ff7468', 24);
           this.addFx('burst', 18, { x: p.x, y: p.y + 36, glow: 'red', r: 80 });
           break;
+        case 'hit_blocked':
+          // 닿아 있는 동안 계속 오므로 새로 막은 것만 띄운다
+          if (this.f - this.guardedAt > GUARD_GAP) {
+            const side = Math.abs(e.x - p.x) < 4 ? p.facing : e.x - p.x;
+            this.addFx(this.revived ? 'passed' : 'guard', GUARD_LIFE, { p, x: p.x, y: sy(p.y) - 36, dir: side < 0 ? -1 : 1 });
+          }
+          this.guardedAt = this.f;
+          break;
         case 'skull_reddened':
           this.addFx('skull', 50, { x: p.x, y: p.y + 90 });
           break;
@@ -332,6 +345,9 @@ export class Renderer {
 
   /** 이륙, 착지, 플래시 점프, 윗점프가 일어난 순간을 찾는다. */
   trackPlayer(p, old) {
+    if (p.respawn > 0) this.revived = true;
+    else if (p.iframe === 0 || p.iframe > old.iframe) this.revived = false; // 부활 무적 중에 무적기를 썼을 때
+    if (p.iframe > old.iframe || (old.respawn > 0 && p.respawn === 0)) this.guardFrom = this.f;
     this.trail.push({ x: p.x, y: p.y });
     if (this.trail.length > 12) this.trail.shift();
     if (p.stun === 0 || p.respawn > 0) this.tied = null;
@@ -503,6 +519,12 @@ export class Renderer {
 
   /** 단계별 진행도로 자세를 섞는다: 예고(당김) → 판정(휘두름) → 후딜(복귀). */
   bossPose(actor, pat) {
+    if (pat?.id === 'spinning_slash' && actor.phase !== 'idle') {
+      const { phase, left } = actor;
+      const t = phase === 'telegraph' ? -left : phase === 'active' ? pat.active - left : pat.active + pat.recovery - left;
+      const spin = spinTurn(t, pat.active);
+      if (spin) return { hx: 0, hy: -104, a: 0, lean: 0, swing: 0, spin };
+    }
     const { phase, left } = actor;
     if (phase === 'idle' || !pat) return { ...REST, swing: 0 };
     const [wind, strike] = poseFor(pat.id);
@@ -660,8 +682,11 @@ export class Renderer {
       ctx.globalAlpha = 1;
     }
     const blink = p.hurt_iframe > 0 && p.iframe === 0 && Math.floor(f / 4) % 2 === 0;
+    const spirit = this.revived && p.iframe > 0;
+    if (spirit) drawSpiritBack(this, p, y);
+    else if (p.iframe > 0) drawShieldBack(this, p, y);
     if (this.tied) drawTiedBack(this, p, y);
-    playerFigure(this, p, p.x, y, blink ? 0.5 : 1);
+    playerFigure(this, p, p.x, y, spirit ? spiritAlpha(this) : blink ? 0.5 : 1);
 
     if (p.float_left > 0) {
       // 발밑의 부유 고리
@@ -679,20 +704,8 @@ export class Renderer {
       this.ellipse(p.x, sy(p.y + 38), 40, 48, p.stance_left > 0 ? '#ffd27a' : '#8fc4ff', 2 + Math.min(4, p.shield * 12), 0.4);
     }
     if (p.iframe > 0) {
-      const a = p.iframe < 20 ? 0.4 + 0.4 * Math.sin(f * 0.7) : 0.9;
-      ctx.globalAlpha = a;
-      ctx.strokeStyle = '#ffe9a0';
-      ctx.fillStyle = 'rgba(255,226,130,.16)';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      for (let k = 0; k <= 6; k++) {
-        const q = (k / 6) * TAU + Math.PI / 6;
-        ctx.lineTo(p.x + Math.cos(q) * 48, y - 36 + Math.sin(q) * 52);
-      }
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.globalAlpha = 1;
+      if (this.revived) drawSpirit(this, p, y);
+      else drawShield(this, p, y);
     } else if (p.reduction_left > 0) {
       this.ellipse(p.x, y - 36, 38, 48, ETHER, 2.5, 0.7);
     }
@@ -790,6 +803,12 @@ export class Renderer {
           this.ellipse(e.x, sy(e.y), e.r * easeOut(t), e.r * easeOut(t) * 0.5, color, 6 * (1 - t) + 1, 1 - t);
           break;
         }
+        case 'passed':
+          drawPassed(this, e, this.f - e.born);
+          break;
+        case 'guard':
+          drawGuarded(this, e, this.f - e.born);
+          break;
         case 'skull':
           ctx.save();
           ctx.translate(e.x, sy(e.y + 40 * easeOut(t)));

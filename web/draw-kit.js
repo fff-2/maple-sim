@@ -66,3 +66,37 @@ export function ribbon(ctx, [x0, y0, ax, ay, bx, by, x1, y1], w0, w) {
   ctx.bezierCurveTo(bx - nx * w, by - ny * w, ax - nx * w, ay - ny * w, x0 - nx * w0, y0 - ny * w0);
   ctx.closePath();
 }
+
+const parts = new WeakMap();
+
+/**
+ * 움직이지 않는 부분을 처음 한 번만 그려 두고 그다음부터는 그림으로 찍는다.
+ * 지금 화면에 나오는 크기에 맞춰 만들므로, 크게 그릴 때는 큰 그림을 따로 둔다.
+ */
+export function still(r, key, [x0, y0, w, h], paint) {
+  const { ctx } = r;
+  const m = ctx.getTransform();
+  const scale = Math.max(Math.hypot(m.a, m.b), Math.hypot(m.c, m.d));
+  const density = clamp(Math.ceil(scale * 2) / 2, 0.5, 4);
+  let own = parts.get(r);
+  if (!own) parts.set(r, (own = new Map()));
+  const id = `${key}@${density}`;
+  let img = own.get(id);
+  if (!img) {
+    img = makeCanvas(w * density, h * density);
+    const x = img.getContext('2d');
+    x.scale(density, density);
+    x.translate(-x0, -y0);
+    const { f } = r;
+    r.ctx = x;
+    r.f = 0; // 언제 처음 그려도 같은 그림이 되게 한다
+    try {
+      paint();
+    } finally {
+      r.ctx = ctx;
+      r.f = f;
+    }
+    own.set(id, img);
+  }
+  ctx.drawImage(img, x0, y0, img.width / density, img.height / density);
+}

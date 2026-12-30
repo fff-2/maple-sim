@@ -8,6 +8,7 @@ export const PALETTES = {
   ether: ['#12358f', '#3d8dff', '#b8e8ff'],
   blood: ['#4a0416', '#d0182f', '#ff9a84'],
   rose: ['#54186a', '#cf66e2', '#ffd6f6'],
+  spirit: ['#1d3a8a', '#6f9dff', '#dfeaff'], // 부활한 넋
   // 적의 공격
   azure: ['#10308f', '#3f86ff', '#d4e8ff'],
   violet: ['#3a0f74', '#a24bff', '#f0d4ff'],

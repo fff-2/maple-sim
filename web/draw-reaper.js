@@ -1,6 +1,6 @@
 // 영혼베기 연출: 보스가 어둠을 두르고 떠올라 큰 낫으로 맵을 벤다.
 // 모든 그림을 낫까지 남은 프레임으로만 계산해, 배속과 일시정지, 되감기에서도 같은 모습이 나온다.
-import { clamp, easeOut, FLOOR, hash, makeCanvas, mix, rad, smooth, sy, TAU, track, VIEW_H } from './draw-kit.js';
+import { clamp, easeOut, FLOOR, hash, makeCanvas, mix, rad, smooth, still, sy, TAU, track, VIEW_H } from './draw-kit.js';
 
 /** 준비를 시작하는 때, 떠오르는 때, 흩어지기 시작하는 때, 끝나는 때. 0이 해골이 사라지는 프레임이다. */
 const GATHER = -90;
@@ -128,7 +128,7 @@ export function drawReaper(r, t, actor) {
     if (t >= 0) drawSlash(r, t, actor);
     r.ctx.save();
     r.ctx.transform(...pose.map);
-    greatScythe(r.ctx, clamp((t + 30) / 16) * (1 - clamp((t - 14) / 30)));
+    greatScythe(r, clamp((t + 30) / 16) * (1 - clamp((t - 14) / 30)));
     r.ctx.restore();
     // 소매와 손은 자루 위에 온다
     onBody(r, pose, () => {
@@ -280,7 +280,23 @@ function drawSlash(r, t, actor) {
 }
 
 /** 큰 낫. 손이 원점이고 자루는 +x로 뻗으며 날은 +y로 휜다. */
-export function greatScythe(ctx, heat, edge = '#ff3b3f') {
+export function greatScythe(r, heat, edge = '#ff3b3f') {
+  const { ctx } = r;
+  still(r, 'scythe', [-128, -42, REACH + 192, 240], () => paintScythe(r.ctx));
+  // 날이 선 쪽의 핏빛만 때마다 다르다
+  const base = ctx.globalAlpha;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = edge;
+  ctx.lineWidth = 2 + heat * 3;
+  ctx.globalAlpha = base * (0.6 + heat * 0.4);
+  ctx.beginPath();
+  ctx.moveTo(REACH - 112, 190);
+  ctx.bezierCurveTo(REACH - 46, 138, REACH - 8, 86, REACH - 12, 16);
+  ctx.stroke();
+  ctx.globalAlpha = base;
+}
+
+function paintScythe(ctx) {
   ctx.lineCap = ctx.lineJoin = 'round';
   const shaft = () => {
     ctx.beginPath();
@@ -351,16 +367,6 @@ export function greatScythe(ctx, heat, edge = '#ff3b3f') {
     ctx.lineTo(REACH + x + c, y + s);
   }
   ctx.stroke();
-  // 날이 선 쪽의 핏빛
-  const base = ctx.globalAlpha;
-  ctx.strokeStyle = edge;
-  ctx.lineWidth = 2 + heat * 3;
-  ctx.globalAlpha = base * (0.6 + heat * 0.4);
-  ctx.beginPath();
-  ctx.moveTo(REACH - 112, 190);
-  ctx.bezierCurveTo(REACH - 46, 138, REACH - 8, 86, REACH - 12, 16);
-  ctx.stroke();
-  ctx.globalAlpha = base;
   // 등에 돋은 가시와 이음새의 눈
   ctx.fillStyle = '#2a1a26';
   ctx.beginPath();

@@ -1194,6 +1194,8 @@ pub enum GimmickState {
     VerusHilla(VerusHillaState),
 }
 
+/// `HitBlocked`는 맞았을 공격을 무적으로 막았다는 알림이다. `x`는 공격이 온 자리이고,
+/// 닿아 있는 동안 틱마다 나온다. 화면 표시에만 쓴다.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Event {
@@ -1203,6 +1205,7 @@ pub enum Event {
     PatternStarted { pattern: u8 },
     MinionSummoned { kind: u8 },
     PlayerHit { damage: f32 },
+    HitBlocked { x: f32 },
     BossBound { frames: u32 },
     SkullReddened,
     AltarSpawned { x: f32 },

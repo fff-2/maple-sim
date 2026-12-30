@@ -232,16 +232,17 @@ impl VerusHillaState {
             if th.delay > 0 {
                 th.delay -= 1;
             } else {
-                if self.thread_immunity == 0
-                    && !skills::is_invincible(cfg, w)
+                let touched = self.thread_immunity == 0
                     && w.player_box(cfg).hits_segment(
                         th.x_top,
                         th.top,
                         th.x_bottom,
                         0.0,
                         t.half_thickness,
-                    )
-                {
+                    );
+                if touched && skills::is_invincible(cfg, w) {
+                    w.events.push(Event::HitBlocked { x: w.player.x });
+                } else if touched {
                     self.on_thread_hit(d, cfg, w);
                 }
                 th.active -= 1;

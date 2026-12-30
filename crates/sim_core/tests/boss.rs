@@ -32,6 +32,29 @@ fn thread_misses_when_invincible_or_away() {
 }
 
 #[test]
+fn blocked_hits_are_announced_and_change_nothing() {
+    let blocked = |e: &SimEnv| {
+        e.world
+            .events
+            .iter()
+            .any(|v| matches!(v, Event::HitBlocked { .. }))
+    };
+    let mut e = quiet();
+    drop_thread(&mut e, 0);
+    e.world.player.iframe = 60;
+    wait(&mut e, 1);
+    assert!(blocked(&e), "실을 무적으로 막으면 알린다");
+    assert_eq!((hilla(&mut e).red, e.world.player.hp), (0, 1.0));
+
+    let mut e = quiet();
+    drop_thread(&mut e, 0);
+    e.world.player.x += 60.0;
+    e.world.player.iframe = 60;
+    wait(&mut e, 1);
+    assert!(!blocked(&e), "닿지 않은 공격은 막은 것이 아니다");
+}
+
+#[test]
 fn thread_stun_locks_everything() {
     let mut e = quiet();
     drop_thread(&mut e, 0);

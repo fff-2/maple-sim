@@ -303,16 +303,24 @@ pub fn zone_windows(cfg: &Config, w: &World) -> [Option<(ZoneView, u32)>; MAX_ZO
     })
 }
 
-fn can_hurt(cfg: &Config, w: &World) -> bool {
-    w.player.hurt_iframe == 0 && !skills::is_invincible(cfg, w)
+/// 닿은 공격이 아픈지. 무적으로 막았으면 `x`에서 온 공격을 막았다고 알린다.
+fn can_hurt(cfg: &Config, w: &mut World, x: f32) -> bool {
+    if w.player.hurt_iframe > 0 {
+        return false;
+    }
+    if skills::is_invincible(cfg, w) {
+        w.events.push(Event::HitBlocked { x });
+        return false;
+    }
+    true
 }
 
 fn try_hit(cfg: &Config, w: &mut World, a: &mut Actor, p: &PatternDef) {
-    if a.pattern_hit || !can_hurt(cfg, w) {
+    if a.pattern_hit {
         return;
     }
     let (px, py) = (w.player.x, w.player.y);
-    if !zones_of(a, p).iter().flatten().any(|z| z.contains(px, py)) {
+    if !zones_of(a, p).iter().flatten().any(|z| z.contains(px, py)) || !can_hurt(cfg, w, a.x) {
         return;
     }
     a.pattern_hit = true;
@@ -405,7 +413,7 @@ fn tick_minions(cfg: &Config, w: &mut World) {
 fn touch_downed(cfg: &Config, w: &mut World, m: &Minion, def: &MinionDef) {
     let hw = def.body.width * 0.5;
     let near = (w.player.x - m.actor.x).abs() <= hw && w.player.y < def.body.height * 0.5;
-    if def.downed_touch_damage > 0.0 && near && can_hurt(cfg, w) {
+    if def.downed_touch_damage > 0.0 && near && can_hurt(cfg, w, m.actor.x) {
         w.player.hurt_iframe = cfg.class.hurt_iframe_frames;
         w.hit_player(
             cfg,
@@ -434,7 +442,7 @@ fn tick_projectiles(cfg: &Config, w: &mut World) {
             y0: p.y - p.half_height,
             y1: p.y + p.half_height,
         };
-        let hit = area.overlaps(&body) && can_hurt(cfg, w);
+        let hit = area.overlaps(&body) && can_hurt(cfg, w, p.x);
         if hit {
             w.player.hurt_iframe = cfg.class.hurt_iframe_frames;
             w.hit_player(

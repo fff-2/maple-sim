@@ -13,7 +13,7 @@ function orbit({ ctx }, color, cx, cy, rx, ry, rot, alpha, { flip = 1, shine = 0
   ctx.rotate(rot);
   ctx.globalAlpha = clamp(alpha);
   ctx.drawImage(img, -512, -512);
-  if (shine > 0) {
+  if (shine > 0 && color !== 'gold') { // 예고로 비치는 그림은 한 겹이면 된다
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = clamp(alpha * shine);
     ctx.drawImage(img, -512, -512);
@@ -132,10 +132,12 @@ const ATTACKS = {
   spinning_slash(r, o) {
     const { t, a, L, H, color } = o;
     const g = easeOut(clamp((t + 3) / 5));
-    for (const [k, [y, w, h]] of [[0.24, 1, 0.21], [0.52, 0.94, 0.24], [0.78, 0.8, 0.18]].entries()) {
-      const turn = t * 0.42 + k * 2.2;
-      orbit(r, color, 0, -H * y, L * w * g, H * h, turn, a * 0.85, { shine: 0.35 });
-      orbit(r, color, 0, -H * y, L * w * g * 0.97, H * h, turn + Math.PI, a * 0.7, { shine: 0 });
+    // 낫날을 뒤따라 도는 칼바람. draw-boss.js의 spinTurn과 같은 각도다
+    const blade = ((160 + t * 30) * Math.PI) / 180;
+    for (const [k, [y, w, h]] of [[0.24, 1, 0.21], [0.62, 0.97, 0.3]].entries()) {
+      const turn = blade - 1.4 - k * 0.15;
+      orbit(r, color, 0, -H * y, L * w * g, H * h, turn, a * 0.9, { shine: 0.4 });
+      orbit(r, color, 0, -H * y, L * w * g * 0.94, H * h * 0.94, turn + Math.PI, a * 0.55, { shine: 0 });
     }
     crack(r, color, -L, L, 1, a * 0.7, 30);
     r.ctx.globalCompositeOperation = 'lighter';
