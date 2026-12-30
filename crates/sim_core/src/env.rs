@@ -414,7 +414,17 @@ impl SimEnv {
                 skills::cooldown_left(cfg, w, i) as f32 / max as f32
             })
         };
-        out.put("dash_cd", cd(ActionId::Dash));
+        // 쿨타임이 없는 대시도 동작이 끝나야 다시 나가므로, 다시 쓸 수 있을 때까지 남은 시간을 적는다
+        let dash = cfg.slots[ActionId::Dash as usize].map_or(1.0, |i| {
+            let s = &class.skills[i as usize];
+            let motion = s.effects.iter().find_map(|e| match e {
+                Effect::Dash { frames, .. } => Some(*frames),
+                _ => None,
+            });
+            let max = s.cooldown.max(motion.unwrap_or(0)).max(1);
+            skills::cooldown_left(cfg, w, i).max(p.dash_left) as f32 / max as f32
+        });
+        out.put("dash_cd", dash);
         out.put("guard_cd", cd(ActionId::Guard));
         out.put("burst_cd", cd(ActionId::Burst));
         out.put("combo_cd", cd(ActionId::Combo));

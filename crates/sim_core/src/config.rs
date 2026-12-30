@@ -357,8 +357,10 @@ fn validate_class(c: &ClassDef) -> Result<(), ConfigError> {
         ensure(s.cost >= 0.0 && s.cost <= c.resource.max, || {
             format!("{id}: cost 범위 오류")
         })?;
+        // 함께 나가는 스킬은 동작이 없어 쿨타임이 막아 준다. 대시는 앞 대시가 끝나야 다시 나간다
+        let dashes = s.effects.iter().any(|e| matches!(e, Effect::Dash { .. }));
         ensure(
-            !s.free_cast || (s.sequence.is_empty() && s.cooldown > 0),
+            !s.free_cast || (s.sequence.is_empty() && (s.cooldown > 0 || dashes)),
             || format!("{id}: free_cast에는 쿨타임이 필요하고 시퀀스일 수 없음"),
         )?;
         if s.sequence.is_empty() {

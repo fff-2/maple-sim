@@ -145,11 +145,13 @@ fn basic_dash_moves_and_guard_blocks_damage() {
     let cfg = Config::builtin("basic", None, EnvDef::default()).unwrap();
     let mut e = SimEnv::new(std::sync::Arc::new(cfg), 0);
     let x = e.world.player.x;
-    for _ in 0..5 {
-        e.step(ActionId::Dash);
+    e.step(ActionId::Dash);
+    assert!(!e.action_mask()[ActionId::Dash as usize]);
+    for _ in 0..3 {
+        e.step(ActionId::Idle);
     }
     assert!((e.world.player.x - x).abs() > 200.0);
-    assert!(!e.action_mask()[ActionId::Dash as usize]);
+    assert!(e.action_mask()[ActionId::Dash as usize]);
 
     // 공격 도중에도 바로 켜지고, 켜져 있는 동안 HP가 줄지 않는다
     e.step(ActionId::MainAttack);

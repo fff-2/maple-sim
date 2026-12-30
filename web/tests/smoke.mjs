@@ -30,7 +30,10 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => ['error', 'warning'].includes(m.type()) && errors.push(m.text()));
-page.on('requestfailed', (r) => errors.push(`${r.url()} ${r.failure()?.errorText}`));
+page.on('requestfailed', (r) => {
+  // 받는 중에 시험이 페이지를 새로 열면 끊긴다. 파일이 없거나 연결이 안 되는 것은 다른 오류로 나온다
+  if (r.failure()?.errorText !== 'net::ERR_ABORTED') errors.push(`${r.url()} ${r.failure()?.errorText}`);
+});
 
 const key = page.keyboard;
 const snap = () => page.evaluate(() => __viewer.state.snap);

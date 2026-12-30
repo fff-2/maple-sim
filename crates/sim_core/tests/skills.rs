@@ -162,10 +162,36 @@ fn basic_dash_needs_the_ground() {
     while !e.world.player.grounded {
         wait(&mut e, 1);
     }
-    assert!(
-        can(&e, ActionId::Dash),
-        "쿨타임을 쓰지 않아 내려오면 바로 된다"
-    );
+    assert!(can(&e, ActionId::Dash), "내려오면 바로 된다");
+}
+
+/// 기본 캐릭터의 대시는 쿨타임이 없지만, 앞 대시의 동작이 끝나야 다시 나간다.
+#[test]
+fn basic_dash_repeats_only_after_the_last_one_ends() {
+    let cfg = Arc::new(Config::builtin("basic", None, EnvDef::default()).unwrap());
+    let at = obs_layout(&cfg)
+        .iter()
+        .find(|f| f.name == "dash_cd")
+        .unwrap()
+        .start;
+    let mut e = SimEnv::new(cfg, 1);
+    let (mut starts, mut x) = (vec![], e.world.player.x);
+    for frame in 0..60 {
+        let ready = can(&e, ActionId::Dash);
+        assert_eq!(
+            ready,
+            e.obs()[at] == 0.0,
+            "언제 다시 쓸 수 있는지 관측에 있다"
+        );
+        press(&mut e, ActionId::Dash);
+        if ready {
+            starts.push(frame);
+        }
+        let moved = (e.world.player.x - x).abs();
+        assert!(moved < 20.0, "겹쳐서 빨라지지 않는다: {moved}");
+        x = e.world.player.x;
+    }
+    assert_eq!(starts, [0, 14, 28, 42, 56]);
 }
 
 #[test]
