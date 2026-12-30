@@ -1,11 +1,55 @@
-// 소환수: 탐욕의 잔영, 스우, 데미안.
-import { clamp, easeOut, FLOOR, hash, mix, sy, TAU } from './draw-kit.js';
+// 소환수: 탐욕의 잔영, 그리고 무덤에서 되살아난 스우와 데미안.
+import { clamp, easeOut, FLOOR, hash, mix, smooth, sy, TAU } from './draw-kit.js';
+import { sprite } from './draw-skills.js';
+import { emerged, GRAVE_END, graveBack, graveFront, RISEN, SINK } from './draw-grave.js';
 
-export function drawMinion(r, m) {
+/** 강하: 예고 동안 떠 있는 높이와, 떨어지기 시작하는 때(판정까지 남은 프레임) */
+const DIVE_HIGH = 350;
+const DIVE_FALL = 11;
+
+/** 땅에서 떠 있는 높이. 판정이 시작되는 프레임에 땅에 닿는다. */
+function diveHeight(pat, phase, left) {
+  if (pat?.id !== 'dive' || phase !== 'telegraph') return 0;
+  if (left >= DIVE_FALL) return DIVE_HIGH + Math.sin(left * 0.2) * 5;
+  return DIVE_HIGH * (1 - ((DIVE_FALL - left) / DIVE_FALL) ** 2.4);
+}
+
+/** 노리는 자리에 드리우는 빛과, 떨어질 때 뒤로 길게 남는 꼬리 */
+function diveTrail(r, x, high, pat, left) {
+  const { ctx } = r;
+  const p = 1 - left / pat.telegraph;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = 0.12 + 0.3 * p;
+  const w = 26 + 40 * p;
+  ctx.drawImage(sprite('beam', 'blood'), 0, 70, 128, 58, x - w / 2, FLOOR - high, w, high);
+  if (left < DIVE_FALL) {
+    const len = 120 + (DIVE_FALL - left) * 26;
+    for (const [dx, k, a] of [[0, 1, 0.95], [-30, 0.6, 0.6], [30, 0.6, 0.6], [-14, 0.8, 0.7], [16, 0.75, 0.7]]) {
+      ctx.save();
+      ctx.translate(x + dx, FLOOR - high - 40);
+      ctx.rotate(Math.PI / 2);
+      ctx.globalAlpha = a;
+      ctx.drawImage(sprite('cut', 'blood'), 0, 0, 380, 64, -len * k, -20 * k, len * k + 40, 40 * k);
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+  r.drawGlow('red', x, FLOOR - high - 60, 90, 0.35 + 0.45 * p);
+}
+
+/** grave: 소환된 자리와 프레임 { x, f }. 없으면 이미 나와 있는 것으로 그린다. */
+export function drawMinion(r, m, grave) {
   const def = r.boss.minions[m.kind];
   if (!def) return;
   const { ctx, f } = r;
-  const { x, facing, phase, pattern, left } = m.actor;
+  const { facing, phase, pattern, left } = m.actor;
+  const age = grave ? f - grave.f : Infinity;
+  const out = m.downed > 0 || phase !== 'idle' ? 1 : emerged(age);
+  // 나오는 동안에는 무덤 자리에 있다가 걸어온 곳을 따라잡는다
+  const x = out < 1 || age < RISEN + 20 ? mix(grave.x, m.actor.x, phase === 'idle' ? smooth(clamp((age - RISEN + 12) / 32)) : 1) : m.actor.x;
+  const sink = def.lifetime && m.life < SINK ? 1 - m.life / SINK : 0;
+  const under = Math.max(1 - out, smooth(sink));
   const { width: w, height: h } = def.body;
   const pat = def.patterns[pattern];
   // 자세 하나로 표현: -1 뒤로 당김, 1 앞으로 뻗음
@@ -13,26 +57,41 @@ export function drawMinion(r, m) {
   if (phase === 'telegraph') reach = -easeOut(clamp(1 - left / Math.max(1, pat?.telegraph)));
   if (phase === 'active') reach = 1;
   if (phase === 'recovery') reach = clamp(left / Math.max(1, pat?.recovery));
-  const fadeOut = m.life < 60 ? 0.35 + 0.35 * Math.sin(f * 0.5) + 0.2 : 1;
+  // 땅속으로 돌아가기 직전에는 몸이 떨린다
+  const shake = (def.lifetime && m.life < 90) || out < 1 ? Math.sin(f * 1.7) * 1.6 : 0;
+  if (age < GRAVE_END) graveBack(r, grave.x, age, def.id);
+  if (sink > 0) graveBack(r, x, f % 600, def.id, Math.min(1, sink * 2.4));
 
+  const high = diveHeight(pat, phase, left);
+  const plunge = pat?.id === 'dive' && phase !== 'idle' ? (phase === 'recovery' ? smooth(clamp((left - 6) / 16)) : 1) : 0;
+  if (high > 0) diveTrail(r, x, high, pat, left);
   ctx.fillStyle = 'rgba(0,0,0,.4)';
   ctx.beginPath();
-  ctx.ellipse(x, FLOOR + 4, w * 0.55, 7, 0, 0, TAU);
+  ctx.ellipse(x, FLOOR + 4, w * 0.55 * (1 - high / 560), 7, 0, 0, TAU);
   ctx.fill();
   ctx.save();
-  ctx.translate(x, FLOOR);
+  if (under > 0) {
+    ctx.beginPath();
+    ctx.rect(x - 200, FLOOR - 300, 400, 300);
+    ctx.clip();
+  }
+  ctx.translate(x + shake, FLOOR + under * (h + 34) - high);
+  ctx.rotate(under * 0.12);
   ctx.scale(((facing < 0 ? -1 : 1) * w) / 90, h / 110);
-  ctx.globalAlpha = fadeOut;
+  // 하늘로 옮겨 간 직후에는 어둠에서 떠오르듯 나타난다
+  ctx.globalAlpha = high > 0 ? clamp((pat.telegraph - left + 2) / 9) : 1;
   if (m.downed > 0) downedFigure(r, m, def);
   else if (/lotus/.test(def.id)) lotusFigure(r, reach);
-  else if (/damien/.test(def.id)) damienFigure(r, reach);
+  else if (/damien/.test(def.id)) damienFigure(r, plunge > 0 ? 0 : reach, plunge, high);
   else echoFigure(r, reach, phase === 'telegraph');
   ctx.restore();
   ctx.globalAlpha = 1;
+  if (age < GRAVE_END) graveFront(r, grave.x, age);
+  if (sink > 0) graveFront(r, x, 60 + sink * 40, Math.min(1, sink * 2.4));
 
   if (m.downed > 0) {
     if (m.revives > 0) r.bar(x, sy(h * 0.5 + 18), 64, 5, 1 - m.downed / Math.max(1, def.downed_frames), '#c98bff');
-  } else if (def.hp) {
+  } else if (def.hp && out >= 1) {
     r.bar(x, sy(h + 16), 70, 5, m.hp / def.hp, '#c6e84a');
   }
 }
@@ -142,8 +201,9 @@ function paints(ctx) {
     robeEdge: lin(0, -60, 0, -10, 'rgba(210,224,120,0)', 'rgba(210,224,120,.75)', 'rgba(150,170,70,0)'),
     heapFill: lin(-10, -36, 14, 2, '#5d6a30', '#2f3a1e', '#11170e'),
     ash: lin(-10, -36, 14, 2, '#5b5c55', '#33342f', '#151613'),
-    hairL: lin(0, -108, -22, -30, '#8a69d2', '#5b3aa4', '#2f1c62'),
-    porcelain: lin(-6, -100, 14, -80, '#a99bbd', '#ece2ee', '#f6eef4'),
+    hairL: lin(0, -108, -22, -30, '#8f80b4', '#57447f', '#251a42'),
+    porcelain: lin(-6, -100, 14, -80, '#5f6d70', '#a3b3a8', '#c9d3bf'),
+    boneLit: lin(-4, -100, 18, -78, '#8c8064', '#d8ceaa', '#fbf4d6'),
     suit: lin(-14, -70, 16, -40, '#6b5f92', '#332c4c', '#171425'),
     plate: lin(-14, -46, 14, -28, '#8d80b8', '#473d69', '#1e1930'),
     core: rad(3, -60, 7, '#ffffff', '#f3b8ff', '#a63df0', 'rgba(110,30,200,0)'),
@@ -155,8 +215,8 @@ function paints(ctx) {
     coat: lin(-18, -78, 20, -30, '#575062', '#2a2633', '#121018'),
     tail: lin(0, -44, 0, 0, '#2b2633', '#1a1620', '#3d1420'),
     lining: lin(0, -44, 0, 0, '#3c101c', '#7a1c2c'),
-    skin: lin(-6, -100, 14, -82, '#a48d92', '#e2cfca'),
-    hairD: lin(-12, -108, 12, -82, '#e9e4ee', '#bdb4c8', '#7b728c'),
+    skin: lin(-6, -100, 14, -82, '#56605e', '#a9b3a2'),
+    hairD: lin(-12, -108, 12, -82, '#cfd0cc', '#8f8f98', '#4a4656'),
     steel: lin(0, -8, 0, 8, '#d6ccd4', '#6c6070', '#2a222c', '#574a56'),
     horn: lin(-8, -102, -16, -122, '#1d1016', '#6d1c2a', '#d9626a'),
   };
@@ -199,7 +259,19 @@ function shapes() {
     frameL: p('M2,-74 C10,-72 13,-64 9,-55 M2,-74 C-5,-72 -8,-64 -4,-55 M-7,-66 C-4,-63 -2,-62 -1,-60 M12,-66 C9,-63 8,-62 7,-60 M-4,-55 C0,-51 6,-51 9,-55 M2.5,-52 L2.5,-43'),
     skirtL: p('M-8,-44 L11,-44 C14,-38 18,-32 22,-24 L15,-27 L12,-21 L6,-28 L1,-20 L-4,-28 L-11,-21 L-13,-28 L-20,-23 C-16,-32 -11,-38 -8,-44 Z'),
     skirtLines: p('M-3,-43 L-9,-25 M2,-43 L1,-24 M7,-43 L12,-25'),
+    // 썩어 드러난 뼈: 얼굴 반쪽, 갈비, 이빨
+    decayL: p('M9,-99 C13,-100 15,-97 15,-93 C16,-89 17,-87 17.5,-85.5 C16,-85 15.8,-84 15.4,-82 C14.6,-79.6 12.6,-78.4 10.4,-78 L9,-81 L10.6,-83.4 L8,-85.6 L10,-88.4 L7.6,-91 L10,-94.4 Z'),
+    teethL: p('M10.6,-83 L15.6,-83.4 M11.4,-84.6 V-81 M12.9,-84.8 V-81.2 M14.3,-84.8 V-81.6'),
+    cracksL: p('M-1,-96 L2,-92 L0.6,-88.6 L3,-85 M2,-92 L5,-93.4 M3,-82 L5.6,-84.4'),
+    ribsL: p('M-6,-57 Q1,-52.6 8,-57 M-6.4,-53 Q1,-48.6 8,-53 M-6,-49 Q1,-45 8.6,-49 M1.4,-58 V-43'),
+    hollowL: p('M-7,-59 L-2,-57 L3,-59.6 L8.4,-58 L7.4,-52 L9,-46 L4,-43.6 L-2,-45 L-6,-43.6 L-5,-50 Z'),
+    ragsL: p('M-9,-44 L12,-44 C15,-37 18,-30 25,-20 L18,-24 L17,-13 L12,-23 L8,-9 L4,-24 L0,-12 L-4,-25 L-9,-8 L-12,-24 L-19,-14 L-18,-25 L-25,-19 C-18,-30 -12,-37 -9,-44 Z'),
     // 데미안
+    decayD: p('M8,-86.6 L12,-88 L17,-88.4 C16,-87 16,-86 15.6,-84 C14.5,-80 10,-78.5 7,-80 C4,-80.8 1.6,-82.6 -0.4,-85.4 L3,-86 L5,-84.6 Z'),
+    teethD: p('M3,-83.6 Q9,-81.6 15.4,-84 M5,-85 V-81.4 M7,-84.6 V-81 M9,-84.4 V-80.8 M11,-84.6 V-81 M13,-85 V-81.6'),
+    cracksD: p('M0,-97 L3,-94.4 L1.6,-91 L4,-88.6 M15,-96 L13,-94'),
+    woundD: p('M-7,-68 L-1,-70 L4,-67 L5.6,-60 L3.4,-53 L-3,-51 L-8,-54 L-6,-60 Z'),
+    ribsD: p('M-7,-66 Q-1,-62.6 4.6,-65.6 M-7,-61.6 Q-1,-58 5,-61 M-6.6,-57.2 Q-1,-54 4,-56.6 M-6,-68 C-3,-62 -3,-57 -5,-52'),
     torsoD: p('M-13,-78 C-6,-82 8,-82 16,-78 C19,-68 15,-56 13,-46 C14,-40 16,-36 17,-32 L-15,-32 C-14,-38 -12,-42 -11,-47 C-14,-58 -17,-68 -13,-78 Z'),
     seams: p('M-10,-62 C-6,-58 0,-57 4,-58 M-10,-56 C-6,-53 0,-52 4.6,-53 M9.4,-58 C12,-58 14,-59 15,-61 M9.2,-53 L13.6,-54'),
     hornRings: p('M-14.4,-106 C-13,-108 -10,-109 -7,-108 M-16.6,-110.6 C-15,-112 -12.6,-112.6 -10.6,-112 M-16.6,-115.4 C-15.4,-116.4 -14,-116.8 -12.8,-116.4'),
@@ -215,6 +287,7 @@ function shapes() {
     blade: p('M6,-6 C20,-7 40,-9 56,-7 C62,-6 67,-3 71,1 C62,3 56,6 48,6 L45,4 L41,7 C28,7 16,6 6,5 Z'),
     bladeEdge: p('M6,-6 C20,-7 40,-9 56,-7 C62,-6 67,-3 71,1'),
     bladeLow: p('M71,1 C62,3 56,6 48,6 L45,4 L41,7 C28,7 16,6 6,5 L6,2 C28,3 50,3 71,1 Z'),
+    nicks: p('M22,7 L25,2.6 L28,7.2 M39,-8.6 L41,-4 L44,-8 M54,6 L55,2 L58,5 M30,-7 L34,-1 L31,4 M47,-6 L50,0'),
     fuller: p('M10,-1.6 C26,-2.6 40,-3 54,-1.6 L59,0 L53,0.8 C40,0.6 24,0.8 10,0.8 Z'),
     guard: p('M3,-12 C8,-10 9,-5 7,0 C9,5 8,9 3,12 C5,7 2,4 1,0 C2,-4 5,-8 3,-12 Z'),
   };
@@ -478,13 +551,18 @@ export function lotusFigure(r, reach) {
   // 공중에 늘어뜨린 구체 관절 다리
   const kick = Math.sin(f * 0.06 + 1) * 1.5 - reach * 3;
   leg(ctx, -4, -34, -9 + kick, -17, -15 + kick * 1.6, 1, '#3a3353', '#6d628f', '#7d7196');
-  leg(ctx, 6, -34, 9 + kick * 0.6, -16, 4 + kick, 5, '#4d4470', '#b3a5d4', '#cfc3da');
+  leg(ctx, 6, -34, 9 + kick * 0.6, -16, 4 + kick, 5, '#4a4234', '#d6cba6', '#8f9c92');
   // 뒤쪽 팔
   jointed(ctx, 11, -72, 20 + reach * 5, -58, 27 + reach * 9, -50 - power * 14, '#3a3353', '#75699a');
 
+  fill(ctx, a.ragsL, '#1b1626');
   fill(ctx, a.skirtL, a.plate);
   line(ctx, a.skirtLines, 'rgba(12,8,22,.7)', 1);
   fill(ctx, a.torsoL, a.suit);
+  // 배는 썩어 비었고 갈비뼈가 드러난다
+  fill(ctx, a.hollowL, '#0b0810');
+  line(ctx, a.ribsL, '#2b2420', 3);
+  line(ctx, a.ribsL, '#d6cba6', 1.7);
   dot(ctx, 2.5, -61, 7, '#0d0916');
   glow(r, 'purple', 3, -60, 16 + power * 16, 0.55 + power * 0.4);
   dot(ctx, 3, -60, 6 + power, a.core);
@@ -494,23 +572,31 @@ export function lotusFigure(r, reach) {
   // 머리
   rod(ctx, 3, -80, 3, -75, 5, 5, '#8d80a6');
   fill(ctx, a.faceL, a.porcelain);
+  fill(ctx, a.decayL, a.boneLit);
+  line(ctx, a.decayL, 'rgba(50,26,44,.8)', 0.8);
+  line(ctx, a.teethL, '#2a2024', 0.7);
+  line(ctx, a.cracksL, 'rgba(40,30,52,.8)', 0.8);
   ctx.fillStyle = 'rgba(80,50,120,.35)'; // 앞머리 그늘
   ctx.beginPath();
   ctx.ellipse(5, -96, 11, 4.5, 0.15, 0, TAU);
   ctx.fill();
   glow(r, 'purple', 13, -90, 6 + power * 5, 0.2 + power * 0.4);
-  ctx.fillStyle = '#d93fd0';
+  // 한쪽은 꺼져 가는 눈, 뼈가 드러난 쪽은 불꽃만 남은 눈구멍
+  ctx.fillStyle = '#1a0f22';
   ctx.beginPath();
-  ctx.ellipse(6, -89.6, 2, 1.7, 0.15, 0, TAU);
-  ctx.ellipse(13, -89.6, 1.6, 1.6, -0.15, 0, TAU);
+  ctx.ellipse(5.8, -89.6, 3, 2.5, 0.15, 0, TAU);
+  ctx.ellipse(13, -89.8, 2.6, 3.2, -0.1, 0, TAU);
   ctx.fill();
-  dot(ctx, 6.4, -91, 0.7, '#ffe6ff');
-  dot(ctx, 13.3, -91, 0.6, '#ffe6ff');
-  ctx.strokeStyle = '#7a5a86';
-  ctx.lineWidth = 0.8;
+  dot(ctx, 6.2, -89.6, 1.3, '#c7a3d6');
+  dot(ctx, 13.1, -89.6, 1.5, '#ff9cff');
+  dot(ctx, 13.2, -89.8, 0.7, '#ffffff');
+  ctx.strokeStyle = 'rgba(24,12,30,.75)'; // 검게 흘러내린 자국
+  ctx.lineWidth = 0.9;
   ctx.beginPath();
-  ctx.moveTo(9.5, -82);
-  ctx.lineTo(13, -82.4);
+  ctx.moveTo(5, -87.4);
+  ctx.quadraticCurveTo(4.4, -84, 5.4, -80.6);
+  ctx.moveTo(7, -87.4);
+  ctx.lineTo(6.9, -84);
   ctx.stroke();
   fill(ctx, a.bangs, a.hairL);
   line(ctx, a.hairShine, 'rgba(222,200,255,.32)', 1.2);
@@ -521,7 +607,30 @@ export function lotusFigure(r, reach) {
   dot(ctx, -5, -91, 1.4, '#e58cff');
   claw(ctx, -6, -94, -1.9, 15, 3, 2, '#7f73a8');
 
-  jointed(ctx, -7, -73, -3 + reach * 9 + power * 3, -54 - power * 8, 14 + reach * 19, -44 - power * 28, '#4d4470', '#c2b5de');
+  wisps(r, 'purple', '#e3b4ff');
+  jointed(ctx, -7, -73, -3 + reach * 9 + power * 3, -54 - power * 8, 14 + reach * 19, -44 - power * 28, '#5b5240', '#ddd3ae');
+}
+
+/** 죽은 몸에서 새어 나오는 혼불 */
+function wisps(r, name, color) {
+  const { ctx, f } = r;
+  ctx.lineCap = 'round';
+  for (let k = 0; k < 5; k++) {
+    const p = (hash(k + 2) + f * (0.009 + hash(k) * 0.006)) % 1;
+    const x = (hash(k + 7) - 0.5) * 50 + Math.sin(f * 0.06 + k * 2) * 5;
+    const y = -8 - p * 104;
+    const q = Math.sin(p * Math.PI);
+    glow(r, name, x, y, 9, 0.5 * q);
+    faded(ctx, 0.7 * q, () => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + 4, y + 6, x - 1, y + 13);
+      ctx.stroke();
+    });
+  }
+  ctx.lineCap = 'butt';
 }
 
 /** 구체 관절 팔과 가는 손가락 */
@@ -561,10 +670,13 @@ const FEATHERS = [
       x: -4 - u * 40 - Math.sin(u * Math.PI) * 4,
       y: -70 - Math.sin(u * 1.9) * 36,
       turn: start * 0.4 + t * spread * 0.62,
-      len: len * (0.72 + 0.4 * Math.sin((0.25 + t * 0.6) * Math.PI)),
+      len: len * (0.72 + 0.4 * Math.sin((0.25 + t * 0.6) * Math.PI)) * (0.7 + 0.45 * hash(k * 3 + row)),
     };
-  }),
+  }).filter((_, k) => hash(k * 5 + row * 11 + 2) > 0.3), // 깃이 군데군데 빠져 있다
 );
+
+/** 깃이 빠진 자리로 드러난 날개뼈 */
+const WING_BONES = new Path2D('M-34,-106 L-52,-74 L-55,-44 M-34,-106 L-40,-66 L-37,-34 M-30,-105 L-26,-66 L-20,-42 M-49,-93 L-64,-72 L-70,-52');
 
 function wing(r, a, reach) {
   const { ctx, f } = r;
@@ -574,6 +686,12 @@ function wing(r, a, reach) {
   ctx.rotate(flap);
   ctx.scale(0.88, 0.94);
   ctx.translate(4, 70);
+  ctx.lineCap = ctx.lineJoin = 'round';
+  line(ctx, WING_BONES, '#1c0e12', 4.6);
+  line(ctx, WING_BONES, '#a8977c', 2.6);
+  line(ctx, WING_BONES, '#efe3c0', 0.8);
+  ctx.lineCap = 'butt';
+  ctx.lineJoin = 'miter';
   for (const q of FEATHERS) {
     ctx.save();
     ctx.translate(q.x, q.y);
@@ -590,21 +708,22 @@ function wing(r, a, reach) {
   const bone = new Path2D('M-4,-70 C-10,-92 -24,-108 -34,-106 C-42,-105 -46,-100 -49,-93');
   ctx.lineCap = 'round';
   line(ctx, bone, '#3a0d17', 6);
-  line(ctx, bone, '#8e2433', 3.4);
-  line(ctx, bone, '#e27a78', 1);
+  line(ctx, bone, '#a8977c', 3.6);
+  line(ctx, bone, '#f4e9c8', 1);
   ctx.lineCap = 'butt';
   claw(ctx, -34, -106, -1.9, 9, 3.4, -2, '#c9525a');
   ctx.restore();
 }
 
-export function damienFigure(r, reach) {
+/** plunge: 대검을 아래로 겨눈 정도, high: 떠 있는 높이 */
+export function damienFigure(r, reach, plunge = 0, high = 0) {
   const { ctx, f } = r;
   const a = art(r);
   const wind = Math.max(0, -reach);
   const hit = Math.max(0, reach);
-  const power = Math.max(wind, hit);
+  const power = Math.max(wind, hit, plunge);
   ctx.transform(1, 0, -reach * 0.07, 1, 0, 0);
-  wing(r, a, reach);
+  wing(r, a, high > 0 ? -1.6 + Math.sin(f * 0.5) * 0.5 : reach - plunge * 0.8);
 
   // 뒤 코트 자락
   const s = (k) => Math.sin(f * 0.07 + k) * 2.5 - hit * 7;
@@ -616,6 +735,11 @@ export function damienFigure(r, reach) {
 
   fill(ctx, a.torsoD, a.coat);
   fill(ctx, a.lapel, '#4a1420');
+  // 찢긴 가슴 안의 갈비와 꺼지지 않는 불씨
+  fill(ctx, a.woundD, '#0c0609');
+  glow(r, 'red', -1.5, -60, 9 + power * 6, 0.5 + power * 0.4);
+  line(ctx, a.ribsD, '#2a1c1a', 2.8);
+  line(ctx, a.ribsD, '#d8cca6', 1.6);
   ctx.strokeStyle = 'rgba(226,122,120,.55)';
   ctx.lineWidth = 0.9;
   ctx.stroke(a.lapel);
@@ -641,6 +765,10 @@ export function damienFigure(r, reach) {
   fill(ctx, a.hornFar, '#4a1420');
   rod(ctx, 3, -82, 4, -76, 6, 7, '#8b767c');
   fill(ctx, a.faceD, a.skin);
+  fill(ctx, a.decayD, a.boneLit);
+  line(ctx, a.decayD, 'rgba(44,16,20,.8)', 0.8);
+  line(ctx, a.teethD, '#2a1a1a', 0.8);
+  line(ctx, a.cracksD, 'rgba(40,20,28,.8)', 0.8);
   ctx.fillStyle = 'rgba(50,24,44,.4)';
   ctx.beginPath();
   ctx.ellipse(5, -98, 11, 5, 0.15, 0, TAU);
@@ -654,16 +782,16 @@ export function damienFigure(r, reach) {
   ctx.moveTo(15, -94);
   ctx.lineTo(11.4, -92.8);
   ctx.stroke();
-  ctx.lineWidth = 0.8;
+  // 움푹 꺼진 눈구멍에 붉은 불이 켜져 있다
+  ctx.fillStyle = '#140a10';
   ctx.beginPath();
-  ctx.moveTo(9.6, -83.4);
-  ctx.quadraticCurveTo(12, -84.4, 14, -83.8);
-  ctx.stroke();
-  ctx.fillStyle = '#e8303f';
-  ctx.beginPath();
-  ctx.ellipse(6, -91.8, 2, 1.2, 0.3, 0, TAU);
-  ctx.ellipse(13, -91.8, 1.6, 1.2, -0.3, 0, TAU);
+  ctx.ellipse(6, -91.6, 3, 2.5, 0.2, 0, TAU);
+  ctx.ellipse(13.2, -91.6, 2.4, 2.5, -0.2, 0, TAU);
   ctx.fill();
+  dot(ctx, 6.4, -91.4, 1.4, '#ff3b40');
+  dot(ctx, 13.2, -91.4, 1.3, '#ff3b40');
+  dot(ctx, 6.5, -91.6, 0.6, '#ffe0c0');
+  dot(ctx, 13.3, -91.6, 0.5, '#ffe0c0');
   fill(ctx, a.collar, '#24202c');
   fill(ctx, a.hairDMain, a.hairD);
   line(ctx, a.hairDLines, 'rgba(96,84,116,.65)', 0.8);
@@ -671,19 +799,21 @@ export function damienFigure(r, reach) {
   line(ctx, a.hornRings, 'rgba(20,6,12,.55)', 1);
 
   // 대검과 앞팔
-  const hx = 24 + hit * 12 + wind * 7;
-  const hy = -54 - wind * 45 - hit * 4;
-  const angle = reach < 0 ? mix(0.5, -2.25, wind) : mix(0.5, 0.05, hit);
+  // 강하할 때는 칼끝을 아래로 세워 쥐고, 땅에 닿으면 칼이 박힌다
+  const hx = mix(24 + hit * 12 + wind * 7, 17, plunge);
+  const hy = mix(-54 - wind * 45 - hit * 4, high > 0 ? -44 : -58, plunge);
+  const angle = mix(reach < 0 ? mix(0.5, -2.25, wind) : mix(0.5, 0.05, hit), Math.PI / 2, plunge);
   // 손잡이를 함께 쥔 뒤쪽 팔
   const [gx, gy] = [hx - Math.cos(angle) * 8, hy - Math.sin(angle) * 8];
   tube(ctx, 11, -73, 18 + hit * 4, -62 - wind * 14, 7, 5.5, '#120f17', '#3f3948');
   tube(ctx, 18 + hit * 4, -62 - wind * 14, gx, gy, 6, 4.6, '#120f17', '#4d4656');
+  wisps(r, 'red', '#ff9a86');
   sword(r, a, hx, hy, angle, power);
   dot(ctx, gx, gy, 3.4, '#2a2430');
   tube(ctx, -8, -73, 6 + hit * 6, -56 - wind * 16, 8.5, 6.5, '#1d1924', '#5b5468');
-  tube(ctx, 6 + hit * 6, -56 - wind * 16, hx, hy, 7, 5, '#120f17', '#7a7086');
-  dot(ctx, hx, hy, 3.8, '#1a151e');
-  dot(ctx, hx - 0.8, hy - 1, 2, '#7a7086');
+  tube(ctx, 6 + hit * 6, -56 - wind * 16, hx, hy, 6, 4.2, '#3c3226', '#ddd2ac');
+  dot(ctx, hx, hy, 3.8, '#3c3226');
+  dot(ctx, hx - 0.8, hy - 1, 2.2, '#efe4c0');
   fill(ctx, a.pauldron2, '#1b1620');
   fill(ctx, a.pauldron, a.coat);
   ctx.strokeStyle = '#a99cac';
@@ -710,7 +840,8 @@ function sword(r, a, x, y, angle, power) {
   glow(r, 'red', 36, 0, 42, 0.25 + power * 0.5);
   ctx.restore();
   fill(ctx, a.fuller, power > 0.5 ? '#ff7a70' : '#d5303f');
-  fill(ctx, a.guard, '#8a6d4e');
+  line(ctx, a.nicks, 'rgba(14,6,10,.85)', 1.1); // 이 빠지고 금 간 날
+  fill(ctx, a.guard, '#7a6a50');
   dot(ctx, 5, 0, 2.4, '#e0394a');
   ctx.restore();
 }

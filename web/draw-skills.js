@@ -3,11 +3,17 @@ import { clamp, easeOut, FLOOR, hash, makeCanvas, mix, sy, TAU } from './draw-ki
 
 const ETHER = '#9fdcff';
 /** 색마다 [어두운 꼬리, 중심 색, 밝은 결] */
-const PALETTES = {
+export const PALETTES = {
   gold: ['#7a3410', '#f0a03c', '#ffe6ac'],
   ether: ['#12358f', '#3d8dff', '#b8e8ff'],
   blood: ['#4a0416', '#d0182f', '#ff9a84'],
   rose: ['#54186a', '#cf66e2', '#ffd6f6'],
+  // 적의 공격
+  azure: ['#10308f', '#3f86ff', '#d4e8ff'],
+  violet: ['#3a0f74', '#a24bff', '#f0d4ff'],
+  venom: ['#2f4208', '#9cc42c', '#f2ffb0'],
+  green: ['#0a2c20', '#35c983', '#d8ffe6'],
+  purple: ['#220d48', '#9a52ec', '#f0dcff'],
 };
 
 // ── 미리 그려 두는 그림 ──
@@ -253,7 +259,206 @@ function paintSword(x) {
   x.stroke();
 }
 
+/** 적의 큰 베기. 1024x1024 */
+function paintGreat(x, [dark, mid, light]) {
+  x.scale(2, 2);
+  x.translate(256, 256);
+  const lay = (color, alpha, ...args) => {
+    x.fillStyle = color;
+    x.globalAlpha = alpha;
+    band(x, ...args, heavyHead);
+  };
+  lay(dark, 0.85, 250, -2.1, HEAD, 150);
+  lay(mid, 0.4, 250, -1.7, HEAD, 104);
+  for (let k = 0; k < 150; k++) {
+    const u = hash(k + 3);
+    const [start, end] = [-2.1 + hash(k + 90) * 2, HEAD - u * 0.4 - hash(k + 210) * 0.1];
+    lay(k % 4 ? mid : light, 0.2 + 0.55 * hash(k + 370), 249 - u * u * 148, start, end, 1 + hash(k + 290) * 7 * (1 - u * 0.5));
+  }
+  lay(dark, 0.7, 236, -1.2, HEAD - 0.1, 9); // 두 겹으로 갈라진 날
+  lay(light, 0.95, 250, -1.5, HEAD, 15);
+  lay('#ffffff', 1, 250, -1, HEAD, 8);
+}
+
+/** 땅에서 솟는 굽은 뼈. 160x640, 끝이 위. seed마다 휘는 쪽과 금이 다르다. */
+function paintFang(x, [dark, mid, light], seed) {
+  const side = seed % 2 ? 1 : -1;
+  const at = (u) => 80 + side * (Math.sin(u * 2.6) * 30 - 16) * (1 - u * 0.2);
+  const half = (u) => 46 * (1 - u) ** 0.72 + 0.5;
+  const edge = (from, to) => {
+    x.beginPath();
+    for (let i = 0; i <= 40; i++) x.lineTo(at(i / 40) + from * half(i / 40), 640 - (i / 40) * 636);
+    for (let i = 40; i >= 0; i--) x.lineTo(at(i / 40) + to * half(i / 40), 640 - (i / 40) * 636);
+    x.closePath();
+  };
+  // 옆으로 갈라져 나온 가시
+  for (let k = 0; k < 5; k++) {
+    const u = 0.12 + k * 0.14 + hash(seed * 7 + k) * 0.06;
+    const d = (k + seed) % 2 ? 1 : -1;
+    const [bx, by, l] = [at(u) + d * half(u) * 0.8, 640 - u * 636, 34 + hash(seed + k * 3) * 30];
+    x.beginPath();
+    x.moveTo(bx - d * 6, by + 20);
+    x.quadraticCurveTo(bx + d * l * 0.8, by + 6, bx + d * l * 0.9, by - l * 1.5);
+    x.quadraticCurveTo(bx + d * l * 0.3, by - 18, bx - d * 6, by - 22);
+    x.fillStyle = d < 0 ? light : mid;
+    x.fill();
+    x.strokeStyle = dark;
+    x.lineWidth = 3;
+    x.stroke();
+  }
+  const g = x.createLinearGradient(34, 0, 126, 0);
+  for (const [o, c] of [[0, light], [0.35, light], [0.6, mid], [1, dark]]) g.addColorStop(o, c);
+  edge(-1, 1);
+  x.fillStyle = g;
+  x.fill();
+  x.strokeStyle = dark;
+  x.lineWidth = 4;
+  x.stroke();
+  edge(0.15, 1); // 그늘진 면
+  x.fillStyle = dark;
+  x.globalAlpha = 0.4;
+  x.fill();
+  edge(-0.72, -0.42);
+  x.fillStyle = '#ffffff';
+  x.globalAlpha = 0.75;
+  x.fill();
+  // 마디와 금
+  x.strokeStyle = dark;
+  x.globalAlpha = 0.75;
+  for (let k = 0; k < 9; k++) {
+    const u = 0.05 + k * 0.095;
+    const [cx, w, y] = [at(u), half(u), 640 - u * 636];
+    x.lineWidth = 3.4 * (1 - u * 0.6);
+    x.beginPath();
+    x.moveTo(cx - w, y - 6);
+    x.quadraticCurveTo(cx, y + 12, cx + w, y - 8);
+    x.moveTo(cx - w * 0.2, y - 2);
+    x.lineTo(cx + w * (hash(k + seed) - 0.5), y - 24);
+    x.lineTo(cx + w * (hash(k + seed + 5) - 0.3), y - 42);
+    x.stroke();
+  }
+  x.globalAlpha = 1;
+  // 뿌리는 어둠에 잠긴다
+  x.globalCompositeOperation = 'source-atop';
+  const root = x.createLinearGradient(0, 360, 0, 640);
+  root.addColorStop(0, 'rgba(0,0,0,0)');
+  root.addColorStop(1, dark);
+  x.fillStyle = root;
+  x.fillRect(0, 0, 160, 640);
+}
+
+/** 오른쪽으로 날아가는 원혼. 320x128 */
+function paintSoul(x, [dark, mid, light]) {
+  for (const [color, a, w, y0] of [[dark, 0.6, 46, 0], [mid, 0.55, 32, 4], [light, 0.5, 14, -4]]) {
+    x.fillStyle = color;
+    x.globalAlpha = a;
+    x.beginPath();
+    x.moveTo(4, 74 + y0);
+    x.bezierCurveTo(80, 30 + y0, 150, 96 + y0, 246, 64 - w);
+    x.arc(252, 64, w, -Math.PI / 2, Math.PI / 2);
+    x.bezierCurveTo(170, 74 + w + y0, 110, 60 + y0, 4, 74 + y0);
+    x.fill();
+  }
+  x.lineCap = 'round';
+  for (let k = 0; k < 9; k++) {
+    x.strokeStyle = k % 2 ? light : mid;
+    x.globalAlpha = 0.7;
+    x.lineWidth = 1 + hash(k) * 2.4;
+    const y = 34 + k * 7.5;
+    x.beginPath();
+    x.moveTo(20 + hash(k + 3) * 110, y + (hash(k + 8) - 0.5) * 30);
+    x.bezierCurveTo(130, y - 16, 170, y + 18, 236, mix(y, 64, 0.3));
+    x.stroke();
+  }
+  // 울부짖는 얼굴
+  x.globalAlpha = 0.95;
+  x.fillStyle = light;
+  x.beginPath();
+  x.moveTo(228, 40);
+  x.bezierCurveTo(250, 20, 296, 30, 297, 58);
+  x.bezierCurveTo(298, 76, 288, 80, 286, 100);
+  x.quadraticCurveTo(268, 112, 254, 98);
+  x.bezierCurveTo(230, 88, 220, 60, 228, 40);
+  x.fill();
+  x.fillStyle = dark;
+  x.globalAlpha = 1;
+  x.beginPath();
+  x.ellipse(258, 56, 9, 12, -0.4, 0, TAU);
+  x.ellipse(284, 56, 6.5, 11, 0.3, 0, TAU);
+  x.fill();
+  x.beginPath();
+  x.ellipse(273, 86, 7.5, 13, 0.1, 0, TAU);
+  x.fill();
+  x.fillStyle = '#ffffff';
+  x.beginPath();
+  x.arc(260, 56, 3, 0, TAU);
+  x.arc(284, 56, 2.6, 0, TAU);
+  x.fill();
+}
+
+/** 갈라진 땅. 512x96, 가운데 높이가 바닥 */
+function paintFissure(x, [dark, mid, light]) {
+  const zig = (y0, y1, w, seed) => {
+    x.lineWidth = w;
+    x.beginPath();
+    for (let i = 0; i <= 26; i++) x.lineTo(6 + i * 19.2, mix(y0, y1, i / 26) + (hash(i + seed) - 0.5) * 20 * Math.sin((i / 26) * Math.PI));
+    for (let i = 2; i < 25; i += 2) {
+      const [px, py] = [6 + i * 19.2, mix(y0, y1, i / 26) + (hash(i + seed) - 0.5) * 20 * Math.sin((i / 26) * Math.PI)];
+      const d = hash(i + seed + 40) > 0.5 ? 1 : -1;
+      x.moveTo(px, py);
+      x.lineTo(px + 14, py + d * 11);
+      x.lineTo(px + 34, py + d * (12 + hash(i) * 12));
+    }
+    x.stroke();
+  };
+  x.lineJoin = x.lineCap = 'round';
+  for (const [color, w, a] of [[dark, 15, 0.8], [mid, 7, 0.75], [light, 2.6, 1]]) {
+    x.strokeStyle = color;
+    x.globalAlpha = a;
+    zig(48, 48, w, 5);
+  }
+}
+
+/** 번개 한 줄기. 512x96 */
+function paintBolt(x, [dark, mid, light]) {
+  x.lineJoin = x.lineCap = 'round';
+  for (const [color, w, a] of [[dark, 16, 0.5], [mid, 8, 0.7], [light, 4, 1], ['#ffffff', 2, 1]]) {
+    x.strokeStyle = color;
+    x.lineWidth = w;
+    x.globalAlpha = a;
+    x.beginPath();
+    for (let i = 0; i <= 14; i++) x.lineTo(8 + i * 35.4, 48 + (hash(i + 71) - 0.5) * 66 * Math.sin((i / 14) * Math.PI));
+    for (const i of [3, 6, 9, 11]) {
+      const y = 48 + (hash(i + 71) - 0.5) * 66 * Math.sin((i / 14) * Math.PI);
+      x.moveTo(8 + i * 35.4, y);
+      x.lineTo(30 + i * 35.4, y + (hash(i) - 0.5) * 50);
+      x.lineTo(62 + i * 35.4, mix(y, 48 + (hash(i + 5) - 0.5) * 84, 0.8));
+    }
+    x.stroke();
+  }
+}
+
+/** 가로로 뻗는 광선. 512x128 */
+function paintLaser(x, [dark, mid, light]) {
+  for (const [w, color, a] of [[62, dark, 0.35], [52, dark, 0.5], [42, mid, 0.5], [32, mid, 0.7], [21, light, 0.8], [12, '#ffffff', 1]]) {
+    x.fillStyle = color;
+    x.globalAlpha = a;
+    x.beginPath();
+    for (let i = 0; i <= 64; i++) x.lineTo(i * 8, 64 - w - Math.sin((i / 64) * TAU * 3 + w) * w * 0.07);
+    for (let i = 64; i >= 0; i--) x.lineTo(i * 8, 64 + w + Math.sin((i / 64) * TAU * 2 + w * 2) * w * 0.07);
+    x.fill();
+  }
+}
+
 const SPRITES = {
+  great: [1024, 1024, paintGreat],
+  fang0: [160, 640, (x, p) => paintFang(x, p, 0)],
+  fang1: [160, 640, (x, p) => paintFang(x, p, 1)],
+  fang2: [160, 640, (x, p) => paintFang(x, p, 4)],
+  soul: [320, 128, paintSoul],
+  fissure: [512, 96, paintFissure],
+  bolt: [512, 96, paintBolt],
+  laser: [512, 128, paintLaser],
   slash: [512, 512, (x, p) => paintSlash(x, p, heavyHead, -2.2, HEAD)],
   swipe: [512, 512, (x, p) => paintSlash(x, p, heavyHead, -1.6, HEAD)],
   wave: [512, 512, (x, p) => paintSlash(x, p, even, -1.2, 1.2)],
@@ -267,7 +472,7 @@ const SPRITES = {
 const baked = new Map();
 
 /** 이름과 색으로 그림을 꺼낸다. 처음 쓸 때 한 번만 그린다. */
-function sprite(name, color = 'ether') {
+export function sprite(name, color = 'ether') {
   const key = `${name}-${color}`;
   let c = baked.get(key);
   if (!c) {
@@ -281,12 +486,11 @@ function sprite(name, color = 'ether') {
 
 /** 전투 중에 멈칫하지 않도록 이 직업이 쓸 그림을 미리 그린다. */
 export function prepareSkills({ long }) {
-  sprite('slash', 'blood');
   sprite('flare', 'gold');
   sprite('swipe', long ? 'ether' : 'gold');
   if (!long) for (const name of ['sigil', 'beam']) sprite(name, 'gold');
   if (!long) return sprite('sword');
-  for (const name of Object.keys(SPRITES)) sprite(name);
+  for (const name of ['wave', 'slash', 'cut', 'spike', 'sigil', 'flare', 'beam']) sprite(name);
   for (const name of ['sigil', 'beam']) sprite(name, 'gold');
   return sprite('cut', 'rose') && sprite('sword');
 }
@@ -294,7 +498,7 @@ export function prepareSkills({ long }) {
 // ── 찍는 도구 ──
 
 /** 그림의 가운데를 (x, y)에 놓고 폭 w, 높이 h로 돌려 찍는다. */
-function stamp({ ctx }, img, x, y, w, h, angle, alpha) {
+export function stamp({ ctx }, img, x, y, w, h, angle, alpha) {
   if (alpha <= 0) return;
   ctx.save();
   ctx.translate(x, y);
@@ -305,7 +509,7 @@ function stamp({ ctx }, img, x, y, w, h, angle, alpha) {
 }
 
 /** 납작하게 눕혀 바닥에 깐 마법진 */
-function floorSigil({ ctx }, color, x, y, radius, turn, alpha, flat = 0.16) {
+export function floorSigil({ ctx }, color, x, y, radius, turn, alpha, flat = 0.16) {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(1, flat);
@@ -335,7 +539,7 @@ function sweep({ ctx }, color, reach, g, alpha, { x = 0, y = -30, tilt = 0, flat
 }
 
 /** 한 점에서 튀어 나가는 빛 조각 */
-function shards(r, n, x, y, from, to, far, g, alpha, color, seed = 0) {
+export function shards(r, n, x, y, from, to, far, g, alpha, color, seed = 0) {
   for (let k = 0; k < n; k++) {
     const q = mix(from, to, (k + hash(k + seed)) / n);
     const d = far * (0.35 + 0.65 * hash(k + seed + 9)) * g;
@@ -356,23 +560,6 @@ function spikes(r, xs, floor, height, t, alpha) {
     ctx.drawImage(sprite('spike'), 0, 0, 96, 256, x - h * 0.19, floor - h, h * 0.38, h);
   }
   r.ctx.globalAlpha = 1;
-}
-
-/** 보스의 낫이 지나간 자리. 보스의 좌표에서 그린다. */
-export function bossSweep({ ctx }, cx, cy, radius, start, from, to, alpha) {
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(-400, -500, 800, 508); // 바닥 아래로는 나가지 않는다
-  ctx.clip();
-  ctx.translate(cx, cy);
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.arc(0, 0, radius * 1.1, Math.max(start, to - Math.PI * 1.9), to);
-  ctx.clip();
-  ctx.rotate(to - HEAD);
-  ctx.globalAlpha = clamp(alpha);
-  ctx.drawImage(sprite('slash', 'blood'), -radius * 1.024, -radius * 1.024, radius * 2.048, radius * 2.048);
-  ctx.restore();
 }
 
 // ── 시전 동작에 붙는 효과 ──

@@ -1,6 +1,8 @@
 // 피해야 할 것과 제단: 천장의 손과 붉은 실, 독 안개, 공격 범위, 투사체.
 // 범위와 색, 시점은 판정을 알리는 표시이므로 꾸밈이 이를 가리지 않게 한다.
 import { clamp, easeOut, FLOOR, hash, makeCanvas, mix, sy, TAU } from './draw-kit.js';
+import { drawAttack, drawBones } from './draw-attacks.js';
+import { sprite as skillSprite } from './draw-skills.js';
 
 const WAVES = {
   green: { edge: '#5dffa0', fill: '#1f9c5c', bone: '#c9ffdc', dark: '#2f8a5e', deep: '#0d3324' },
@@ -8,6 +10,8 @@ const WAVES = {
 };
 const WARN = '#ffb340';
 const HIT = '#ff4b3a';
+/** 공격이 끝난 뒤 잔상이 남는 프레임 */
+export const AFTER = 14;
 const TOUCH = '#ff6a55'; // 쓰러진 잔영의 몸
 const BIND = '#4f8dff'; // 맞으면 묶이는 푸른 영혼
 /** 손이 화면 안으로 내려오고 물러나는 데 걸리는 프레임 */
@@ -77,107 +81,6 @@ function swoosh(x, x0, y0, cx, cy, x1, y1, w) {
   x.quadraticCurveTo(cx + nx, cy + ny, x1, y1);
   x.quadraticCurveTo(cx - nx, cy - ny, x0, y0);
   x.fill();
-}
-
-/** 뼈 기둥. 위쪽 끝을 기준으로 필요한 높이만큼 잘라 쓴다. 가로 112칸이 기둥 하나의 폭. */
-function makeBonePillar({ edge, bone, dark, deep }) {
-  const W = 112;
-  const H = 1000;
-  const c = makeCanvas(W, H);
-  const x = c.getContext('2d');
-  const m = W / 2;
-  x.lineCap = 'round';
-  x.lineJoin = 'round';
-  const across = linear(x, m - 26, 0, m + 26, 0, bone, bone, dark, deep);
-  const ribL = linear(x, 0, 0, m, 0, edge, bone, dark);
-  const ribR = linear(x, m, 0, W, 0, deep, dark, edge);
-  // 등뼈 뒤의 그늘
-  x.fillStyle = deep;
-  x.fillRect(m - 11, 150, 22, H - 150);
-  for (let y = 176, i = 0; y < H + 40; y += 62, i++) {
-    const s = Math.min(1, 0.62 + i * 0.09);
-    // 갈비: 옆으로 나갔다가 위로 휘어 끝이 뾰족하다
-    for (const d of [-1, 1]) {
-      const px = (v) => m + d * v * s;
-      x.fillStyle = d < 0 ? ribL : ribR;
-      x.beginPath();
-      x.moveTo(px(8), y - 4);
-      x.bezierCurveTo(px(34), y - 2, px(47), y - 18, px(53), y - 58);
-      x.bezierCurveTo(px(55), y - 14, px(42), y + 15, px(8), y + 13);
-      x.fill();
-      x.strokeStyle = deep;
-      x.lineWidth = 2;
-      x.beginPath();
-      x.moveTo(px(12), y + 13);
-      x.bezierCurveTo(px(40), y + 14, px(54), y - 12, px(53), y - 56);
-      x.stroke();
-    }
-    // 등골 마디: 가운데가 잘록하고 앞에 돌기가 있다
-    x.fillStyle = across;
-    x.beginPath();
-    x.moveTo(m - 19 * s, y - 22);
-    x.quadraticCurveTo(m, y - 30, m + 19 * s, y - 22);
-    x.quadraticCurveTo(m + 9 * s, y, m + 20 * s, y + 21);
-    x.quadraticCurveTo(m, y + 29, m - 20 * s, y + 21);
-    x.quadraticCurveTo(m - 9 * s, y, m - 19 * s, y - 22);
-    x.fill();
-    x.strokeStyle = deep;
-    x.lineWidth = 2.5;
-    x.stroke();
-    x.fillStyle = bone;
-    swoosh(x, m - 3, y - 16, m - 6, y + 6, m, y + 25, 6);
-    x.strokeStyle = edge;
-    x.lineWidth = 1.6;
-    x.beginPath();
-    x.moveTo(m + 18 * s, y - 20);
-    x.quadraticCurveTo(m + 8 * s, y, m + 19 * s, y + 19);
-    x.stroke();
-  }
-  // 창끝: 옆에 가시가 돋은 긴 뼈
-  for (const d of [-1, 1]) {
-    x.fillStyle = d < 0 ? bone : dark;
-    x.beginPath();
-    x.moveTo(m + d * 9, 118);
-    x.quadraticCurveTo(m + d * 25, 106, m + d * 31, 74);
-    x.quadraticCurveTo(m + d * 34, 118, m + d * 14, 150);
-    x.fill();
-  }
-  x.beginPath();
-  x.moveTo(m, 1);
-  x.bezierCurveTo(m + 5, 44, m + 19, 84, m + 14, 120);
-  x.quadraticCurveTo(m + 13, 140, m + 21, 158);
-  x.quadraticCurveTo(m, 168, m - 21, 158);
-  x.quadraticCurveTo(m - 13, 140, m - 14, 120);
-  x.bezierCurveTo(m - 19, 84, m - 5, 44, m, 1);
-  x.fillStyle = across;
-  x.fill();
-  // 날이 선 앞면의 어두운 쪽과 골
-  x.fillStyle = dark;
-  x.beginPath();
-  x.moveTo(m, 1);
-  x.bezierCurveTo(m + 5, 44, m + 19, 84, m + 14, 120);
-  x.quadraticCurveTo(m + 13, 140, m + 21, 158);
-  x.lineTo(m + 5, 160);
-  x.quadraticCurveTo(m + 1, 90, m, 1);
-  x.fill();
-  x.strokeStyle = deep;
-  x.lineWidth = 2;
-  x.beginPath();
-  x.moveTo(m - 6, 146);
-  x.quadraticCurveTo(m - 9, 112, m - 4, 82);
-  x.moveTo(m + 5, 104);
-  x.lineTo(m + 1, 92);
-  x.lineTo(m + 4, 80);
-  x.stroke();
-  x.strokeStyle = edge;
-  x.lineWidth = 2;
-  x.beginPath();
-  x.moveTo(m + 1, 6);
-  x.bezierCurveTo(m + 6, 46, m + 19, 84, m + 14, 120);
-  x.moveTo(m - 1, 6);
-  x.bezierCurveTo(m - 6, 46, m - 19, 84, m - 14, 120);
-  x.stroke();
-  return c;
 }
 
 /** 독 구름 한 덩이: 작은 뭉치를 겹쳐 속은 어둡고 위쪽 가장자리는 밝다. */
@@ -461,7 +364,6 @@ function paintShard(x) {
 export function hazardImages(ctx) {
   const box = [-80, -204, 160, 214];
   return {
-    bone: { green: makeBonePillar(WAVES.green), purple: makeBonePillar(WAVES.purple) },
     mistImg: [makePuff(1), makePuff(40), makePuff(77)],
     hatch: {
       warn: makeHatch(ctx, 'rgba(255,190,84,.8)'),
@@ -709,6 +611,8 @@ function corners(ctx, x0, x1, yl, yr, len) {
   ctx.stroke();
 }
 
+const venomSoul = () => skillSprite('soul', 'venom');
+
 export function drawMist(r, m) {
   const def = r.boss.mist;
   const { ctx, f } = r;
@@ -732,6 +636,20 @@ export function drawMist(r, m) {
     ctx.drawImage(r.mistImg[i % 3], x - size, y - size, size * 2, size * 2);
   }
   if (!warn) {
+    // 독에 잠긴 얼굴이 떠올랐다가 녹아내린다
+    for (let i = 0; i < 4; i++) {
+      const t = f / 110 + i / 4 + hash(i + Math.round(m.x));
+      const u = t - Math.floor(t);
+      const n = Math.floor(t) * 5 + i;
+      const size = 46 + hash(n + 3) * 26;
+      ctx.save();
+      ctx.translate(m.x + (hash(n) * 2 - 1) * (hw - 34), sy(y0 + high * (0.12 + u * 0.7)));
+      ctx.rotate((hash(n + 8) - 0.5) * 0.7 - 0.15);
+      ctx.scale(1, 1 + u * 0.5);
+      ctx.globalAlpha = fade * 0.5 * Math.sin(u * Math.PI);
+      ctx.drawImage(venomSoul(), 216, 16, 96, 104, -size / 2, -size / 2, size, size);
+      ctx.restore();
+    }
     // 올라오다 터지는 거품
     ctx.lineWidth = 1.4;
     for (let i = 0; i < 7; i++) {
@@ -780,7 +698,7 @@ export function eachZone(r, snap, visit) {
     const { phase, left, facing } = (m ?? snap.boss).actor;
     // 판정이 시작된 뒤 지난 프레임
     const age = phase === 'active' ? Math.max(0, (pat?.active ?? 0) - left) : 0;
-    visit(z, { key: `${i}`, age, dir: facing < 0 ? -1 : 1, wave, bind: id === 'bind_volley', telegraph: pat?.telegraph || 1, touch: !!m && m.downed > 0 });
+    visit(z, { key: `${i}`, age, dir: facing < 0 ? -1 : 1, wave, id, x: (m ?? snap.boss).actor.x, bind: id === 'bind_volley', telegraph: pat?.telegraph || 1, touch: !!m && m.downed > 0 });
   });
 }
 
@@ -808,7 +726,7 @@ function topBand(r, z, scale, d0, d1) {
 
 export function drawZones(r, snap) {
   const { ctx, f } = r;
-  for (const e of r.fading) drawHitZone(r, e.z, e.style, (1 - (f - e.born) / 12) * 0.35);
+  for (const e of r.fading) drawAfter(r, e, f - e.born);
   eachZone(r, snap, (z, style) => {
     if (style.touch) return;
     if (z.frames_to_hit === 0) {
@@ -817,17 +735,19 @@ export function drawZones(r, snap) {
     }
     const p = clamp(1 - z.frames_to_hit / style.telegraph);
     const color = style.wave ? WAVES[style.wave].edge : WARN;
-    if (style.wave) drawPillars(r, z, style.wave, 0.24 + p * 0.14);
-    ctx.globalAlpha = 0.1;
+    // 다가올 공격이 희미하게 비치고, 뼈는 땅 밖으로 끝을 내민다
+    if (style.wave) drawBones(r, z, style.wave, f, 0.1 + 0.16 * p, 0.35 + p * 0.45);
+    else drawAttack(r, z, style, 3, 0.08 + p * p * 0.26, true);
+    ctx.globalAlpha = 0.07;
     ctx.fillStyle = color;
     zonePath(r, z);
     ctx.fill();
-    ctx.globalAlpha = 0.45 + p * 0.3;
+    ctx.globalAlpha = 0.22 + p * 0.12;
     ctx.fillStyle = r.hatch[style.wave ?? 'warn'];
     zonePath(r, z);
     ctx.fill();
     // 바닥부터 차오르며, 끝까지 차면 판정
-    ctx.globalAlpha = 0.17 + p * 0.12;
+    ctx.globalAlpha = 0.13 + p * 0.1;
     ctx.fillStyle = color;
     zonePath(r, z, p);
     ctx.fill();
@@ -879,75 +799,31 @@ export function drawZones(r, snap) {
   });
 }
 
-export function drawHitZone(r, z, { wave, bind, age = 9, dir = 1 }, alpha) {
+/** 판정 중: 공격이 범위를 채우고, 가는 테두리가 실제로 아픈 끝을 알린다. */
+function drawHitZone(r, z, style, alpha) {
   const { ctx } = r;
-  const hit = bind ? BIND : HIT;
-  const color = wave ? WAVES[wave].edge : hit;
-  ctx.globalAlpha = 0.34 * alpha;
-  ctx.fillStyle = wave ? WAVES[wave].fill : hit;
+  const { wave, bind, age } = style;
+  ctx.globalAlpha = 0.16;
+  ctx.fillStyle = wave ? WAVES[wave].fill : bind ? BIND : HIT;
   zonePath(r, z);
   ctx.fill();
   if (wave) {
-    drawPillars(r, z, wave, alpha * 0.86);
+    drawBones(r, z, wave, age, easeOut(clamp((age + 3) / 5)), alpha);
     drawShards(r, z, wave, age, alpha);
-  } else {
-    drawCuts(r, z, bind, age, dir, alpha);
-  }
-  ctx.globalAlpha = alpha;
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 5;
+  } else drawAttack(r, z, style, age, alpha);
+  ctx.globalAlpha = 0.9;
+  ctx.strokeStyle = wave ? WAVES[wave].edge : bind ? BIND : HIT;
+  ctx.lineWidth = 3;
   zonePath(r, z);
-  ctx.stroke();
-  ctx.globalAlpha = alpha * 0.8;
-  ctx.strokeStyle = wave ? WAVES[wave].bone : bind ? '#d6e8ff' : '#ffd2c2';
-  ctx.lineWidth = 1.4;
   ctx.stroke();
   ctx.globalAlpha = 1;
 }
 
-/** 범위를 가로지르는 베기 세 줄. 범위 밖으로 나가지 않는다. */
-function drawCuts(r, z, bind, age, dir, alpha) {
-  const { ctx } = r;
-  const w = z.x_max - z.x_min;
-  const h = Math.max(z.height_left, z.height_right);
-  const [glow, body, core] = bind ? ['#2f6cff', '#7fb8ff', '#f0f8ff'] : ['#d8121c', '#ff8168', '#fff1e2'];
-  const thick = Math.min(15, h * 0.1);
-  ctx.save();
-  zonePath(r, z);
-  ctx.clip();
-  // [시작 높이, 끝 높이, 휘는 높이, 굵기]
-  for (const [k, [a, b, c, t]] of [[0.1, 0.3, 0.06, 0.75], [0.34, 0.66, 0.36, 1], [0.66, 0.92, 0.74, 0.7]].entries()) {
-    const grow = clamp((age + 3 - k) / 3); // 때린 쪽에서부터 순식간에 그어진다
-    const x0 = dir < 0 ? z.x_max - w * 0.015 : z.x_min + w * 0.015;
-    const x1 = x0 + dir * w * 0.97 * grow;
-    const cx = mix(x0, x1, 0.56);
-    const [ya, yb, yc] = [sy(h * a), sy(mix(h * a, h * b, grow)), sy(mix(h * a, h * c, grow))];
-    const cut = (shift, width, color, q) => {
-      ctx.globalAlpha = alpha * q;
-      ctx.fillStyle = color;
-      swoosh(ctx, x0, ya, cx, yc + shift, x1, yb, width);
-    };
-    cut(3, thick * t * 2, glow, 0.2);
-    cut(0, thick * t * 1.3, body, 0.75);
-    cut(-1.5, thick * t * 0.5, core, 0.95);
-    // 베인 자리에서 갈라져 나온 가는 줄
-    cut(thick * 3 * (k % 2 ? 1 : -1), 1.6, core, 0.5);
-  }
-  ctx.restore();
-}
-
-export function drawPillars(r, z, wave, alpha) {
-  const { ctx } = r;
-  const w = z.x_max - z.x_min;
-  const n = Math.max(1, Math.round(w / 48));
-  const step = w / n;
-  ctx.globalAlpha = clamp(alpha);
-  for (let i = 0; i < n; i++) {
-    const u = (i + 0.5) / n;
-    const h = Math.min(500, mix(z.height_left, z.height_right, u));
-    ctx.drawImage(r.bone[wave], 0, 0, 112, h * 2, z.x_min + i * step, sy(h), step, h);
-  }
-  ctx.globalAlpha = 1;
+/** 판정이 끝난 뒤 흩어지는 잔상. 테두리가 없으면 더는 아프지 않다. */
+function drawAfter(r, { z, style }, t) {
+  const p = clamp(t / AFTER);
+  if (style.wave) drawBones(r, z, style.wave, style.age + t, 1 - p * p, (1 - p) * 0.8);
+  else drawAttack(r, z, style, style.age + t, (1 - p) * 0.6);
 }
 
 /** 뼈가 솟는 순간 바닥에서 튀는 돌과 뼛조각. 범위 안에서만 튄다. */

@@ -1,11 +1,13 @@
 // 월드 렌더러: 스냅샷을 읽어 그리기만 한다. 판정은 모두 sim_core에 있다.
 // 이미지는 쓰지 않고, 모든 그림을 캔버스 도형으로 직접 만든다.
 import { clamp, easeOut, elbow, FLOOR, hash, makeCanvas, mix, rad, smooth, sy, TAU, VIEW_H } from './draw-kit.js';
+import { drawBossBind, drawTied, drawTiedBack, hangLift } from './draw-bind.js';
 import { bossFigure, bossGradients } from './draw-boss.js';
-import { drawAltar, drawHands, drawMist, drawProjectile, drawThreads, drawZones, eachZone, hazardImages, zonePath } from './draw-hazards.js';
+import { prepareAttacks } from './draw-attacks.js';
+import { AFTER, drawAltar, drawHands, drawMist, drawProjectile, drawThreads, drawZones, eachZone, hazardImages, zonePath } from './draw-hazards.js';
 import { drawMinion } from './draw-minions.js';
 import { LOOKS, makeBlade, playerFigure, playerGradients } from './draw-player.js';
-import { bossSweep, drawAct, drawFields, drawSkill, drawSwords, prepareSkills } from './draw-skills.js';
+import { drawAct, drawFields, drawSkill, drawSwords, prepareSkills } from './draw-skills.js';
 import { drawAir, LAYERS, paintVignette } from './draw-stage.js';
 import { drawReaper, drawReturn, drawSplitSkulls, drawVeil, reaperTime, rising, shroud } from './draw-reaper.js';
 
@@ -82,6 +84,7 @@ export class Renderer {
       smoke: makeGlow(14, 6, 18),
     };
     this.swordImg = prepareSkills(this.look);
+    prepareAttacks();
     this.bladeImg = makeBlade(this.look);
     Object.assign(this, hazardImages(this.ctx));
     this.makeGradients();
@@ -114,6 +117,7 @@ export class Renderer {
     this.lastBloom = null;
     this.reaperFrom = null; // 낫을 들고 떠오른 자리와 방향
     this.trail = []; // 플레이어가 지나온 자리
+    this.graves = []; // 소환수마다 나온 자리와 때
     this.hands = []; // 손마다 마지막으로 실을 내리던 모습
     this.tied = null; // 묶이기 시작한 때와 길이
     this.tookOffAt = this.landedAt = this.flashAt = this.upAt = -1e9;
@@ -191,7 +195,9 @@ export class Renderer {
       ctx.drawImage(l.img, ox - shift(this.cam.x * l.speed), oy + shift(this.cam.y * l.vertical));
     }
     ctx.drawImage(this.vignette, ox, oy);
-    ctx.setTransform(this.k, 0, 0, this.k, ox - shift(this.cam.x), oy + shift(this.cam.y));
+    this.worldX = ox - shift(this.cam.x);
+    this.worldY = oy + shift(this.cam.y);
+    this.toWorld();
 
     const gim = snap.gimmick ?? {};
     drawVeil(this, this.reaper);
@@ -200,7 +206,7 @@ export class Renderer {
     drawReaper(this, this.reaper, this.reaperFrom ?? snap.boss.actor); // 피해야 할 것을 하나도 가리지 않게 먼저 그린다
     if (gim.altar) drawAltar(this, gim.altar);
     drawFields(this, snap);
-    for (const m of snap.minions ?? []) if (m) drawMinion(this, m);
+    snap.minions?.forEach((m, i) => m && drawMinion(this, m, this.graves[i]));
     this.drawBoss(snap.boss);
     this.drawEffects('back');
     this.drawEffects('skill');
@@ -217,6 +223,11 @@ export class Renderer {
     this.drawEdgeArrows(snap);
     if (debug) this.drawDebug(snap, boxes);
     ctx.restore();
+  }
+
+  /** 월드 좌표로 그리는 변환으로 되돌린다. */
+  toWorld() {
+    this.ctx.setTransform(this.k, 0, 0, this.k, this.worldX, this.worldY);
   }
 
   // ── 스냅샷 차이와 이벤트 → 짧은 효과 ──
@@ -243,6 +254,11 @@ export class Renderer {
       });
       snap.minions?.forEach((m, i) => {
         const old = prev.minions[i];
+        if (m && old?.kind !== m.kind) this.graves[i] = { x: m.actor.x, f: this.f };
+        // 다른 자리로 순간이동하면 있던 자리에 붉은 기둥을 남긴다
+        if (m && old?.kind === m.kind && Math.abs(m.actor.x - old.actor.x) > 60 && m.actor.phase === 'telegraph') {
+          this.addFx('pillar', 18, { x: old.actor.x, glow: 'red', color: '#ff9a8a', w: 40 });
+        }
         if (m && old && old.kind === m.kind && old.hp - m.hp > 1e-6) {
           const h = this.boss.minions[m.kind]?.body.height ?? 100;
           this.addDamage(`m${i}`, old.hp - m.hp, m.actor.x, h, '#d6e8a0');
@@ -390,7 +406,7 @@ export class Renderer {
       if (!still) this.fading.push({ ...old, born: this.f });
     }
     this.lastZones = now;
-    this.fading = this.fading.filter((e) => this.f - e.born < 12);
+    this.fading = this.fading.filter((e) => this.f - e.born < AFTER);
   }
 
   // ── 그리기 도우미 ──
@@ -552,16 +568,6 @@ export class Renderer {
     ctx.translate(actor.x, FLOOR + hover);
     ctx.scale(actor.facing < 0 ? -1 : 1, 1);
     ctx.globalAlpha = alpha;
-    if (pose.swing > 0 && /slash|swing/.test(pat?.id ?? '')) {
-      const from = rad(pose.from);
-      const to = rad(pose.to ?? pose.a);
-      if (to - from > 0.1) {
-        // 몸 둘레의 잔상일 뿐이라 옅게 둔다. 실제 범위는 예고 상자가 알려 준다
-        const start = mix(from, to, 0.25 * pose.swing);
-        bossSweep(this, 20, -100, 208, start, from, to, pose.swing * 0.8);
-      }
-      ctx.globalAlpha = alpha;
-    }
     ctx.rotate(rad(pose.lean) * 0.5);
     const charging = phase === 'telegraph' && !bound;
     // 예고 중에는 노란 눈과 낫이 묻히지 않게 번쩍임을 줄인다
@@ -570,7 +576,7 @@ export class Renderer {
     ctx.restore();
     ctx.globalAlpha = 1;
 
-    if (bound) this.drawBind(actor.x, b.bound);
+    if (bound) drawBossBind(this, actor.x, b.bound);
     if (b.mark_left > 0) {
       const y = sy(this.boss.body.height + 34) + Math.sin(f * 0.08) * 4;
       this.drawGlow('ether', actor.x, y, 34, 0.7);
@@ -613,23 +619,11 @@ export class Renderer {
     ctx.lineCap = 'butt';
   }
 
-  drawBind(x, left) {
-    const { f } = this;
-    const a = left < 60 ? 0.45 + 0.35 * Math.sin(f * 0.6) : 0.85; // 풀리기 1초 전부터 깜빡임
-    for (let k = 0; k < 4; k++) {
-      this.ellipse(x, sy(36 + k * 44), 92 - k * 9, 15, k % 2 ? '#ffffff' : '#6fc3ff', 5, a);
-    }
-    for (let k = 0; k < 4; k++) {
-      const s = k < 2 ? -1 : 1;
-      this.drawSword(x + s * 96, sy(k % 2 ? 145 : 55), s < 0 ? Math.PI / 2 : -Math.PI / 2, 84, a);
-    }
-  }
-
   // ── 플레이어 ──
 
   drawPlayer(p) {
     const { ctx, f } = this;
-    const y = sy(p.y);
+    const y = sy(p.y) - hangLift(this, p);
     if (p.respawn > 0) {
       this.drawDead(p, y);
       return;
@@ -666,6 +660,7 @@ export class Renderer {
       ctx.globalAlpha = 1;
     }
     const blink = p.hurt_iframe > 0 && p.iframe === 0 && Math.floor(f / 4) % 2 === 0;
+    if (this.tied) drawTiedBack(this, p, y);
     playerFigure(this, p, p.x, y, blink ? 0.5 : 1);
 
     if (p.float_left > 0) {
@@ -702,7 +697,7 @@ export class Renderer {
       this.ellipse(p.x, y - 36, 38, 48, ETHER, 2.5, 0.7);
     }
     if (this.tied) {
-      this.drawTied(p, y);
+      drawTied(this, p, y);
     } else if (p.stun > 0) {
       for (let k = 0; k < 3; k++) {
         const a = f * 0.12 + (k / 3) * TAU;
@@ -712,54 +707,6 @@ export class Renderer {
         this.streak(sx, yy - 8, sx, yy + 8, 2.5, 1, '#ffe45e');
       }
     }
-  }
-
-  /** 몸을 감은 줄. 붉은 실은 천장에서 당기고, 속박의 푸른 줄은 바닥에서 올라온다. */
-  drawTied(p, y) {
-    const { ctx, f } = this;
-    const { from, sealed } = this.tied;
-    const wrap = easeOut(clamp((f - from) / 14)); // 감기는 정도
-    const snap = clamp(1 - p.stun / 9); // 풀리기 직전 끊어지는 정도
-    const [dark, color, light] = sealed ? ['#4a0610', '#f0283c', '#ff9a9a'] : ['#0c2a5c', '#4fa4ff', '#d2ecff'];
-    const shake = Math.sin(f * 0.9) * 1.2 * (1 - snap);
-    const strokes = (path, width) => {
-      for (const [c, w] of [[dark, width + 2.5], [color, width], [light, width * 0.35]]) {
-        ctx.strokeStyle = c;
-        ctx.lineWidth = w;
-        ctx.beginPath();
-        path();
-        ctx.stroke();
-      }
-    };
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.globalAlpha = 1 - snap;
-    this.drawGlow(sealed ? 'red' : 'ether', p.x, y - 36, 58, 0.45 * (1 - snap));
-
-    // 팽팽한 줄: 끊어지면 바깥으로 튕긴다
-    const far = sealed ? sy(620) : FLOOR;
-    for (const [k, side] of [-1, -0.4, 0.4, 1].entries()) {
-      const x0 = p.x + side * 13 + shake;
-      const y0 = y - 52 + Math.abs(side) * 16;
-      const x1 = p.x + side * (sealed ? 120 : 62);
-      const reach = wrap * (1 - snap * 0.8);
-      const bend = Math.sin(f * 0.25 + k * 2) * 3 + side * snap * 50;
-      strokes(() => {
-        ctx.moveTo(x0, y0);
-        ctx.quadraticCurveTo((x0 + x1) / 2 + bend, (y0 + far) / 2, mix(x0, x1, reach), mix(y0, far, reach));
-      }, 2.2);
-    }
-
-    // 몸을 도는 고리가 아래부터 차례로 조여든다
-    const loops = 6;
-    for (let k = 0; k < loops; k++) {
-      const t = clamp(wrap * loops - k);
-      if (t === 0) continue;
-      const cy = y - 11 - k * 8.5 * (p.crouching ? 0.5 : 1);
-      const rx = 15 + (1 - t) * 22 + snap * 26 + (k === 2 || k === 3 ? 3 : 0);
-      strokes(() => ctx.ellipse(p.x + shake, cy, rx, 5, (k % 2 ? 1 : -1) * 0.2, 0, Math.PI * t), 2.8);
-    }
-    ctx.restore();
   }
 
   drawDead(p, y) {
