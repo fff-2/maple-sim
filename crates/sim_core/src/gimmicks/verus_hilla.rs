@@ -78,7 +78,11 @@ impl VerusHillaState {
         self.green = skulls;
         self.red = 0;
         self.reset_candles(d);
-        // 해골이 하나면 실에 맞는 순간 지므로 촛불이 이미 켜져 있어야 한다
+        // 촛불은 실에 맞아야 켜지고, 그때 생긴 빨간 해골은 정화나 낫 베기까지 남는다.
+        // 그래서 해골이 하나면 촛불이 켜져 있을 수 없다
+        if skulls < 2 {
+            return;
+        }
         let missing = s.missing.min(self.candles_needed).min(skulls - 1);
         self.candles = self.candles_needed - missing;
         self.red = self.candles.min(skulls - 1);
@@ -97,13 +101,9 @@ impl VerusHillaState {
         0.6 * candles + 0.4 * taps
     }
 
-    /// 사망: 해골 1개를 잃는다. 빨간 해골이 있으면 그것부터 쓴다.
+    /// 사망: 초록 해골 1개를 잃는다. 빨간 해골과 촛불, 제단은 그대로 남는다.
     pub fn lose_life(&mut self, w: &mut World) {
-        if self.red > 0 {
-            self.red -= 1;
-        } else {
-            self.green = self.green.saturating_sub(1);
-        }
+        self.green = self.green.saturating_sub(1);
         w.stats.lost += 1;
         w.stats.deaths += 1;
     }

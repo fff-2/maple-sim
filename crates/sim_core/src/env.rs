@@ -336,10 +336,14 @@ impl SimEnv {
             Outcome::Running => self.gimmick.potential(&self.cfg, &self.world),
             _ => 0.0,
         };
+        // 패배 보상에 마지막 해골의 값이 들어 있다. 따로 더하면 실에 맞아 지는 쪽이 싸진다
+        let lives = match self.outcome {
+            Outcome::Dead | Outcome::DecaOut => 0.0,
+            _ => s.lost as f64 * r.skull_lost + s.deaths as f64 * r.killed,
+        };
         s.damage / self.cfg.boss.hp * r.damage_total
             + r.time_per_step
-            + s.lost as f64 * r.skull_lost
-            + s.deaths as f64 * r.killed
+            + lives
             + s.healed as f64 * r.heal_bonus
             + r.shaping_gamma * after
             - before

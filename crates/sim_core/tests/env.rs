@@ -339,6 +339,31 @@ fn dying_costs_a_skull_in_total() {
     }
 }
 
+/// 마지막 초록 해골은 어떻게 잃어도 값이 같다. 다르면 싼 쪽으로 지려고 한다.
+#[test]
+fn every_defeat_costs_the_same() {
+    let lose = |by_thread: bool, red: u32| {
+        let mut e = quiet();
+        (hilla(&mut e).green, hilla(&mut e).red) = (1, red);
+        e.world.player.hp = 0.1;
+        let before = e.gimmick.potential(e.config(), &e.world);
+        if by_thread {
+            drop_thread(&mut e, 0);
+        } else {
+            e.world.boss.actor.x = e.world.player.x - 100.0;
+            arm(&mut e, "downward_slash", 1.0);
+        }
+        let r = e.step(ActionId::Idle).reward;
+        assert_eq!(e.outcome, Outcome::DecaOut);
+        r + before - e.world.stats.damage / e.config().boss.hp * 100.0
+    };
+    for red in [0, 1] {
+        let (thread, hp) = (lose(true, red), lose(false, red));
+        assert!((thread + 40.003).abs() < 1e-6, "{thread}");
+        assert!((thread - hp).abs() < 1e-6, "{thread} {hp}");
+    }
+}
+
 #[test]
 fn late_start_matches_time_and_scythe() {
     let mut e = quiet();
@@ -372,7 +397,7 @@ fn worn_start_has_fewer_lives() {
 /// 연습 상태는 실제 규칙으로 나올 수 있어야 하고, 해제하면 가득 회복한다.
 #[test]
 fn altar_start_is_a_reachable_state() {
-    for skulls in 1..=5 {
+    for skulls in 2..=5 {
         for missing in 0..=3 {
             let mut e = quiet();
             e.start_near_altar(AltarStart {
@@ -387,8 +412,21 @@ fn altar_start_is_a_reachable_state() {
             let left = s.candles_needed - s.candles;
             assert!(left <= missing && s.green > left, "{s:?}");
             assert_eq!(s.altar_delay > 0, left == 0);
+            assert_eq!(
+                s.red,
+                s.candles.min(skulls - 1),
+                "촛불마다 빨간 해골이 있다"
+            );
         }
     }
+    let mut e = quiet();
+    e.start_near_altar(AltarStart {
+        player_hp: 0.3,
+        skulls: 1,
+        missing: 0,
+    });
+    let s = hilla(&mut e);
+    assert_eq!((s.green, s.red, s.candles, s.altar_delay), (1, 0, 0, 0));
 }
 
 #[test]
@@ -400,7 +438,7 @@ fn healing_at_the_altar_pays_the_bonus() {
         e = SimEnv::new(Arc::new(cfg), 1);
         e.start_near_altar(AltarStart {
             player_hp: 0.3,
-            skulls: 1,
+            skulls: 2,
             missing: 0,
         });
         let mut total = 0.0;
@@ -411,7 +449,7 @@ fn healing_at_the_altar_pays_the_bonus() {
             }
             total += e.step(ActionId::Interact).reward;
             if e.world.stats.altars > 0 {
-                assert_eq!(e.world.stats.purified, 0, "빨간 해골이 없어도 회복한다");
+                assert_eq!(e.world.stats.purified, 1);
                 assert!((e.world.stats.healed - 0.7).abs() < 1e-6);
                 return total;
             }
@@ -534,6 +572,9 @@ fn mist_cells_match_the_damage() {
         let mut e = SimEnv::new(cfg.clone(), seed);
         for _ in 0..1500 {
             e.tick(InputFrame::default());
+            if e.outcome != Outcome::Running {
+                break;
+            }
             let danger = field(&e, "mist_danger");
             let p = &e.world.player;
             for (k, d) in danger.iter().enumerate() {
@@ -551,7 +592,7 @@ fn mist_cells_match_the_damage() {
             let (here, before) = (danger[16], p.hp);
             e.tick(InputFrame::default());
             let lost = before - e.world.player.hp;
-            if e.world.player.respawn > 0 {
+            if e.world.player.respawn > 0 || e.outcome != Outcome::Running {
                 continue; // 그 틱에 큰 공격을 맞고 쓰러졌다
             }
             if here > 0.0 {

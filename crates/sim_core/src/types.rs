@@ -1209,7 +1209,7 @@ pub struct StepStats {
     pub lost: u32,
     pub deaths: u32,
     pub purified: u32,
-    /// 제단을 끝까지 해제한 횟수. 빨간 해골이 없어도 센다.
+    /// 제단을 끝까지 해제한 횟수
     pub altars: u32,
     /// 제단으로 실제로 회복한 HP (1.0 = 100%)
     pub healed: f32,
@@ -1258,7 +1258,7 @@ pub struct WornStart {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AltarStart {
     pub player_hp: f32,
-    /// 남은 해골 수 (초록 + 빨강)
+    /// 남은 해골 수 (초록 + 빨강). 1이면 촛불이 켜져 있을 수 없어 제단이 생기지 않는다
     pub skulls: u32,
     /// 아직 켜지지 않은 촛불 수. 0이면 곧 제단이 생긴다.
     pub missing: u32,

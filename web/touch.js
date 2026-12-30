@@ -35,8 +35,10 @@ export class Pad {
 
   #directions({ clientX, clientY }) {
     const box = this.root.getBoundingClientRect();
-    const dx = clientX - (box.left + box.width / 2);
-    const dy = clientY - (box.top + box.height / 2);
+    let dx = clientX - (box.left + box.width / 2);
+    let dy = clientY - (box.top + box.height / 2);
+    // 손가락 좌표는 기기 기준이다. 페이지를 돌려 놓았으면 되돌려서 읽는다
+    if (document.body.classList.contains('turned')) [dx, dy] = [dy, -dx];
     const length = Math.hypot(dx, dy);
     if (length < (box.width / 2) * DEAD_ZONE) return [];
     const [x, y] = [dx / length, dy / length];

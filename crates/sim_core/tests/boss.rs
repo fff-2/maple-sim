@@ -247,7 +247,8 @@ fn scythe_with_no_green_is_deca_out() {
     let r = e.step(ActionId::Idle);
     assert_eq!(r.outcome, Outcome::DecaOut);
     assert!(r.terminated);
-    assert!(r.reward < -50.0, "{}", r.reward);
+    // 패배 보상 하나만 받는다. 함께 사라진 빨간 해골의 상태 점수(-3 × 2)는 돌려받는다
+    assert!((r.reward + 40.003 - 6.0).abs() < 1e-6, "{}", r.reward);
 }
 
 #[test]
@@ -657,7 +658,11 @@ fn death_costs_one_skull_and_respawns() {
     kill(&mut e);
     assert_eq!(e.outcome, Outcome::Running);
     let s = hilla(&mut e).clone();
-    assert_eq!((s.green, s.red), (4, 0), "빨간 해골부터 잃는다");
+    assert_eq!(
+        (s.green, s.red),
+        (3, 1),
+        "빨간 해골이 있어도 초록 해골을 잃는다"
+    );
     assert_eq!(s.candles_needed, 3, "사망해도 필요한 촛불 수는 그대로");
     assert_eq!(e.world.stats.lost, 1);
     assert_eq!(e.world.stats.deaths, 1);
@@ -668,7 +673,7 @@ fn death_costs_one_skull_and_respawns() {
     assert!(can(&e, ActionId::MoveLeft));
     drop_thread(&mut e, 0);
     wait(&mut e, 1);
-    assert_eq!(hilla(&mut e).green, 4, "일어난 직후에는 무적");
+    assert_eq!(hilla(&mut e).green, 3, "일어난 직후에는 무적");
 }
 
 #[test]
@@ -681,6 +686,17 @@ fn last_skull_death_is_deca_out() {
     assert_eq!(e.outcome, Outcome::DecaOut);
     let again = e.step(ActionId::MainAttack);
     assert_eq!(again.reward, 0.0, "끝난 뒤에는 진행되지 않는다");
+}
+
+/// 빨간 해골은 목숨이 아니다. 마지막 초록 해골로 싸우다 죽으면 빨간 해골이 남아도 진다.
+#[test]
+fn red_skulls_do_not_save_a_life() {
+    let mut e = quiet();
+    (hilla(&mut e).green, hilla(&mut e).red) = (1, 3);
+    kill(&mut e);
+    assert_eq!(e.outcome, Outcome::DecaOut);
+    let s = hilla(&mut e);
+    assert_eq!((s.green, s.red), (0, 3));
 }
 
 #[test]

@@ -367,10 +367,13 @@ details > * + * { margin-top: 8px !important; }
 
 /* ── 손가락 조작 ──
    엄지가 캐릭터를 가리지 않게 버튼은 전투 화면 밖에 둔다. 전투 화면은 남은 자리의 비율에 맞춰 폭이 바뀐다. */
-.pad, .actions-pad { display: none; }
+.pad, .actions-pad, .turn { display: none; }
 
 .touch {
-  --pad: clamp(118px, min(42vw, 24vh), 210px);
+  /* 페이지를 돌리면 폭과 높이가 바뀌므로 화면 단위를 직접 쓰지 않는다 */
+  --width: 100vw;
+  --height: 100dvh;
+  --pad: clamp(118px, min(var(--width) * .42, var(--height) * .24), 210px);
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
@@ -383,6 +386,20 @@ details > * + * { margin-top: 8px !important; }
   grid-template: "modes commands" auto "stage stage" minmax(0, 1fr) "bottom bottom" auto "pad actions" auto / auto auto;
   justify-content: stretch;
 }
+/* 시계 방향으로 90도 돌린 상태. 노치 여백도 함께 돈다 */
+.touch.turned {
+  --width: 100dvh;
+  --height: 100vw;
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: var(--width);
+  height: var(--height);
+  transform-origin: 0 0;
+  transform: translateX(100vw) rotate(90deg);
+  padding: max(6px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-top));
+}
+.touch .turn { display: block; }
 .touch .toolbar { display: contents; }
 .touch .spacer, .touch .dev, .touch .wide, .touch #keys, .touch #debug-setting, .touch .slot kbd, .touch #handover kbd { display: none; }
 .touch #modes { grid-area: modes; justify-self: start; align-self: start; }
@@ -469,28 +486,25 @@ details > * + * { margin-top: 8px !important; }
 .touch.watching .pad, .touch.watching .actions-pad, .touch.watching .slots { display: none; }
 
 .touch .overlay { position: fixed; z-index: 5; }
-.touch .card { width: min(640px, 96vw); max-height: 94dvh; padding: 14px 16px; }
+.touch .card { width: min(640px, var(--width) * .96); max-height: calc(var(--height) * .94); padding: 14px 16px; }
 .touch .card button { min-height: 38px; }
 .touch .card .actions { bottom: -14px; flex-wrap: wrap; }
 .touch input[type="number"] { font-size: 16px; } /* 이보다 작으면 iOS가 화면을 확대한다 */
 
 /* 휴대전화를 눕혔을 때: 버튼을 양옆에 */
-@media (min-aspect-ratio: 3/2) {
-  .touch {
-    --pad: clamp(118px, 37vh, 210px);
-    grid-template: "modes stage commands" auto "pad stage actions" minmax(0, 1fr) "pad bottom actions" auto / auto minmax(0, 1fr) auto;
-  }
-  .touch .commands { width: calc(var(--pad) * 1.12); }
-  .touch .commands button { flex: 1 1 40%; padding: 3px 4px; font-size: 12px; }
-  .touch.watching #modes, .touch.watching .commands { flex-direction: column; width: auto; }
-  .touch .commands, .touch.watching .commands { align-self: start; }
-  .touch.watching .commands button { flex: none; padding: 3px 9px; }
-  .touch.watching #modes button { margin: -1px 0 0; border-radius: 0; }
-  .touch.watching #modes { align-self: start; }
-  .touch .slots .slot { height: 34px; }
+.touch.side {
+  --pad: clamp(118px, var(--height) * .37, 210px);
+  grid-template: "modes stage commands" auto "pad stage actions" minmax(0, 1fr) "pad bottom actions" auto / auto minmax(0, 1fr) auto;
 }
-@media (min-aspect-ratio: 3/2) and (max-height: 360px) {
-  .touch .slots { gap: 3px; }
-  .touch .slots .slot { flex-basis: 36px; height: 28px; }
-  .touch .slots .slot .name { font-size: 9px; letter-spacing: -.3px; }
-}
+.touch.side .commands { width: calc(var(--pad) * 1.12); }
+.touch.side .commands button { flex: 1 1 40%; padding: 3px 4px; font-size: 12px; }
+.touch.side.watching #modes, .side.watching .commands { flex-direction: column; width: auto; }
+.touch.side .commands, .side.watching .commands { align-self: start; }
+.touch.side.watching .commands button { flex: none; padding: 3px 9px; }
+.touch.side.watching #modes button { margin: -1px 0 0; border-radius: 0; }
+.touch.side.watching #modes { align-self: start; }
+.touch.side .slots .slot { height: 34px; }
+
+.touch.side.low .slots { gap: 3px; }
+.touch.side.low .slots .slot { flex-basis: 36px; height: 28px; }
+.touch.side.low .slots .slot .name { font-size: 9px; letter-spacing: -.3px; }

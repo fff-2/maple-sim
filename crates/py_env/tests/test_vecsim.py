@@ -129,7 +129,10 @@ def test_skull_penalty_is_adjustable():
 
     (base, lost), (hard, same) = total(), total(skull_lost=-15.0)
     assert (lost == same).all() and lost.sum() > 0
-    assert np.allclose(base - hard, 7.0 * lost, atol=1e-2)
+    # 패배한 스텝에 잃은 해골은 패배 보상에 들어 있어 따로 세지 않는다
+    charged = np.rint((base - hard) / 7.0)
+    assert np.allclose(base - hard, 7.0 * charged, atol=1e-2)
+    assert charged.sum() > 0 and set(lost - charged) <= {0, 1}
     # 이 정책은 배율 1에서 모두 진다
     assert np.allclose(base - total(defeat=-100.0)[0], 60.0, atol=1e-2)
 
@@ -149,7 +152,9 @@ def test_every_death_can_cost_more():
     (base, ends), (hard, _) = total(), total(killed=-40.0)
     deaths = np.array([ends[i]["deaths"] for i in range(48)])
     assert deaths.sum() > 48
-    assert np.allclose(base - hard, 40.0 * deaths, atol=1e-2)
+    charged = np.rint((base - hard) / 40.0)
+    assert np.allclose(base - hard, 40.0 * charged, atol=1e-2)
+    assert set(deaths - charged) == {0, 1}  # HP로 진 전투의 마지막 사망은 패배 보상에 들어 있다
 
 
 def test_few_skulls_start_hurt_against_a_nearly_full_boss():

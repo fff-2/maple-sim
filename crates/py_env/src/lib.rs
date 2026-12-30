@@ -112,7 +112,7 @@ struct AltarPractice {
 
 impl AltarPractice {
     /// 촛불이 이만큼 모자란 상태에서 실에 맞아도 지지 않으려면 필요한 해골 수
-    const MIN_SKULLS: [u32; 4] = [1, 2, 3, 5];
+    const MIN_SKULLS: [u32; 4] = [2, 2, 3, 5];
 
     fn new(chance: f64, level: u32) -> PyResult<Self> {
         if !(0.0..=1.0).contains(&chance) || level as usize >= Self::MIN_SKULLS.len() {

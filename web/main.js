@@ -15,6 +15,7 @@ const CUT_KEY = 'cooldown-cut';
 const CUT_PRESETS = [[0, 0], [5, 2], [6, 5]];
 const DEFAULT_CUT = [6, 5];
 const AUTO_ORDER_KEY = 'auto-order';
+const FACING_KEY = 'facing';
 const MODE_NAMES = { manual: '직접 플레이', ai: '학습된 AI', bot: '규칙 기반 봇' };
 /** 학습된 AI의 신경망 가중치 */
 const AI_FILE = './ai/basic.bin';
@@ -76,6 +77,8 @@ function start(Sim, Renderer) {
     settingsOpen: false,
     /** 손가락으로 조작하는 화면인지 */
     touch: coarse.matches,
+    /** 회전 버튼으로 고른 방향. 고르지 않았으면 `null`이고 기기를 따른다 */
+    facing: ['landscape', 'portrait'].find((f) => f === saved(FACING_KEY)) ?? null,
     debug: false,
     usedModes: new Set(),
     snap: null,
@@ -150,8 +153,32 @@ function start(Sim, Renderer) {
     input.clear();
     if (on) setDebug(false);
     view?.hud.setTouch(on, sim.full_cooldowns());
+    layout();
+  }
+
+  /** 고른 방향이 기기의 방향과 다르면 페이지를 돌린다. 나중에 기기를 돌려 방향이 같아지면 저절로 풀린다. */
+  function layout() {
+    const device = innerWidth > innerHeight ? 'landscape' : 'portrait';
+    const turned = state.touch && state.facing !== null && state.facing !== device;
+    const [w, h] = turned ? [innerHeight, innerWidth] : [innerWidth, innerHeight];
+    const { classList } = document.body;
+    if (classList.contains('turned') !== turned) input.clear();
+    classList.toggle('turned', turned);
+    classList.toggle('side', state.touch && w / h >= 1.5);
+    classList.toggle('low', h <= 360);
     dirty = true;
   }
+
+  function turnScreen() {
+    const wide = (innerWidth > innerHeight) !== document.body.classList.contains('turned');
+    state.facing = wide ? 'portrait' : 'landscape';
+    save(FACING_KEY, state.facing);
+    layout();
+    if (document.fullscreenElement) lockOrientation();
+  }
+
+  /** 전체 화면에서는 기기의 방향을 직접 정할 수 있다. 안 되는 기기에서는 `layout`이 페이지를 돌린다. */
+  const lockOrientation = () => screen.orientation?.lock?.(state.facing ?? 'landscape').catch(() => {});
 
   async function toggleFullscreen() {
     try {
@@ -159,7 +186,7 @@ function start(Sim, Renderer) {
         await document.exitFullscreen();
       } else {
         await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
-        await screen.orientation?.lock?.('landscape');
+        await lockOrientation();
       }
     } catch { /* 화면을 돌리거나 채울 수 없는 기기 */ }
   }
@@ -499,6 +526,8 @@ function start(Sim, Renderer) {
   $('result-restart').addEventListener('click', restart);
 
   $('fullscreen').addEventListener('click', toggleFullscreen);
+  for (const button of document.querySelectorAll('.turn')) button.addEventListener('click', turnScreen);
+  window.addEventListener('resize', layout);
   document.addEventListener('fullscreenchange', () => {
     $('fullscreen').textContent = document.fullscreenElement ? '창으로' : '전체 화면';
   });

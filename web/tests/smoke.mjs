@@ -676,14 +676,52 @@ async function mobile() {
       if (shots) await phone.screenshot({ path: join(shots, `mobile_${width}x${height}_${job}.png`) });
     }
     if (name === '가로' || name === '세로') await fingers(phone, context, name);
+    if (!name.includes('태블릿')) await turning(phone, context, name, inside);
     await context.close();
   }
 }
 
-async function fingers(phone, context, name) {
+/** 회전 버튼은 기기를 돌리지 않아도 가로와 세로를 바꾼다. */
+async function turning(phone, context, name, inside) {
+  const { width, height } = phone.viewportSize();
+  const look = () => phone.evaluate(() => {
+    const game = document.getElementById('game');
+    const box = (e) => e.getBoundingClientRect();
+    const g = box(game);
+    const covers = [...document.querySelectorAll('.pad, .actions-pad .slot, .slots .slot')].map(box)
+      .some((r) => r.left < g.right - 1 && r.right > g.left + 1 && r.top < g.bottom - 1 && r.bottom > g.top + 1);
+    const { classList: c, clientWidth: w, clientHeight: h } = document.body;
+    return { turned: c.contains('turned'), wide: w > h, covers, game: [game.clientWidth, game.clientHeight] };
+  });
+  const parts = '.pad, .slot, .bar, #game, #modes button, .commands button';
+  await phone.tap('.commands .turn');
+  await wait(80);
+  let now = await look();
+  check(`${name}: 회전하면 가로와 세로가 바뀐다`, now.turned && now.wide === (width < height) && !now.covers && await inside(parts), now);
+  if (shots) await phone.screenshot({ path: join(shots, `mobile_${width}x${height}_turned.png`) });
+  await phone.tap('#open-settings');
+  check(`${name}: 회전한 채 설정이 다 보인다`, await inside('#settings .card, #start, #settings .turn'));
+  await phone.tap('#start');
+  if (name === '가로' || name === '세로') await fingers(phone, context, `${name} 회전`, true);
+
+  // 기기를 실제로 돌리면 두 번 돌지 않는다
+  await phone.setViewportSize({ width: height, height: width });
+  await wait(80);
+  now = await look();
+  check(`${name}: 기기를 같은 쪽으로 돌리면 풀린다`, !now.turned && await inside(parts), now);
+  await phone.setViewportSize({ width, height });
+  await wait(80);
+  await phone.tap('.commands .turn');
+  await wait(80);
+  now = await look();
+  check(`${name}: 다시 누르면 돌아온다`, !now.turned && now.wide === (width > height) && await inside(parts), now);
+}
+
+async function fingers(phone, context, name, turned = false) {
   await phone.tap('#pause');
   const cdp = await context.newCDPSession(phone);
-  const center = (selector, dx = 0, dy = 0) => phone.evaluate(([s, x, y]) => {
+  // 돌려 놓은 페이지의 오른쪽은 기기의 아래쪽이다
+  const center = (selector, x = 0, y = 0, [dx, dy] = turned ? [-y, x] : [x, y]) => phone.evaluate(([s, x, y]) => {
     const r = document.querySelector(s).getBoundingClientRect();
     return { x: r.left + r.width * (0.5 + x), y: r.top + r.height * (0.5 + y) };
   }, [selector, dx, dy]);
@@ -698,8 +736,8 @@ async function fingers(phone, context, name) {
   let s = await go(20);
   check(`${name}: 패드로 걷는다`, s.player.x > from.player.x + 20, s.player.x - from.player.x);
   await touch('touchMove', left);
-  const turned = await go(20);
-  check(`${name}: 떼지 않고 반대로 돌아선다`, turned.player.x < s.player.x && turned.player.facing === -1);
+  const back = await go(20);
+  check(`${name}: 떼지 않고 반대로 돌아선다`, back.player.x < s.player.x && back.player.facing === -1);
   await touch('touchStart', left, attack);
   s = await go(6);
   check(`${name}: 움직이며 공격한다`, s.player.act !== null);
