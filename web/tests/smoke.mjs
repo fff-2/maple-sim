@@ -751,7 +751,7 @@ async function watchAi() {
   await key.press('p');
   const info = () => page.evaluate(() => [JSON.parse(__viewer.sim.class_json()).id, __viewer.sim.damage_mult()]);
   // 고른 배율 그대로 싸운다. 배우지 않은 직업이면 기본 캐릭터로 바꾼다
-  for (const mult of ['1', '1.2', '2']) {
+  for (const mult of ['1', '1.1', '1.2', '2']) {
     await page.click('#open-settings');
     await page.click('#jobs button[value="adele"]');
     await page.click(`#mult-presets button[value="${mult}"]`);

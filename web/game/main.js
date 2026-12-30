@@ -14,7 +14,7 @@ const RESTART_CONFIRM_MS = 2000;
 const NOTICE_MS = 2500;
 const PLACE_TOLD_MS = 4500;
 const MULT_KEY = 'damage-mult';
-const MULT_PRESETS = [1, 1.2, 1.5, 2, 3];
+const MULT_PRESETS = [1, 1.1, 1.2, 1.5, 2, 3];
 /** 처음 온 사람의 데미지 배율 */
 const DEFAULT_MULT = 1.5;
 /** AI가 잘 싸우는 가장 낮은 데미지 배율. 이보다 낮아도 그대로 싸우고, 자주 진다고 알려 주기만 한다. */
