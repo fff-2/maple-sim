@@ -436,8 +436,10 @@ export class Renderer {
     }
     const effect = (type) => def.effects?.find((e) => e.type === type);
     if (effect('blink') && p.float_left === 0) this.addFx('blink', 30, { p: old, x0: old.x, y0: old.y, x: p.x, y: p.y });
-    if (effect('dash')?.speed < 0) {
-      this.addFx('feather', 46, { x: old.x, y: p.y, dir: Math.sign(p.dash_vx) || -p.facing, far: (Math.abs(effect('dash').speed) * effect('dash').frames) / 60 });
+    if (effect('teleport')) {
+      this.addFx('feather', 40, { p: old, x0: old.x, y0: old.y, x: p.x, y: p.y });
+      this.trail = []; // 지나오지 않은 길에 잔상이 남지 않게 한다
+      if (p.grounded) this.landedAt = this.f; // 무릎을 굽히며 나타난다
     }
     if (effect('cleanse')) {
       this.cleansed = { id: def.id, f: this.f };
@@ -888,6 +890,7 @@ export class Renderer {
           drawBlink(this, e, f - e.born);
           break;
         case 'feather':
+          playerFigure(this, e.p, e.x0, sy(e.y0), 0.6 * clamp(1 - t * 3.2));
           drawFeathers(this, e, f - e.born);
           break;
         case 'freed':

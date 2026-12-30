@@ -64,6 +64,7 @@ function perkRows(e, classDef) {
     case 'cleanse': return [['면역', seconds(e.frames)]];
     case 'summon_swords': return [['검', `${e.count}자루, ${seconds(e.life)} 동안`]];
     case 'dash': return [['거리', `${Math.round((Math.abs(e.speed) * e.frames) / TICK_HZ)}px`]];
+    case 'teleport': return [['거리', `${Math.abs(e.distance)}px`]];
     case 'blink': return [['떠 있는 시간', `최대 ${seconds(e.float)}`]];
     default: return [];
   }

@@ -206,7 +206,7 @@ const ADELE = {
     ] },
     { name: '피할 때', text: [
       '디바이드를 쓰는 동안 걸을 수는 없지만 [air_jump]와 [glint]는 함께 나갑니다. 볼트는 점프한 뒤 공중에서 점프를 한 번 더 누르면 나갑니다. 디바이드는 멀리까지 닿으니 보스에게서 조금 떨어져도 됩니다. 보스를 지나쳤으면 보스 쪽 방향키를 눌러 돌아섭니다.',
-      '급하면 [feather]로 디바이드를 끊고 뒤로 빠집니다. 피할 자리가 없으면 맞기 직전에 [dike]를 누릅니다.',
+      '급하면 [feather]로 디바이드를 끊고 뒤로 순간이동합니다. 피할 자리가 없으면 맞기 직전에 [dike]를 누릅니다.',
     ] },
     { name: '묶이거나 죽었을 때', text: [
       '속박에 묶이면 다이크는 나가지 않습니다. [will_of_erda]로 풀고, 쿨타임이면 [lef_will]를 씁니다. 붉은 실에 맞은 경직은 둘 다 풀지 못합니다.',
@@ -226,10 +226,10 @@ const ADELE = {
     },
     {
       id: 'feather', group: 'move', skill: 'feather', wide: true,
-      how: ['보스 앞에서 급히 빠질 때 씁니다.'],
+      how: ['보스 앞에서 급히 빠질 때 씁니다.', '뒤에 벽이 있으면 벽 앞까지만 갑니다.'],
       ...facing(1100, 900),
       plays: { use: [{ at: 0, skill: 'divide' }, { at: 12, skill: 'feather' }] },
-      stages: (cls) => fill(90, cast(12, '디바이드'), strike(motion(find(cls, 'feather')), '뒤로')),
+      stages: (cls) => fill(90, cast(12, '디바이드'), strike(motion(find(cls, 'feather')), '페더')),
     },
     {
       id: 'blink', group: 'move', skill: 'blink', wide: true,

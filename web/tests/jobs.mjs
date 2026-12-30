@@ -178,7 +178,8 @@ for (const job of JOBS) {
   const pushed = (r) => Math.abs(r.xs.at(-1) - r.xs[0]) > 50;
   check('의지: 에르다는 낫에도 밀리지 않고 레프는 밀린다', !pushed(erda.use) && pushed(lef.use) && erda.use.hits[1] === SWING_HIT, `${show(erda.use)} / ${show(lef.use)}`);
   check('노빌리티: 보호막이 생겨 덜 잃는다', nobility.use.shield > 0 && nobility.use.lost < erda.plain.lost, `${show(nobility.use)} / ${show(erda.plain)}`);
-  check('페더: 뒤로 빠진다', feather.use.xs.at(-1) < feather.use.xs[0] - 300, show(feather.use));
+  const jumps = feather.use.xs.slice(1).map((x, i) => feather.use.xs[i] - x);
+  check('페더: 한 번에 뒤로 옮겨 간다', Math.max(...jumps) > 400 && jumps.filter((d) => d > 1).length === 1, show(feather.use));
   check('블링크: 공중에 떠 있다', blink.use.float > 100 && blink.use.sources.length > 0, show(blink.use));
   check('블링크: 땅에서는 자리가 바뀐다', blink.plain.ymax === 0 && Math.abs(blink.plain.xs.at(-1) - blink.plain.xs[0]) > 200, show(blink.plain));
   for (const id of ['burst', 'semi_burst']) {

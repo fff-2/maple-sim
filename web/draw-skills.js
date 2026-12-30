@@ -1464,21 +1464,32 @@ export function drawBlink(r, { x0, y0, x, y }, age) {
   ctx.restore();
 }
 
-/** 페더: 지나온 길에 남아 흩날리는 깃털 */
-export function drawFeathers(r, { x, y, dir, far }, age) {
+/** 페더: 떠난 자리에서는 깃털이 터지고, 나타난 자리에는 모여든다. 그 사이는 지나지 않으므로 비워 둔다. */
+export function drawFeathers(r, { x0, y0, x, y }, age) {
   const { ctx } = r;
+  const dir = Math.sign(x - x0) || 1;
+  const t = clamp(age / 40);
+  const go = easeOut(clamp((age + 1) / 8));
   ctx.save();
-  const go = easeOut(clamp(age / 5));
-  stamp(r, sprite('feather'), x + dir * 40 * go, sy(y + 44), 110, 33, dir > 0 ? 0 : Math.PI, (1 - clamp(age / 12)) * 0.7);
-  for (let k = 0; k < 15; k++) {
-    const at = (k / 14) * 18; // 몸이 지나간 때
-    const t = clamp((age - at) / 26);
-    if (age < at) break;
-    const spin = Math.sin(age * 0.13 + k * 2.1);
-    const px = clamp(x + dir * far * (k / 14), 10, r.arenaW - 10) + spin * 9;
-    const py = sy(y + 16 + hash(k + 2) * 62) + t * t * 30 - Math.sin(t * Math.PI) * 14;
-    const l = 40 + 20 * hash(k + 8);
-    stamp(r, sprite('feather', k % 3 ? 'ether' : 'spirit'), px, py, l, l * 0.3, (dir > 0 ? Math.PI : 0) + spin * 0.55 - 0.25, clamp((1 - t) * 1.6) * 0.95);
+  // 떠난 자리: 바깥으로 튀었다가 가라앉는다
+  for (let k = 0; k < 16; k++) {
+    const q = (k / 16) * TAU + hash(k) * 0.5;
+    const far = (26 + 46 * hash(k + 3)) * easeOut(clamp((age + 2) / 16));
+    const l = 34 + 22 * hash(k + 8);
+    const sway = Math.sin(age * 0.14 + k * 2.1);
+    stamp(r, sprite('feather', k % 3 ? 'ether' : 'spirit'), x0 + Math.cos(q) * far + sway * 6, sy(y0 + 36) + Math.sin(q) * far * 0.9 + t * t * 46, l, l * 0.3, q + sway * 0.4, clamp((1 - t) * 1.7) * 0.95);
   }
+  // 나타난 자리: 뒤쪽에서 몸으로 모여든다
+  for (let k = 0; k < 10; k++) {
+    const u = easeOut(clamp((age + 1 - k * 0.5) / 13));
+    const q = (hash(k + 20) - 0.5) * 2.4 + (dir > 0 ? 0 : Math.PI);
+    const far = (72 + 30 * hash(k + 5)) * (1 - u) + 14;
+    stamp(r, sprite('feather', k % 2 ? 'ether' : 'spirit'), x + Math.cos(q) * far, sy(y + 38) + Math.sin(q) * far, 46, 13, q, Math.sin(u * Math.PI) * 0.95);
+  }
+  ctx.globalCompositeOperation = 'lighter';
+  const a = clamp(1 - age / 16);
+  r.ellipse(x0, sy(y0 + 36), 26 * (1 - go), 48, ETHER, 2.5, a);
+  r.ellipse(x, sy(y + 36), 12 + 26 * go, 26 + 24 * go, '#e4f7ff', 3.5 * a + 0.5, a * go);
+  stamp(r, sprite('flare'), x, sy(y + 36), 130 * go, 130 * go, 0.3, a * a * go * 0.8);
   ctx.restore();
 }
