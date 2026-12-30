@@ -604,13 +604,13 @@ async function altarKey() {
 }
 
 async function watchAi() {
-  // 배운 조건(기본 캐릭터, 3배)과 다른 설정에서 눌러도 그 조건의 새 전투로 시작한다
+  // 배운 조건(기본 캐릭터, 1.5배)과 다른 설정에서 눌러도 그 조건의 새 전투로 시작한다
   await page.click('#open-settings');
   const kept = await page.evaluate(() => [localStorage.getItem('class'), localStorage.getItem('damage-mult')]);
   await page.click('#watch-ai');
   await page.waitForFunction("__viewer.state.mode === 'ai' && __viewer.state.started");
   const info = () => page.evaluate(() => [JSON.parse(__viewer.sim.class_json()).id, __viewer.sim.damage_mult()]);
-  check('AI는 배운 조건으로 싸운다', String(await info()) === 'basic,3' && !await page.isVisible('#settings'), await info());
+  check('AI는 배운 조건으로 싸운다', String(await info()) === 'basic,1.5' && !await page.isVisible('#settings'), await info());
   check('AI를 봐도 내 설정은 그대로 저장돼 있다', String(kept) === String(await page.evaluate(() => [localStorage.getItem('class'), localStorage.getItem('damage-mult')])));
   await key.press('p');
   const clears = await page.evaluate(() => {
@@ -627,7 +627,7 @@ async function watchAi() {
     }
     return n;
   });
-  check('AI가 여러 판을 클리어한다', clears >= 4, `10판 중 ${clears}판`);
+  check('AI가 여러 판을 클리어한다', clears >= 8, `10판 중 ${clears}판`);
   await fresh();
   const s = await step(1800);
   await shot('ai');
