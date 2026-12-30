@@ -151,7 +151,10 @@ fn basic_dash_moves_and_guard_blocks_damage() {
         e.step(ActionId::Idle);
     }
     assert!((e.world.player.x - x).abs() > 200.0);
-    assert!(e.action_mask()[ActionId::Dash as usize]);
+    assert!(
+        !e.action_mask()[ActionId::Dash as usize],
+        "동작이 끝나도 잠시 쉰다"
+    );
 
     // 공격 도중에도 바로 켜지고, 켜져 있는 동안 HP가 줄지 않는다
     e.step(ActionId::MainAttack);
