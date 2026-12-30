@@ -642,6 +642,126 @@ async function watchAi() {
   check('배우지 않은 직업을 고르면 직접 플레이로 돌아온다', await page.evaluate(() => __viewer.state.mode) === 'manual');
 }
 
+/** 손가락 조작: 크기마다 배치를 보고, 여러 손가락으로 움직이며 때려 본다. */
+async function mobile() {
+  const sizes = { 가로: [844, 390], '가로 (주소창)': [780, 330], '작은 가로': [667, 375], 세로: [390, 844], '세로 (주소창)': [360, 640], 태블릿: [1024, 768] };
+  for (const [name, [width, height]] of Object.entries(sizes)) {
+    const context = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
+    const phone = await context.newPage();
+    phone.on('pageerror', (e) => errors.push(e.message));
+    phone.on('console', (m) => ['error', 'warning'].includes(m.type()) && errors.push(m.text()));
+    await phone.goto(`${url}?seed=7`);
+    await phone.waitForFunction('window.__viewer');
+    const inside = (selector) => phone.evaluate((s) => {
+      const shown = [...document.querySelectorAll(s)].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+      return shown.length > 0 && shown.every((r) => r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5);
+    }, selector);
+    check(`${name}: 시작 화면이 다 보인다`, await inside('#settings .card, #start, #watch-ai'));
+    for (const job of ['adele', 'basic']) {
+      if (await phone.isVisible('#open-settings') && !await phone.isVisible('#settings')) await phone.tap('#open-settings');
+      await phone.tap(`#jobs button[value="${job}"]`);
+      await phone.tap('#start');
+      await wait(80);
+      const layout = await phone.evaluate(() => {
+        const box = (e) => e.getBoundingClientRect();
+        const game = box(document.getElementById('game'));
+        const controls = [...document.querySelectorAll('.pad, .actions-pad .slot, .slots .slot')].map(box);
+        const covers = controls.some((r) => r.left < game.right - 1 && r.right > game.left + 1 && r.top < game.bottom - 1 && r.bottom > game.top + 1);
+        const main = [...document.querySelectorAll('.actions-pad .slot')].map((e) => box(e).width);
+        return { covers, smallest: Math.min(...main), width: game.width, height: game.height };
+      });
+      const fits = await inside('.pad, .slot, .bar, #game, #modes button, .commands button');
+      const ratio = layout.width / layout.height;
+      check(`${name} ${job}: 버튼이 화면 안에 있고 전투를 가리지 않는다`, fits && !layout.covers && layout.smallest >= 40 && ratio > 1.16 && ratio < 2.34, layout);
+      if (shots) await phone.screenshot({ path: join(shots, `mobile_${width}x${height}_${job}.png`) });
+    }
+    if (name === '가로' || name === '세로') await fingers(phone, context, name);
+    await context.close();
+  }
+}
+
+async function fingers(phone, context, name) {
+  await phone.tap('#pause');
+  const cdp = await context.newCDPSession(phone);
+  const center = (selector, dx = 0, dy = 0) => phone.evaluate(([s, x, y]) => {
+    const r = document.querySelector(s).getBoundingClientRect();
+    return { x: r.left + r.width * (0.5 + x), y: r.top + r.height * (0.5 + y) };
+  }, [selector, dx, dy]);
+  const touch = (type, ...points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((p, id) => ({ ...p, id })) });
+  const go = (n) => phone.evaluate((k) => { __viewer.step(k); return __viewer.state.snap; }, n);
+  const begin = () => phone.evaluate(() => { __viewer.reset(7); __viewer.step(2); return __viewer.state.snap; });
+
+  let from = await begin();
+  const [right, left, up] = [await center('#pad', 0.35), await center('#pad', -0.35), await center('#pad', 0, -0.35)];
+  const attack = await center('.slot[data-id="attack"]');
+  await touch('touchStart', right);
+  let s = await go(20);
+  check(`${name}: 패드로 걷는다`, s.player.x > from.player.x + 20, s.player.x - from.player.x);
+  await touch('touchMove', left);
+  const turned = await go(20);
+  check(`${name}: 떼지 않고 반대로 돌아선다`, turned.player.x < s.player.x && turned.player.facing === -1);
+  await touch('touchStart', left, attack);
+  s = await go(6);
+  check(`${name}: 움직이며 공격한다`, s.player.act !== null);
+  await touch('touchEnd');
+  await go(40);
+  check(`${name}: 떼면 멈춘다`, (await go(5)).player.act === null && (await go(5)).player.vx === 0);
+
+  from = await begin();
+  const jump = await center('.slot[data-id="jump"]');
+  await touch('touchStart', jump);
+  s = await go(12);
+  check(`${name}: 점프 버튼`, s.player.y > 10, s.player.y);
+  await touch('touchEnd');
+  const single = s.player.vy;
+  await go(1);
+  await touch('touchStart', up);
+  await touch('touchStart', up, jump);
+  s = await go(2);
+  check(`${name}: 위 + 점프로 윗점프`, s.player.vy > single, [single, s.player.vy]);
+  await touch('touchEnd');
+
+  // 관전하면 버튼을 치우고 전투를 키운다
+  const area = () => phone.evaluate(() => { const r = document.getElementById('game').getBoundingClientRect(); return r.width * r.height; });
+  const before = await area();
+  await phone.tap('#handover');
+  await wait(100);
+  check(`${name}: AI에게 넘기면 전투가 커진다`, await phone.evaluate(() => __viewer.state.mode) === 'ai' && !await phone.isVisible('#pad') && await area() >= before);
+  if (shots) await phone.screenshot({ path: join(shots, `mobile_${name}_watch.png`) });
+  await phone.tap('#handover');
+  check(`${name}: 다시 넘겨받는다`, await phone.evaluate(() => __viewer.state.mode) === 'manual' && await phone.isVisible('#pad'));
+}
+
+/** 싸우던 상황을 그대로 AI와 주고받는다. */
+async function handover() {
+  await page.click('#mode-manual');
+  await fresh();
+  await page.evaluate(() => __viewer.sim.set_damage_mult(1));
+  check('배우지 않은 직업에서는 교대 버튼이 없다', !await page.isVisible('#handover'));
+  await page.click('#open-settings');
+  await page.click('#jobs button[value="basic"]');
+  await page.click('#mult-presets button[value="1"]');
+  await page.click('#start');
+  await page.waitForSelector('#handover');
+  await key.press('p');
+  const mine = await step(300);
+  await page.click('#mode-ai');
+  let s = await snap();
+  check('배율이 달라도 싸우던 전투를 그대로 넘긴다', s.frame === mine.frame && s.boss.hp === mine.boss.hp && await page.evaluate(() => __viewer.sim.damage_mult()) === 1);
+  check('넘겼다고 알린다', (await page.innerText('#notice')).includes('이 상황에서 이어서'));
+  await shot('handover');
+  await key.press('Digit0');
+  await wait(100);
+  s = await snap();
+  check('키로 넘겨받으면 바로 이어진다', await page.evaluate(() => `${__viewer.state.mode},${__viewer.state.paused}`) === 'manual,false' && s.frame >= mine.frame && s.frame < mine.frame + 60, s.frame - mine.frame);
+  await key.press('p');
+  await page.click('#open-settings');
+  check('설정을 여는 동안에는 숨긴다', !await page.isVisible('#handover'));
+  await page.click('#jobs button[value="adele"]');
+  await page.click('#start');
+  await key.press('p');
+}
+
 async function modesAndButtons() {
   await fresh();
   await page.evaluate(() => { sent.length = 0; });
@@ -782,7 +902,7 @@ async function result() {
 }
 
 try {
-  const parts = [readyKeys, realTime, movementKeys, skillKeys, attackHeld, hudStates, settings, altarKey, modesAndButtons, situations, drawTime, damageMult, result, basicClass, watchAi];
+  const parts = [readyKeys, realTime, movementKeys, skillKeys, attackHeld, hudStates, settings, altarKey, modesAndButtons, situations, drawTime, damageMult, result, basicClass, handover, mobile, watchAi];
   await loading();
   if (only && !only.includes('realTime')) {
     // 뒤쪽 점검은 전투가 시작되어 멈춰 있는 상태를 전제로 한다

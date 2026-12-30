@@ -11,6 +11,7 @@ const MOVES = [
   { id: 'interact', label: '제단 해제', code: 'KeyN', type: 'hold' },
 ];
 const COMMANDS = [
+  { id: 'handover', label: 'AI와 교대', code: 'Digit0', type: 'command' },
   { id: 'pause', label: '일시정지', code: 'KeyP', type: 'command' },
   { id: 'restart', label: '시작 / 다시 시작', code: 'Enter', type: 'command' },
   { id: 'debug', label: '개발자 정보', code: 'Backquote', type: 'command' },
@@ -30,6 +31,7 @@ const LAYOUTS = {
     storage: 'boss-sim.keys.basic',
     keys: { attack: 'KeyR', dash: 'ShiftLeft', guard: 'KeyE' },
     slots: [['attack', 'dash', 'guard']],
+    touch: ['attack', 'dash', 'guard'],
     help: [[['up', 'jump'], '윗점프'], [['dash'], '대시'], [['guard'], '무적']],
   },
   adele: {
@@ -44,6 +46,7 @@ const LAYOUTS = {
       aura_weapon: 'KeyU', overdrive: 'KeyI', blessing: 'KeyO', race_of_god: 'KeyH', nobility: 'KeyJ', body_of_steel: 'KeyK',
       will_of_erda: 'KeyL', lef_will: 'Semicolon',
     },
+    touch: ['divide', 'glint', 'dike'],
     // 극딜 시퀀스가 켜 주는 버프는 칸을 두지 않는다. 키로는 따로 쓸 수 있다.
     slots: [
       ['divide', 'burst', 'semi_burst', 'order', 'gathering', 'bloom', 'territory', 'marker', 'storm', 'infinite', 'ruin', 'restore'],
@@ -65,6 +68,7 @@ function plainLayout({ id, skills, auto_rules: rules }) {
     storage: `boss-sim.keys.${id}`,
     keys: Object.fromEntries(own.map((s, i) => [s, SPARE_KEYS[i]])),
     slots: [own.slice(0, 12)],
+    touch: own.slice(0, 3),
   };
 }
 
@@ -80,6 +84,8 @@ export function layoutFor(classDef) {
     upJump,
     storage: own.storage,
     slots: own.slots,
+    /** 손가락 조작에서 오른쪽에 크게 놓을 스킬. 첫 번째가 가장 크다. 나머지는 화면 아래의 칸에 남는다. */
+    touch: own.touch,
     names: own.names ?? {},
     bindings: [...MOVES.filter((b) => b.id !== 'up' || upJump), ...skills, ...COMMANDS],
     /** 시작 화면의 조작 안내: [함께 누를 키들, 설명] */

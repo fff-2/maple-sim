@@ -1,8 +1,13 @@
 // 월드 렌더러: 스냅샷을 읽어 그리기만 한다. 판정은 모두 sim_core에 있다.
 // 이미지는 쓰지 않고, 모든 그림을 캔버스 도형으로 직접 만든다.
 
+/** 보이는 폭의 기본값. 캔버스의 비율이 다르면 높이는 그대로 두고 폭만 바꾼다. */
 const VIEW_W = 1366;
 const VIEW_H = 768;
+/** 이보다 좁으면 공격과 실이 화면 밖에서 온다 */
+const MIN_VIEW_W = 900;
+/** 손가락으로 쓰는 기기는 화소가 촘촘해 그대로 그리면 느리다 */
+const TOUCH_PIXEL_RATIO = 2;
 const FLOOR = 690; // 월드 y = 0의 화면 높이
 const TAU = Math.PI * 2;
 const FONT = `Pretendard, "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif`;
@@ -334,12 +339,12 @@ function paintNear(ctx, w) {
   ctx.fillRect(0, FLOOR, w, 2);
 }
 
-function paintVignette(ctx) {
-  const v = ctx.createRadialGradient(VIEW_W / 2, 410, 420, VIEW_W / 2, 410, 880);
+function paintVignette(ctx, w) {
+  const v = ctx.createRadialGradient(w / 2, 410, 420, w / 2, 410, 880);
   v.addColorStop(0, 'rgba(0,0,0,0)');
   v.addColorStop(1, 'rgba(0,0,0,.6)');
   ctx.fillStyle = v;
-  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  ctx.fillRect(0, 0, w, VIEW_H);
 }
 
 /** 배경 층: 카메라가 움직인 거리의 몇 배로 움직이는지 */
@@ -372,6 +377,7 @@ export class Renderer {
     this.sources = sources ?? [];
     this.look = LOOKS[this.cls.id] ?? LOOKS.basic;
     this.arenaW = this.boss.arena_width;
+    this.viewW = VIEW_W;
     this.cam = { x: 0, y: 0 };
     // 데미지 종류 → 그 데미지를 내는 스킬 id (그림을 고르는 데 쓴다)
     this.srcSkill = this.sources.map(
@@ -433,11 +439,11 @@ export class Renderer {
 
   /** 화면에 보이는 월드 구간 */
   get left() { return this.cam.x; }
-  get right() { return this.cam.x + VIEW_W; }
+  get right() { return this.cam.x + this.viewW; }
 
   /** 플레이어를 부드럽게 따라간다. 지난 프레임 수로만 계산해 배속과 무관하게 같은 화면이 나온다. */
   moveCamera(p, frames) {
-    const x = clamp(p.x - VIEW_W / 2, 0, Math.max(0, this.arenaW - VIEW_W));
+    const x = clamp(p.x - this.viewW / 2, 0, Math.max(0, this.arenaW - this.viewW));
     const y = Math.max(0, p.y + 150 - FLOOR); // 위로 벗어날 때만 올라간다
     const t = frames === null || Math.abs(x - this.cam.x) > 600 ? 1 : 1 - 0.86 ** frames;
     this.cam.x = mix(this.cam.x, x, t);
@@ -446,7 +452,8 @@ export class Renderer {
 
   resize() {
     const c = this.canvas;
-    const dpr = window.devicePixelRatio || 1;
+    const limit = matchMedia('(pointer: coarse)').matches ? TOUCH_PIXEL_RATIO : Infinity;
+    const dpr = Math.min(window.devicePixelRatio || 1, limit);
     const w = Math.max(1, Math.round((c.clientWidth || VIEW_W) * dpr));
     const h = Math.max(1, Math.round((c.clientHeight || VIEW_H) * dpr));
     const key = `${w}x${h}`;
@@ -454,21 +461,27 @@ export class Renderer {
     this.size = key;
     c.width = w;
     c.height = h;
-    this.k = Math.min(w / VIEW_W, h / VIEW_H);
-    this.ox = (w - VIEW_W * this.k) / 2;
+    const fit = (w / h) * VIEW_H;
+    // 반올림 때문에 1~2px 다른 것은 기본 비율로 본다
+    const viewW = Math.abs(fit - VIEW_W) < 4 ? VIEW_W : clamp(fit, MIN_VIEW_W, Math.max(MIN_VIEW_W, this.arenaW));
+    // 멈춰 있을 때 화면을 돌려도 보던 곳이 가운데에 남게 한다
+    this.cam.x = clamp(this.cam.x + (this.viewW - viewW) / 2, 0, Math.max(0, this.arenaW - viewW));
+    this.viewW = viewW;
+    this.k = Math.min(w / viewW, h / VIEW_H);
+    this.ox = (w - viewW * this.k) / 2;
     this.oy = (h - VIEW_H * this.k) / 2;
     this.layers = LAYERS.map(({ paint, speed, vertical }) => {
-      const width = VIEW_W + Math.max(0, this.arenaW - VIEW_W) * speed;
+      const width = viewW + Math.max(0, this.arenaW - viewW) * speed;
       const img = makeCanvas(width * this.k, VIEW_H * this.k);
       const b = img.getContext('2d');
       b.scale(this.k, this.k);
       paint(b, width);
       return { img, speed, vertical };
     });
-    this.vignette = makeCanvas(VIEW_W * this.k, VIEW_H * this.k);
+    this.vignette = makeCanvas(viewW * this.k, VIEW_H * this.k);
     const v = this.vignette.getContext('2d');
     v.scale(this.k, this.k);
-    paintVignette(v);
+    paintVignette(v, viewW);
   }
 
   draw(snap, { debug = false, boxes = null, events = null } = {}) {
@@ -487,7 +500,7 @@ export class Renderer {
     const ox = Math.round(this.ox);
     const oy = Math.round(this.oy);
     ctx.beginPath();
-    ctx.rect(ox, oy, Math.ceil(VIEW_W * this.k), Math.ceil(VIEW_H * this.k));
+    ctx.rect(ox, oy, Math.ceil(this.viewW * this.k), Math.ceil(VIEW_H * this.k));
     ctx.clip();
     // 정수 픽셀로만 움직여 배경이 흐려지거나 떨리지 않게 한다
     const shift = (v) => Math.round(v * this.k);
@@ -2300,8 +2313,8 @@ export class Renderer {
     const t = age / life;
     ctx.globalAlpha = 0.35 * (1 - t);
     ctx.fillStyle = '#2a0209';
-    ctx.fillRect(this.left, -this.cam.y, VIEW_W, VIEW_H);
-    const cx = this.left + VIEW_W / 2;
+    ctx.fillRect(this.left, -this.cam.y, this.viewW, VIEW_H);
+    const cx = this.left + this.viewW / 2;
     const g = easeOut(clamp(age / 9));
     const a = 1 - clamp((age - 12) / (life - 12));
     const end = mix(Math.PI * 1.02, Math.PI * 1.98, g);

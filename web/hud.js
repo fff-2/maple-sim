@@ -13,6 +13,9 @@ const RESULTS = {
   timeout: ['시간 초과', '제한시간 안에 쓰러뜨리지 못했습니다.'],
 };
 
+/** 스킬이 아닌 칸의 이름 */
+const MOVE_NAMES = { jump: '점프', interact: '제단' };
+
 const $ = (id) => document.getElementById(id);
 const present = (list) => list.filter(Boolean);
 const seconds = (frames) => (frames / TICK_HZ).toFixed(1);
@@ -55,9 +58,10 @@ function definitions(list, rows) {
 /** 직업마다 새로 만든다. */
 export class Hud {
   /** @param data {classDef, bossDef, sources, actions}  actions는 sim.actions_json() */
-  constructor(data, input) {
+  constructor(data, input, touch) {
     Object.assign(this, data);
     this.input = input;
+    this.touch = touch;
     this.hpHistory = new Float64Array(RECENT_FRAMES + 1);
     setText($('boss-name'), this.bossDef.name);
     const { resource } = this.classDef;
@@ -74,9 +78,22 @@ export class Hud {
 
   /** @param fullCooldowns 스킬별 전체 쿨타임 (쿨감 설정에 따라 다르다) */
   reset(snap, fullCooldowns) {
-    for (const slot of this.slots) slot.max = Math.max(1, ...slot.needs.map((i) => fullCooldowns[i]));
+    this.#setCooldowns(fullCooldowns);
     this.hpHistory.fill(snap.boss.hp);
     setHidden($('result'), true);
+  }
+
+  /** 손가락 조작과 키보드 조작을 바꾼다. 칸의 자리와 조작 안내가 다르다. */
+  setTouch(touch, fullCooldowns) {
+    if (touch === this.touch) return;
+    this.touch = touch;
+    this.#buildSlots();
+    this.#setCooldowns(fullCooldowns);
+    this.showKeys();
+  }
+
+  #setCooldowns(full) {
+    for (const slot of this.slots) slot.max = Math.max(1, ...slot.needs.map((i) => full[i]));
   }
 
   /** DPS 계산용. 틱마다 부른다. */
@@ -88,6 +105,12 @@ export class Hud {
   showKeys() {
     const { keys, layout } = this.input;
     for (const slot of this.slots) slot.key.textContent = keyLabel(keys[slot.id]);
+    if (this.touch) {
+      const rows = ['왼쪽 패드로 이동, 아래로 엎드리기', '공중에서 점프를 한 번 더 누르면 앞으로 뜁니다'];
+      if (layout.upJump) rows.push('공중에서 위 + 점프: 위로 뜁니다');
+      $('help').replaceChildren(...rows.map((text) => element('span', '', text)));
+      return;
+    }
     $('help').replaceChildren(...layout.help.map(([ids, text]) => {
       const item = element('span');
       item.append(...ids.map((id) => element('kbd', '', keyLabel(keys[id]))), text);
@@ -163,12 +186,13 @@ export class Hud {
 
   #buildSlots() {
     const { skills } = this.classDef;
-    const { slots: rows, names } = this.input.layout;
+    const { slots, touch: main, names } = this.input.layout;
     const make = (id) => {
       const skill = skills.findIndex((s) => s.id === id);
       const def = skills[skill];
       const required = def ? def.requires.map((r) => skills.findIndex((s) => s.id === r)) : [];
       const el = element('button', 'slot');
+      el.dataset.id = id;
       const slot = {
         id, el, skill,
         action: this.actions.find((a) => a.key === id)?.id,
@@ -179,15 +203,20 @@ export class Hud {
         key: element('kbd'),
         left: element('span', 'left'),
       };
-      const name = element('span', 'name', names[id] ?? def?.name.replace(/ VI$/, '') ?? '제단');
+      const name = element('span', 'name', names[id] ?? def?.name.replace(/ VI$/, '') ?? MOVE_NAMES[id]);
       if (def) el.title = def.name;
       el.append(slot.shade, slot.key, slot.left, name);
       this.#makePressable(el, id);
       return slot;
     };
     // 제단 칸은 제단이 있을 때만 보인다
-    const made = rows.map((row, i) => (i === 0 ? [...row, 'interact'] : row).map(make));
-    this.slots = made.flat();
+    const rows = this.touch
+      ? slots.map((row) => row.filter((id) => !main.includes(id))).filter((row) => row.length)
+      : slots.map((row, i) => (i === 0 ? [...row, 'interact'] : row));
+    const made = rows.map((row) => row.map(make));
+    const pad = this.touch ? [main[0], 'jump', ...main.slice(1), 'interact'].map(make) : [];
+    this.slots = [...made.flat(), ...pad];
+    $('actions-pad').replaceChildren(...pad.map((slot) => slot.el));
     $('slots').replaceChildren(...made.map((row) => {
       const el = element('div', 'slot-row');
       el.append(...row.map((slot) => slot.el));
@@ -226,7 +255,7 @@ export class Hud {
       setText(slot.left, left > 0 ? cooldownText(left) : stock);
       setScale(slot.shade, 'Y', left / slot.max);
       const casting = act !== null && (act.skill === slot.skill || act.root === slot.skill);
-      setClass(slot.el, `slot${slot.id === 'interact' && !gimmick.altar ? ' away' : ''}${left > 0 ? ' cooling' : ''}${usable ? ' usable' : ''}${casting ? ' casting' : ''}`);
+      setClass(slot.el, `slot${slot.id === 'interact' && !gimmick.altar ? ' away' : ''}${left > 0 ? ' cooling' : ''}${usable ? ' usable' : ''}${casting ? ' casting' : ''}${this.input.held.has(slot.id) ? ' held' : ''}`);
     }
   }
 

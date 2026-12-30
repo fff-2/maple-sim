@@ -1,10 +1,12 @@
 // 실행 루프와 화면 전환. 게임 규칙은 모두 WASM(sim_core)에 있다.
 import { Hud, KeyEditor } from './hud.js';
-import { Input } from './input.js';
+import { Input, keyLabel } from './input.js';
+import { Pad } from './touch.js';
 
 const TICK = 1 / 60;
 const MAX_TICKS_PER_DRAW = 5;
 const RESTART_CONFIRM_MS = 2000;
+const NOTICE_MS = 2500;
 const MULT_KEY = 'damage-mult';
 const MULT_PRESETS = [1, 1.5, 2, 3];
 const CLASS_KEY = 'class';
@@ -17,6 +19,9 @@ const MODE_NAMES = { manual: '직접 플레이', ai: '학습된 AI', bot: '규�
 /** 학습된 AI의 신경망 가중치 */
 const AI_FILE = './ai/basic.bin';
 const SPEEDS = [0.25, 0.5, 1, 2];
+
+/** 주로 손가락으로 쓰는 기기 (휴대전화, 태블릿) */
+const coarse = matchMedia('(pointer: coarse)');
 
 const $ = (id) => document.getElementById(id);
 
@@ -69,6 +74,8 @@ function start(Sim, Renderer) {
     started: false,
     paused: false,
     settingsOpen: false,
+    /** 손가락으로 조작하는 화면인지 */
+    touch: coarse.matches,
     debug: false,
     usedModes: new Set(),
     snap: null,
@@ -85,6 +92,7 @@ function start(Sim, Renderer) {
   let ai = null;
 
   let restartTimer = null;
+  let noticeTimer = null;
   let accumulator = 0;
   let chosenMult = 1;
   let chosenCut = DEFAULT_CUT;
@@ -127,10 +135,33 @@ function start(Sim, Renderer) {
       actions: JSON.parse(sim.actions_json()),
     };
     input.setClass(classDef, Object.fromEntries(data.actions.map((a) => [a.key, a.id])));
-    view = { id: classDef.id, data, renderer: new Renderer($('game'), data), hud: new Hud(data, input) };
+    view = { id: classDef.id, data, renderer: new Renderer($('game'), data), hud: new Hud(data, input, state.touch) };
     keyEditor.show();
     $('cut-setting').hidden = !classDef.skills.some((s) => s.cooldown > 0 && !s.no_cooldown_cut);
     $('auto-order-setting').hidden = !classDef.auto_rules.some((r) => r.optional);
+  }
+
+  /** 손가락 조작이면 버튼을 화면 밖에 따로 두고, 설정과 결과를 화면 전체에 띄운다. */
+  function setTouch(on) {
+    state.touch = on;
+    document.body.classList.toggle('touch', on);
+    (on ? document.body : $('frame')).append($('result'), $('settings'));
+    $('fullscreen').hidden = !on || !document.fullscreenEnabled;
+    input.clear();
+    if (on) setDebug(false);
+    view?.hud.setTouch(on, sim.full_cooldowns());
+    dirty = true;
+  }
+
+  async function toggleFullscreen() {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+        await screen.orientation?.lock?.('landscape');
+      }
+    } catch { /* 화면을 돌리거나 채울 수 없는 기기 */ }
   }
 
   function readState() {
@@ -205,6 +236,8 @@ function start(Sim, Renderer) {
   function begin() {
     state.started = true;
     closeSettings();
+    // 싸우다가 바로 맡길 수 있게 미리 불러온다. 실패하면 맡길 때 다시 시도한다
+    loadAi().then(syncHandover, () => {});
   }
 
   function openSettings() {
@@ -235,6 +268,42 @@ function start(Sim, Renderer) {
   /** 싸우는 동안에만 Ctrl·Alt 조합까지 게임 키로 받는다. 그 밖에는 브라우저 단축키로 남긴다. */
   function syncInput() {
     input.fighting = canResume() && !state.paused && !state.settingsOpen;
+    syncHandover();
+  }
+
+  const aiKnowsClass = () => ai !== null && classId === ai.class;
+
+  /** 싸우는 중이면 지금 상황 그대로 AI와 조작을 주고받는 버튼을 보여준다. */
+  function syncHandover() {
+    $('handover').hidden = !canResume() || state.settingsOpen || !aiKnowsClass();
+    if ($('handover').hidden) return;
+    $('handover').lastElementChild.textContent = state.mode === 'ai' ? '내가 이어서 하기' : 'AI에게 이어서 맡기기';
+    $('handover').firstElementChild.textContent = keyLabel(input.keys.handover);
+  }
+
+  function handOver() {
+    if ($('handover').hidden) return;
+    if (state.mode === 'ai') {
+      setMode('manual');
+      notice('이제 직접 조작합니다');
+    } else {
+      takeOver();
+    }
+    setPaused(false);
+  }
+
+  /** 지금 전투를 그대로 AI에게 넘긴다. */
+  function takeOver() {
+    setMode('ai');
+    const hard = chosenMult < ai.damage_mult;
+    notice(`AI가 이 상황에서 이어서 싸웁니다${hard ? ` (연습한 ${ai.damage_mult}배보다 어려운 전투입니다)` : ''}`);
+  }
+
+  function notice(text) {
+    clearTimeout(noticeTimer);
+    $('notice').textContent = text;
+    $('notice').hidden = false;
+    noticeTimer = setTimeout(() => { $('notice').hidden = true; }, NOTICE_MS);
   }
 
   function setPaused(paused) {
@@ -242,6 +311,7 @@ function start(Sim, Renderer) {
     accumulator = 0;
     syncInput();
     $('pause').setAttribute('aria-pressed', paused);
+    $('pause').textContent = paused ? '계속' : '일시정지';
     $('step').disabled = !paused;
     $('paused-badge').hidden = !paused;
   }
@@ -249,7 +319,9 @@ function start(Sim, Renderer) {
   function setMode(mode) {
     state.mode = mode;
     input.clear();
+    document.body.classList.toggle('watching', mode !== 'manual');
     for (const id of Object.keys(MODE_NAMES)) $(`mode-${id}`).setAttribute('aria-pressed', id === mode);
+    syncHandover();
   }
 
   async function loadAi() {
@@ -259,7 +331,7 @@ function start(Sim, Renderer) {
     ai = JSON.parse(sim.load_ai(new Uint8Array(await response.arrayBuffer())));
   }
 
-  /** 학습된 AI에게 맡긴다. 배운 조건과 다르거나 `fresh`면 새 전투로 시작한다. */
+  /** 학습된 AI에게 맡긴다. 싸우던 전투는 이어받고, `fresh`이거나 배우지 않은 직업이면 배운 조건의 새 전투로 시작한다. */
   async function watchAi(fresh) {
     const buttons = [$('mode-ai'), $('watch-ai')];
     buttons.forEach((b) => { b.disabled = true; });
@@ -274,6 +346,11 @@ function start(Sim, Renderer) {
       buttons.forEach((b) => { b.disabled = false; });
     }
     $('watch-ai').textContent = 'AI 플레이 보기';
+    if (!fresh && canResume() && aiKnowsClass()) {
+      takeOver();
+      return;
+    }
+    if (!fresh && canResume()) notice('AI가 배우지 않은 직업이라 새 전투를 시작합니다');
     const ready = classId === ai.class && chosenMult === ai.damage_mult && String(chosenCut) === String(DEFAULT_CUT);
     if (!ready) {
       // 내가 고른 설정은 저장된 채로 두고 이번 전투에만 쓴다
@@ -393,6 +470,7 @@ function start(Sim, Renderer) {
     if (id === 'pause' && canResume() && !state.settingsOpen) setPaused(!state.paused);
     if (id === 'step' && state.paused) step(1);
     if (id === 'debug') setDebug(!state.debug);
+    if (id === 'handover') handOver();
   }
 
   const speedButtons = SPEEDS.map((speed) => {
@@ -407,8 +485,9 @@ function start(Sim, Renderer) {
   });
   $('speeds').append(...speedButtons);
 
-  const keyEditor = new KeyEditor($('keys'), input, () => view.hud.showKeys());
+  const keyEditor = new KeyEditor($('keys'), input, () => { view.hud.showKeys(); syncHandover(); });
 
+  $('handover').addEventListener('click', handOver);
   $('mode-manual').addEventListener('click', () => setMode('manual'));
   $('mode-bot').addEventListener('click', () => setMode('bot'));
   $('mode-ai').addEventListener('click', () => watchAi(!state.started));
@@ -418,6 +497,20 @@ function start(Sim, Renderer) {
   $('resume').addEventListener('click', closeSettings);
   $('start').addEventListener('click', startFight);
   $('result-restart').addEventListener('click', restart);
+
+  $('fullscreen').addEventListener('click', toggleFullscreen);
+  document.addEventListener('fullscreenchange', () => {
+    $('fullscreen').textContent = document.fullscreenElement ? '창으로' : '전체 화면';
+  });
+
+  // 터치와 키보드가 모두 있는 기기에서는 마지막에 쓴 쪽에 맞춘다
+  document.addEventListener('click', (e) => {
+    if (e.pointerType === 'touch' && !state.touch) setTouch(true);
+  });
+  window.addEventListener('keydown', (e) => {
+    if (state.touch && e.code && input.enabled) setTouch(false);
+  });
+  coarse.addEventListener('change', () => setTouch(coarse.matches));
 
   // 마우스로 누른 버튼에 포커스가 남으면 게임 키(Space, Enter)가 버튼을 다시 누른다
   document.addEventListener('click', (e) => {
@@ -453,6 +546,9 @@ function start(Sim, Renderer) {
   $('jobs').append(...classButtons);
   $('mult-presets').append(...multButtons);
   $('cut-presets').append(...cutButtons);
+
+  new Pad($('pad'), input);
+  setTouch(state.touch);
 
   let savedCut = null;
   try { savedCut = JSON.parse(saved(CUT_KEY)); } catch { /* 값이 깨짐 */ }
