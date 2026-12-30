@@ -1,4 +1,5 @@
 // 스냅샷을 읽어 DOM에 표시한다. 값이 바뀐 부분만 고친다.
+import { ActionHistory } from './history.js';
 import { keyLabel } from './input.js';
 
 const TICK_HZ = 60;
@@ -63,6 +64,7 @@ export class Hud {
     this.input = input;
     this.touch = touch;
     this.hpHistory = new Float64Array(RECENT_FRAMES + 1);
+    this.history = new ActionHistory($('history'), this.actions, this.classDef.skills);
     setText($('boss-name'), this.bossDef.name);
     const { resource } = this.classDef;
     setHidden($('resource-bar'), resource.max === 0);
@@ -80,6 +82,7 @@ export class Hud {
   reset(snap, fullCooldowns) {
     this.#setCooldowns(fullCooldowns);
     this.hpHistory.fill(snap.boss.hp);
+    this.history.clear();
     setHidden($('result'), true);
   }
 
@@ -124,6 +127,7 @@ export class Hud {
     this.#updatePlayer(snap);
     this.#updateCast(snap.player.act);
     this.#updateSlots(state, snap);
+    this.history.draw();
   }
 
   updateDebug(snap, state) {

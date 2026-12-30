@@ -635,7 +635,30 @@ async function watchAi() {
   const s = await step(1800);
   await shot('ai');
   check('AI가 화면에서 싸운다', s.boss.hp < s.boss_max_hp && s.outcome === 'running');
+  const rows = () => page.$$eval('#history li', (all) => all.map((li) => [...li.children].map((e) => e.textContent)));
+  const seen = await rows();
+  check('AI의 최근 행동을 보여준다', seen.length === 8 && seen.some(([, name]) => name === '기본공격') && seen.every(([mark, name], i) => mark && name && (i === 0 || name !== seen[i - 1][1] || mark !== seen[i - 1][0])), seen);
+  // 화면의 횟수는 실제로 나간 공격과 같다
+  await fresh();
+  const [cast, shown] = await page.evaluate(async () => {
+    const { ActionHistory } = await import('./history.js');
+    const { sim, state } = __viewer;
+    const log = new ActionHistory(document.createElement('ol'), JSON.parse(sim.actions_json()), JSON.parse(sim.class_json()).skills);
+    let [cast, shown, row, times] = [0, 0, null, 0];
+    let { player } = state.snap;
+    for (let i = 0; i < 1800; i++) {
+      sim.tick_ai();
+      log.tick(sim.decided_action(), player);
+      ({ player } = JSON.parse(sim.snapshot()));
+      cast += JSON.parse(sim.events()).filter((e) => e.type === 'skill_started' && e.skill === 0).length;
+      if (log.now?.kind === 'main_attack' && (log.now !== row || log.now.times !== times)) shown++;
+      [row, times] = [log.now, log.now?.times];
+    }
+    return [cast, shown];
+  });
+  check('공격 횟수를 맞게 센다', cast > 15 && Math.abs(cast - shown) <= 1, [cast, shown]);
   await page.click('#mode-manual');
+  check('직접 플레이에서는 보이지 않는다', !await page.isVisible('#history'));
   check('AI가 싸우던 전투를 이어받는다', (await step(1)).frame === s.frame + 1);
   await page.click('#mode-ai');
   await wait(100);
@@ -768,6 +791,13 @@ async function fingers(phone, context, name, turned = false) {
   await phone.tap('#handover');
   await wait(100);
   check(`${name}: AI에게 넘기면 전투가 커진다`, await phone.evaluate(() => __viewer.state.mode) === 'ai' && !await phone.isVisible('#pad') && await area() >= before);
+  const log = await phone.waitForFunction(() => {
+    const box = (id) => document.getElementById(id).getBoundingClientRect();
+    const [h, game, bar, button] = ['history', 'game', 'skulls', 'handover'].map(box);
+    const apart = (a, b) => a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom;
+    return h.height > 0 && { inside: h.left >= game.left && h.right <= game.right && h.top >= game.top && h.bottom <= game.bottom, apart: apart(h, bar) && apart(h, button) };
+  }).then((v) => v.jsonValue());
+  check(`${name}: 최근 행동이 다른 정보를 가리지 않는다`, log.inside && log.apart, log);
   if (shots) await phone.screenshot({ path: join(shots, `mobile_${name}_watch.png`) });
   await phone.tap('#handover');
   check(`${name}: 다시 넘겨받는다`, await phone.evaluate(() => __viewer.state.mode) === 'manual' && await phone.isVisible('#pad'));

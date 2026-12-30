@@ -259,6 +259,25 @@ details > * + * { margin-top: 8px !important; }
   pointer-events: none;
 }
 .buffs span { padding: 1px 6px; background: #1f3a4bd9; border-radius: 3px; white-space: nowrap; }
+/* 관전할 때의 최근 행동. 맨 위가 가장 최근이고 아래로 갈수록 흐리다 */
+#history {
+  position: absolute;
+  right: 12px;
+  top: 84px;
+  width: 172px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  pointer-events: none;
+}
+body:not(.watching) #history { display: none; }
+#history li { display: grid; grid-template-columns: 20px 1fr auto; padding: 1px 8px; background: #0a110ec4; line-height: 20px; }
+#history li:first-child { background: #274c63d9; font-weight: 700; border-radius: 4px 4px 0 0; }
+#history li:last-child { border-radius: 0 0 4px 4px; }
+#history li:only-child { border-radius: 4px; }
+#history li:nth-child(n + 4) { opacity: .75; }
+#history li:nth-child(n + 6) { opacity: .5; }
+#history span:first-child { color: var(--ether); }
 .bar {
   position: relative;
   display: flex;
@@ -360,6 +379,9 @@ details > * + * { margin-top: 8px !important; }
   .skulls { gap: 2px; }
   .skulls svg { width: 16px; height: 16px; }
   .buffs { font-size: 11px; width: 60%; left: 6px; bottom: 4px; }
+  #history { right: 6px; top: 72px; width: 132px; font-size: 11px; }
+  #history li { grid-template-columns: 15px 1fr auto; padding: 0 6px; line-height: 16px; }
+  #history li:nth-child(n + 6) { display: none; }
   #handover { right: 4px; bottom: 3px; padding: 2px 9px; font-size: 12px; }
   #notice { font-size: 12px; padding: 3px 10px; width: max-content; max-width: 88%; white-space: normal; word-break: keep-all; text-align: center; }
   #paused-badge { right: 6px; top: 50px; padding: 1px 8px; }

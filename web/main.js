@@ -202,14 +202,16 @@ function start(Sim, Renderer) {
   const isOver = () => state.snap.outcome !== 'running';
 
   function tick() {
+    const { player } = state.snap;
     if (state.mode === 'bot') {
       sim.tick_policy();
     } else if (state.mode === 'ai') {
       sim.tick_ai();
     } else {
-      const { move, crouch, trigger, skill, hold, float } = input.sample(state.mask, state.skillMask, state.snap.player);
+      const { move, crouch, trigger, skill, hold, float } = input.sample(state.mask, state.skillMask, player);
       sim.tick(move, crouch, trigger, skill, hold, float);
     }
+    if (state.mode !== 'manual') view.hud.history.tick(sim.decided_action(), player);
     state.usedModes.add(state.mode);
     events.push(...JSON.parse(sim.events()));
     readState();
@@ -347,6 +349,7 @@ function start(Sim, Renderer) {
     state.mode = mode;
     input.clear();
     document.body.classList.toggle('watching', mode !== 'manual');
+    view?.hud.history.clear();
     for (const id of Object.keys(MODE_NAMES)) $(`mode-${id}`).setAttribute('aria-pressed', id === mode);
     syncHandover();
   }

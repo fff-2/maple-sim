@@ -22,6 +22,8 @@ pub struct Sim {
     /// 정책이 고른 액션과, 그 액션으로 진행한 프레임 수
     policy_action: ActionId,
     policy_frame: u32,
+    /// 마지막 틱에서 정책이 새로 고른 액션
+    decided: Option<ActionId>,
     class: String,
     /// `None`이면 직업 JSON의 기본값
     cut: Option<CooldownCut>,
@@ -41,6 +43,7 @@ impl Sim {
             cfg,
             policy_action: ActionId::Idle,
             policy_frame: 0,
+            decided: None,
             class: class.into(),
             cut: None,
             auto_order: false,
@@ -141,6 +144,11 @@ impl Sim {
         self.advance_policy();
     }
 
+    /// 마지막 `tick_ai`나 `tick_policy`에서 새로 고른 액션 번호. 앞에서 고른 것을 이어 가는 중이면 -1.
+    pub fn decided_action(&self) -> i32 {
+        self.decided.map_or(-1, |a| a as i32)
+    }
+
     pub fn snapshot(&self) -> String {
         to_json(&self.env.snapshot())
     }
@@ -226,6 +234,7 @@ impl Sim {
     /// 정책이 고른 액션으로 1프레임. 다음 판단까지 남은 프레임을 센다.
     fn advance_policy(&mut self) {
         let first = self.policy_frame == 0;
+        self.decided = first.then_some(self.policy_action);
         self.policy_frame = (self.policy_frame + 1) % self.env.config().env.frame_skip;
         self.advance(InputFrame::from_action(self.policy_action, first));
     }
