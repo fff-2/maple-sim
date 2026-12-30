@@ -507,7 +507,7 @@ impl VecSim {
 #[pymethods]
 impl VecSim {
     #[new]
-    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, job="basic", cooldown_cut=None, gamma=None, skull_lost=None, killed=None, defeat=None, hp_value=None, heal_bonus=None, survive=None, late_start=(0.0, 1.0), late_wear=0.0, late_altar=0.0, altar_start=(0.0, 0), few_skulls=(0.0, 2), skulls=(0.0, 2), retry_share=0.0, threads=None))]
+    #[pyo3(signature = (num_envs, seed=0, damage_mult=1.0, job="basic", cooldown_cut=None, gamma=None, skull_lost=None, killed=None, defeat=None, hp_value=None, heal_bonus=None, survive=None, late_start=(0.0, 1.0), late_wear=0.0, late_altar=0.0, altar_start=(0.0, 0), few_skulls=(0.0, 2), skulls=(0.0, 2), retry_share=0.0, random_threads=0.0, threads=None))]
     #[allow(clippy::too_many_arguments)] // Python에서는 이름으로 넘긴다
     fn new(
         num_envs: usize,
@@ -529,6 +529,7 @@ impl VecSim {
         few_skulls: (f64, u32),
         skulls: (f64, u32),
         retry_share: f64,
+        random_threads: f64,
         threads: Option<usize>,
     ) -> PyResult<Self> {
         if num_envs == 0 {
@@ -552,8 +553,12 @@ impl VecSim {
             few: FewSkulls::new(few_skulls.0, few_skulls.1)?,
             retry: self::retry_share(retry_share)?,
         };
+        if !(0.0..=1.0).contains(&random_threads) {
+            return Err(PyValueError::new_err("random_threads는 0~1"));
+        }
         let mut env = EnvDef {
             damage_mult,
+            random_threads,
             ..Config::default_adele_hilla().env
         };
         if let Some(v) = survive {

@@ -777,6 +777,59 @@ fn volleys_follow_presets() {
     assert_eq!(seen.len(), t.volleys.len());
 }
 
+/// 무작위 다발은 손마다 한 번씩, 정해진 모양이나 그 좌우를 뒤집은 모양을 내린다.
+#[test]
+fn random_volleys_mix_order_shape_and_side() {
+    let base = quiet().config().clone();
+    let env = EnvDef {
+        random_threads: 1.0,
+        ..base.env.clone()
+    };
+    let mut e = SimEnv::new(std::sync::Arc::new(Config { env, ..base }), 1);
+    let cfg = e.config().clone();
+    let GimmickDef::VerusHilla(d) = &cfg.boss.gimmick else {
+        unreachable!()
+    };
+    let t = &d.threads;
+    let (mut orders, mut shapes) = (
+        std::collections::BTreeSet::new(),
+        std::collections::BTreeSet::new(),
+    );
+    for _ in 0..200 {
+        hilla(&mut e).threads = Default::default();
+        hilla(&mut e).volley_left = 1;
+        e.world.player.hp = 1.0;
+        wait(&mut e, 1);
+        let mut order = vec![];
+        for n in 0..t.hands.len() as u32 {
+            let got: Vec<f32> = hilla(&mut e)
+                .threads
+                .iter()
+                .flatten()
+                .filter(|h| h.delay == t.telegraph + n * t.hand_gap)
+                .map(|h| h.x_bottom)
+                .collect();
+            let found = t.hands.iter().enumerate().find_map(|(h, x)| {
+                t.configs.iter().enumerate().find_map(|(c, set)| {
+                    [1.0, -1.0].into_iter().find_map(|side| {
+                        let want: Vec<f32> = set.iter().map(|o| x + side * o[1]).collect();
+                        (want == got).then_some((h, c, side > 0.0))
+                    })
+                })
+            });
+            let (h, c, side) = found.expect("정해지지 않은 모양");
+            order.push(h);
+            shapes.insert((c, side));
+        }
+        let mut hands = order.clone();
+        hands.sort_unstable();
+        assert_eq!(hands, (0..t.hands.len()).collect::<Vec<_>>());
+        orders.insert(order);
+    }
+    assert!(orders.len() > t.volleys.len() * 5);
+    assert_eq!(shapes.len(), t.configs.len() * 2);
+}
+
 /// 실에 맞아 해골이 모두 빨간색이 되면 낫 베기를 기다리지 않고 바로 패배한다.
 #[test]
 fn all_red_skulls_is_instant_defeat() {

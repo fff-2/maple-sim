@@ -181,6 +181,20 @@ def test_battles_can_start_with_fewer_skulls_and_full_health():
     assert 0.25 < np.mean(some < 0.5) < 0.35 and set(np.rint(some * 5)) == {2, 5}
 
 
+def test_random_threads_change_the_battle_only_when_asked():
+    def play(**kwargs):
+        sim = maple_sim.VecSim(32, seed=4, **kwargs)
+        sim.reset_batch(4)
+        for _ in range(150):
+            obs = sim.step_batch(np.zeros(32, np.int64))[0]
+        return obs
+
+    assert np.array_equal(play(), play(random_threads=0.0))
+    assert not np.array_equal(play(), play(random_threads=1.0))
+    with pytest.raises(ValueError):
+        maple_sim.VecSim(1, random_threads=1.5)
+
+
 def test_few_skulls_are_reported_and_can_change():
     sim = maple_sim.VecSim(64, few_skulls=(1.0, 2))
     sim.reset_batch(0)

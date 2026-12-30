@@ -123,16 +123,35 @@ impl VerusHillaState {
         }
     }
 
-    /// 순서표 하나를 골라 천장의 손들이 차례로 실을 내린다.
-    fn spawn_volley(&mut self, t: &ThreadDef, w: &mut World) {
+    /// 순서표 하나를 골라 천장의 손들이 차례로 실을 내린다. `random`의 비율만큼은 손의 순서와
+    /// 손마다의 모양, 좌우를 무작위로 한다.
+    fn spawn_volley(&mut self, t: &ThreadDef, random: f64, w: &mut World) {
         w.seen.threads = 0;
         let pick = w.rng.int(0, t.volleys.len() as u32 - 1) as usize;
-        for (n, &[hand, c]) in t.volleys[pick].iter().enumerate() {
+        // 0이면 난수를 뽑지 않아 실제 규칙의 수열이 그대로다
+        let random = random > 0.0 && f64::from(w.rng.range(0.0, 1.0)) < random;
+        let volley = &t.volleys[pick];
+        let mut order = [0; MAX_THREADS];
+        for (n, slot) in order.iter_mut().enumerate().take(volley.len()) {
+            *slot = n;
+        }
+        if random {
+            for n in (1..volley.len().min(MAX_THREADS)).rev() {
+                order.swap(n, w.rng.int(0, n as u32) as usize);
+            }
+        }
+        for n in 0..volley.len().min(MAX_THREADS) {
+            let [hand, mut c] = volley[order[n]];
+            let mut side = 1.0;
+            if random {
+                c = w.rng.int(0, t.configs.len() as u32 - 1) as usize;
+                side = if w.rng.int(0, 1) == 0 { 1.0 } else { -1.0 };
+            }
             let hand = t.hands[hand];
             for [top, bottom] in &t.configs[c] {
                 let thread = Thread {
-                    x_top: hand + top,
-                    x_bottom: hand + bottom,
+                    x_top: hand + side * top,
+                    x_bottom: hand + side * bottom,
                     top: t.top,
                     delay: t.telegraph + n as u32 * t.hand_gap,
                     active: t.active,
@@ -174,7 +193,7 @@ impl VerusHillaState {
         if self.volley_left == 0 {
             self.volley_waited = 0;
             self.volley_left = next_volley(t, w);
-            self.spawn_volley(t, w);
+            self.spawn_volley(t, cfg.env.random_threads, w);
         }
     }
 

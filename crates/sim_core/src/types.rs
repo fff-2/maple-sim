@@ -874,6 +874,8 @@ pub struct EnvDef {
     pub dummy_boss: bool,
     /// 플레이어 데미지 배율. 1.0은 풀딜을 해야 제한시간 안에 겨우 잡는 기준이고, 높을수록 빨리 잡는다.
     pub damage_mult: f64,
+    /// 실 다발을 이 비율만큼 순서표 대신 무작위로 내린다. 배치를 외우지 않게 하는 학습용이며 실제 규칙은 0이다.
+    pub random_threads: f64,
 }
 
 impl Default for EnvDef {
@@ -883,6 +885,7 @@ impl Default for EnvDef {
             reward: RewardDef::default(),
             dummy_boss: false,
             damage_mult: 1.0,
+            random_threads: 0.0,
         }
     }
 }

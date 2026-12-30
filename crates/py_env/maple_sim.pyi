@@ -56,6 +56,7 @@ class VecSim:
         few_skulls: tuple[float, int] = (0.0, 2),
         skulls: tuple[float, int] = (0.0, 2),
         retry_share: float = 0.0,
+        random_threads: float = 0.0,
         threads: int | None = None,
     ) -> None:
         """`job`은 직업 id("basic", "adele"). `cooldown_cut`은 (퍼센트, 초). `gamma`는 학습의 할인율과 같아야 한다.
@@ -72,6 +73,7 @@ class VecSim:
         `few_skulls`는 목숨 연습으로 시작할 (비율, 해골 수). 해골 수는 2, 4, 5이고 절반은 더 적은 해골로 시작한다.
         보스 HP와 남은 시간은 80~100%, 플레이어 HP는 30~70%라 회복하지 않으면 이기기 어렵다. 후반 시작과 제단 연습보다 먼저 고른다.
         `skulls`는 연습이 아닌 전투를 해골이 적은 채로 시작할 (비율, 해골 수 1~5). HP와 시간은 그대로다. 목숨이 적은 전투의 승률을 잴 때는 비율을 1로 둔다.
+        `random_threads`는 실 다발을 순서표 대신 무작위(손의 순서, 모양, 좌우)로 내릴 비율이다. 배치를 외우지 않게 할 때 쓴다.
         `retry_share`는 죽은 장면을 다시 하는 데 쓸 스텝의 비율(0 이상 1 미만). 죽기 5초 전에서 시작하고, 또 죽으면 10, 20, 40초 전으로 간다.
         그 뒤의 전개는 새로 뽑고, 원래 죽은 시점보다 5초 더 살거나 죽으면 `truncated`로 끊는다. 이때 `outcome`은 "running"이다.
         `threads`를 비우면 코어 수에 맞춘다."""
