@@ -4,6 +4,10 @@ name: pages
 on:
   push:
     branches: [main]
+    # 문서만 바뀌면 웹은 그대로이므로 배포하지 않는다.
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
   workflow_dispatch:
 
 permissions:
