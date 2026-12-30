@@ -48,7 +48,7 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 
 .page { display: grid; grid-template-columns: 176px minmax(0, 1fr) 316px; gap: 32px; padding: 0 24px 24px; max-width: 1920px; margin: 0 auto; align-items: start; }
 
-nav, #list { display: grid; gap: 20px; }
+nav, .strip, #list { display: grid; gap: 20px; }
 /* 목록이 화면보다 길면 목록만 따로 민다 */
 @media (min-width: 721px) and (min-height: 481px) {
   .page > nav { position: sticky; top: 0; max-height: 100dvh; padding-block: 8px 24px; margin-top: -8px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #ffffff2e transparent; }
@@ -144,7 +144,7 @@ nav button[aria-current] { background: var(--field-lit); box-shadow: inset 2px 0
 #buffs b { margin-left: 4px; }
 #plays:empty { display: none; }
 nav .group button { padding: 6px 10px; text-align: center; white-space: nowrap; border-radius: 4px 4px 0 0; }
-#jump { display: none; font: inherit; color: var(--ink); background: #1d1730; border: 0; border-radius: 4px; padding: 8px 10px; }
+#jobs img { display: none; }
 
 h2 { font-size: 30px; line-height: 1.25; letter-spacing: .01em; }
 #summary { color: var(--dim); }
@@ -235,21 +235,24 @@ aside h3 { margin-bottom: 6px; font-size: 13px; font-weight: 400; color: var(--d
   header { padding: 6px 16px; }
   header .button { min-height: 44px; padding: 10px 14px; }
   .page { display: block; padding: 0 16px 24px; }
-  nav, #list { display: flex; gap: 20px; }
-  nav { margin: 0 -16px 14px; padding: 0 16px 6px; overflow-x: auto; position: sticky; top: 0; z-index: 2; background: var(--bg); scrollbar-width: none; }
+  .strip, #list { display: flex; gap: 20px; }
+  nav { margin: 0 -16px 14px; position: sticky; top: 0; z-index: 2; background: var(--bg); }
+  .strip { padding: 0 16px 6px; overflow-x: auto; scrollbar-width: none; }
   /* 목록이 더 있는 쪽을 흐리게 한다 */
-  nav::after { content: ''; position: sticky; right: -16px; flex: none; width: 48px; background: linear-gradient(90deg, #08050f00, var(--bg)); pointer-events: none; }
+  .strip::after { content: ''; position: sticky; right: -16px; flex: none; width: 48px; background: linear-gradient(90deg, #08050f00, var(--bg)); pointer-events: none; }
   nav section { flex: none; }
   nav h3 { position: sticky; left: 0; width: max-content; font-size: 12px; }
   nav ul { display: flex; margin: 0; }
   nav button { width: auto; min-height: 44px; padding: 8px 12px; white-space: nowrap; border-radius: 4px 4px 0 0; color: var(--dim); }
   nav button[aria-current] { background: none; box-shadow: inset 0 -2px var(--gold); color: var(--ink); }
   .title { scroll-margin-top: 80px; }
-  /* 스킬이 많은 직업 도감은 목록 대신 고르는 상자를 쓴다 */
-  nav.with-jump { gap: 8px; align-items: center; padding-top: 4px; overflow: visible; }
-  nav.with-jump :is(#list, .intro), nav.with-jump::after { display: none; }
-  nav.with-jump button { padding: 8px 10px; }
-  #jump { display: block; flex: 1; min-width: 0; min-height: 44px; }
+  /* 직업은 얼굴이 보이는 큰 단추로 고른다. 내리면 위로 사라지고 스킬 목록만 남는다 */
+  nav:has(#jobs) { display: block; top: -62px; }
+  #jobs { gap: 6px; padding: 4px 16px 6px; }
+  #jobs button { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 4px 10px 4px 4px; border-radius: 4px; background: var(--field); font-size: 15px; }
+  #jobs button[aria-pressed="true"] { background: var(--field-lit); }
+  #jobs img { display: block; width: 44px; height: 44px; border-radius: 3px; object-fit: cover; object-position: 50% 20%; opacity: .55; }
+  #jobs [aria-pressed="true"] img { opacity: 1; }
   .tiles { margin-left: -9px; }
   .tiles button { width: 66px; }
   h2 { font-size: 26px; }
@@ -278,9 +281,20 @@ aside h3 { margin-bottom: 6px; font-size: 13px; font-weight: 400; color: var(--d
 }
 /* 눕힌 휴대전화: 장면을 왼쪽에 두고 버튼을 옆에 놓아 한 화면에 담는다 */
 @media (max-height: 480px) and (min-width: 560px) {
-  header { position: absolute; right: 0; top: 0; z-index: 3; padding: 4px 16px; background: var(--bg); }
+  /* 목록과 같은 줄의 오른쪽에 붙여 두고, 목록은 그 앞에서 끝낸다 */
+  header { position: fixed; right: 0; top: 0; z-index: 3; box-sizing: border-box; width: var(--head); height: 60px; padding: 0 16px 0 8px; gap: 4px; background: var(--bg); }
+  :root { --head: 288px; }
+  .books { margin-left: 0; gap: 0; }
+  .books a { padding-inline: 10px; white-space: nowrap; }
+  header .button { padding-inline: 10px; white-space: nowrap; }
   h1 { display: none; }
-  nav { grid-area: 1 / 1 / auto / -1; min-width: 0; margin-right: 114px; }
+  nav { grid-area: 1 / 1 / auto / -1; min-width: 0; margin-right: calc(var(--head) - 16px); }
+  /* 세로가 좁으므로 직업을 목록과 같은 줄에 둔다 */
+  nav:has(#jobs) { display: flex; align-items: end; top: 0; }
+  #jobs { flex: none; padding: 0 0 6px 16px; }
+  #jobs button { min-height: 44px; padding: 4px 10px; font-size: 14px; }
+  #jobs img { display: none; }
+  nav:has(#jobs) .strip { flex: 1; min-width: 0; }
   .page { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); grid-template-rows: auto auto auto auto auto minmax(auto, 1fr); gap: 0 18px; }
   main, aside { display: contents; }
   .overview :is(main, aside) { display: none; }

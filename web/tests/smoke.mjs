@@ -1725,14 +1725,6 @@ async function jobGuide() {
   await page.goto(new URL('jobs.html#adele/bloom', url).href);
   await wait(100);
   await page.click('#plays button:nth-child(2)');
-  await page.focus('#plays button:nth-child(2)');
-  const kept = await guide(() => {
-    const before = __guide.state.paused;
-    const e = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
-    document.getElementById('jump').dispatchEvent(e);
-    return !e.defaultPrevented && before === __guide.state.paused;
-  });
-  check('직업 도감: 고르기 상자의 키를 가로채지 않는다', kept);
   check('직업 도감: 비교 장면', await guide(() => __guide.state.play) === 'plain');
   await page.goto('about:blank');
   await page.goto(`${new URL('jobs.html', url).href}#adele/%E0`);
@@ -1742,9 +1734,26 @@ async function jobGuide() {
   await page.setViewportSize({ width: 390, height: 844 });
   await wait(100);
   check('직업 도감: 휴대전화에서 옆으로 넘치지 않는다', await guide(() => document.documentElement.scrollWidth) <= 390);
-  await page.selectOption('#jump', 'adele/divide');
+  await page.click('#list [data-hash="adele/divide"]');
   await wait(100);
   check('직업 도감: 휴대전화에서 스킬을 고른다', await page.textContent('#name') === '디바이드 VI');
+  // 맨 뒤의 스킬을 열어도 목록이 그 이름을 보여 준다
+  const strip = async () => {
+    await page.evaluate(() => { location.hash = [...document.querySelectorAll('#list [data-hash]')].at(-1).dataset.hash; });
+    await wait(100);
+    return guide(() => {
+      const now = document.querySelector('nav [aria-current]').getBoundingClientRect();
+      const box = document.querySelector('.strip').getBoundingClientRect();
+      const head = document.querySelector('header').getBoundingClientRect();
+      const covered = head.top < now.bottom && head.bottom > now.top && head.left < now.right;
+      return now.left >= box.left && now.right <= box.right + 1 && !covered;
+    });
+  };
+  check('직업 도감: 고른 스킬이 목록에서 보인다', await strip());
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.click('#jobs [data-job="basic"]');
+  await wait(100);
+  check('직업 도감: 눕힌 화면에서도 직업과 스킬을 고른다', await page.textContent('#job-name') === '기본 캐릭터' && await strip());
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.click('.books a:not([aria-current])');
   await page.waitForFunction('window.__guide', null, { timeout: 10000 });

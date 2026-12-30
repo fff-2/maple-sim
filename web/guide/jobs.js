@@ -21,12 +21,13 @@ openGuide((defs) => {
   const hashOf = (entry) => `${job.id}/${entry.id}`;
 
   $('jobs').append(...JOBS.map((j) => {
-    const button = element('button', '', defs(j.id).classDef.name);
+    const button = element('button');
+    const face = Object.assign(element('img'), { src: `./art/${j.id}-small.webp`, alt: '' });
+    button.append(face, defs(j.id).classDef.name);
     button.dataset.job = j.id;
     button.addEventListener('click', () => { location.hash = j.id; });
     return button;
   }));
-  $('jump').addEventListener('change', () => { location.hash = $('jump').value; });
 
   /** 스킬 그림과 처음 정해진 키, 이름이 있는 단추 */
   function skillButton(entry) {
@@ -62,13 +63,6 @@ openGuide((defs) => {
     for (const button of $('jobs').children) button.setAttribute('aria-pressed', button.dataset.job === job.id);
     $('intro').dataset.hash = job.id;
     $('list').replaceChildren(...job.groups.map((g) => listGroup(g, of(g), nameOf, hashOf)));
-    const option = (value, text) => Object.assign(element('option', '', text), { value });
-    $('jump').replaceChildren(option(job.id, '소개'), ...job.groups.map((g) => {
-      const box = element('optgroup');
-      box.label = g.name;
-      box.append(...of(g).map((e) => option(hashOf(e), nameOf(e))));
-      return box;
-    }));
 
     $('job-name').textContent = classDef.name;
     $('job-intro').textContent = isClosed(job.id) ? `${job.intro} 아직 준비 중이라 전투에서는 고를 수 없습니다.` : job.intro;
@@ -113,7 +107,6 @@ openGuide((defs) => {
       const next = JOBS.find((j) => j.id === id) ?? JOBS[0];
       if (next !== job) changeJob(next);
       const entry = job.entries.find((e) => e.id === skill) ?? null;
-      $('jump').value = entry ? hashOf(entry) : job.id;
       return { key: job.id, entries: job.entries, entry, job: job.id };
     },
     hashOf,

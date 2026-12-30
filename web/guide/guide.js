@@ -325,7 +325,7 @@ function start(Sim, Renderer, make) {
     if (el) open(el.dataset.hash);
   });
   addEventListener('keydown', (e) => {
-    if (e.ctrlKey || e.altKey || e.metaKey || e.target.tagName === 'SELECT') return;
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
     if (e.key === 'ArrowRight') open(hashOf(near(1)));
     else if (e.key === 'ArrowLeft') open(hashOf(near(-1)));
     else if (e.key === ' ' && state.entry && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'A') setPaused(!state.paused);
