@@ -144,8 +144,11 @@ export function playerFigure(r, p, x, y, alpha) {
     own.clearRect(0, 0, layer.width, layer.height);
     own.setTransform(a, b, c, d, half + c * MID, half + d * MID);
     r.ctx = own;
-    paintFigure(r, p, 0, 0);
-    r.ctx = ctx;
+    try {
+      paintFigure(r, p, 0, 0);
+    } finally {
+      r.ctx = ctx;
+    }
     drawn = { r, p, f, a, b, c, d };
   }
   const left = Math.round(a * x + c * (y - MID) + e) - half;

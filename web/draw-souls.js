@@ -138,17 +138,20 @@ export function trackSouls(r, t, { red = 0, green = 0 }, lost) {
     r.skullSpot = null;
     r.severed = 0;
     r.freed = null;
+    r.greens = null;
+    r.shift = null;
     return;
   }
   if (lost !== null) r.severed = lost;
   if (t >= 0) return;
   r.severed = 0;
-  r.greens = green;
   if (red < r.souls.length) {
-    // 베이기 전에 제단으로 되돌렸다
-    r.freed = { n: r.souls.length, born: r.souls, at: t };
+    // 베이기 전에 제단으로 되돌렸다. 자리는 되돌리기 전의 칸으로 센다
+    r.freed = { born: r.souls, at: t, greens: r.greens };
     r.souls = [];
   }
+  if (r.greens !== null && r.greens !== green) r.shift = { from: r.greens, at: t };
+  r.greens = green;
   while (r.souls.length < red) r.souls.push(Math.max(t, GATHER + 10 + r.souls.length * 8));
 }
 
@@ -181,7 +184,7 @@ function badge(r, k) {
 }
 
 /** 베이기 전의 자리와 크기 */
-function hanging(r, t, p, actor, births, i) {
+function hanging(r, t, p, actor, births, i, greens = r.greens) {
   const n = births.length;
   const born = births[i];
   const scale = clamp(r.viewW / 1366, 0.73, 1);
@@ -196,8 +199,12 @@ function hanging(r, t, p, actor, births, i) {
   const now = slotAt(r, actor, i, n);
   const was = i < n - 1 ? slotAt(r, actor, i, n - 1) : now;
   const [sx, sy1] = [mix(was.x, now.x, add), mix(was.y, now.y, add)];
-  const home = badge(r, r.greens + i);
-  const hx = home.x + (i - (n - 1) / 2) * 16 * out + Math.sin(t * 2.6) * 2 * loose * (1 - out);
+  const home = badge(r, greens + i);
+  // 초록 해골 수가 바뀌어도 이미 나온 해골은 앞 칸에서 새 칸으로 이어서 옮긴다
+  const moved = greens === r.greens && r.shift && born < r.shift.at ? r.shift : null;
+  if (moved) home.x = mix(badge(r, moved.from + i).x, home.x, smooth(clamp((t - moved.at) / 12)));
+  const middle = i < n - 1 ? mix((n - 2) / 2, (n - 1) / 2, add) : (n - 1) / 2;
+  const hx = home.x + (i - middle) * 16 * out + Math.sin(t * 2.6) * 2 * loose * (1 - out);
   const hy = home.y + 178 * out + Math.sin(r.f * 0.09 + i) * 3 * out;
   const shake = clamp((t + 26) / 6) * clamp((-9 - t) / 3);
   return {
@@ -242,8 +249,10 @@ export function drawSouls(r, t, p, actor) {
     if (r.freed && t - r.freed.at < 14) {
       // 되돌린 해골은 초록빛으로 흩어진다
       const u = (t - r.freed.at) / 14;
-      for (let i = 0; i < r.freed.n; i++) {
-        const s = hanging(r, r.freed.at, p, actor, r.freed.born, i);
+      const { born, at, greens } = r.freed;
+      for (let i = 0; i < born.length; i++) {
+        if (born[i] > at) continue;
+        const s = hanging(r, at, p, actor, born, i, greens);
         r.drawGlow('green', s.x, s.y, s.size * (0.8 + u), 0.9 * (1 - u));
         soulSkull(r, s.x, s.y - u * 16, s.size * (1 + u * 0.2), (1 - u) * 0.7 * s.show);
         shards(r, 8, s.x, s.y, 0, TAU, s.size, easeOut(u), 1 - u, '#a8ffc8', i * 7);

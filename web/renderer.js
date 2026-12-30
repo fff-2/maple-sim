@@ -121,9 +121,10 @@ export class Renderer {
     this.lastBloom = null;
     this.souls = []; // 영혼베기에 베일 해골이 나온 때
     this.severed = 0; // 방금 베인 해골 수
-    this.greens = 0;
+    this.greens = null;
     this.skullSpot = null; // 위쪽 해골 표시(skullRow)의 자리
     this.freed = null; // 베이기 전에 되돌린 해골
+    this.shift = null; // 초록 해골 수가 마지막으로 바뀐 때
     this.reaperFrom = null; // 낫을 들고 떠오른 자리와 방향
     this.guardFrom = -1e9; // 무적이 켜진 때
     this.revived = false; // 지금의 무적이 부활 때문인지
