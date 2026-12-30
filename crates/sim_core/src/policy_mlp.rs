@@ -3,12 +3,15 @@
 //! 파일은 `maple-rl`의 `export_actor.py`가 만든다.
 //! `"MLP1"`, 머리말 길이(u32), 머리말(JSON), 그다음 신경망마다 층마다 가중치(출력 × 입력)와 편향(f16).
 //! 숫자는 모두 리틀 엔디언이다. 은닉층은 Tanh이고, 신경망이 여럿이면 행동 확률을 평균 낸다.
+//!
+//! 승률 예측(`WinModel`)도 같은 형식이고 맨 앞만 `"WIN1"`이다. `win_chance.py`가 만든다.
 
-use crate::env::OBS_DIM;
-use crate::types::{ActionId, ActionMask, NUM_ACTIONS};
+use crate::env::{SimEnv, OBS_DIM};
+use crate::types::{ActionId, ActionMask, EnvDef, NUM_ACTIONS};
 use serde::{Deserialize, Serialize};
 
 const MAGIC: &[u8] = b"MLP1";
+const WIN_MAGIC: &[u8] = b"WIN1";
 /// 잘못된 파일이 메모리를 지나치게 잡지 못하게 막는 크기
 const MAX_WIDTH: usize = 4096;
 
@@ -40,8 +43,13 @@ pub struct MlpPolicy {
 
 impl MlpPolicy {
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
+        // 새 관측은 맨 뒤에 붙으므로 예전 모델은 앞부분만 본다
+        Self::parse(bytes, MAGIC, OBS_DIM, NUM_ACTIONS)
+    }
+
+    fn parse(bytes: &[u8], magic: &[u8], inputs: usize, outputs: usize) -> Result<Self, String> {
         let short = || "정책 파일이 잘렸다".to_string();
-        let rest = bytes.strip_prefix(MAGIC).ok_or("정책 파일이 아니다")?;
+        let rest = bytes.strip_prefix(magic).ok_or("정책 파일이 아니다")?;
         let (len, rest) = rest.split_first_chunk::<4>().ok_or_else(short)?;
         let (head, body) = rest
             .split_at_checked(u32::from_le_bytes(*len) as usize)
@@ -49,9 +57,8 @@ impl MlpPolicy {
         let info: PolicyInfo = serde_json::from_slice(head).map_err(|e| e.to_string())?;
         let shape_ok = |n: &Vec<usize>| {
             n.len() >= 2
-                // 새 관측은 맨 뒤에 붙으므로 예전 모델은 앞부분만 본다
-                && n[0] <= OBS_DIM
-                && n[n.len() - 1] == NUM_ACTIONS
+                && n[0] <= inputs
+                && n[n.len() - 1] == outputs
                 && n.iter().all(|w| (1..=MAX_WIDTH).contains(w))
         };
         if info.nets.is_empty() || !info.nets.iter().all(shape_ok) {
@@ -104,25 +111,7 @@ impl MlpPolicy {
         for net in &self.nets {
             x.clear();
             x.extend_from_slice(&obs[..net[0].inputs]);
-            for (i, layer) in net.iter().enumerate() {
-                let hidden = i + 1 < net.len();
-                y.clear();
-                y.extend(
-                    layer
-                        .weights
-                        .chunks_exact(layer.inputs)
-                        .zip(&layer.bias)
-                        .map(|(w, b)| {
-                            let v = dot(w, x) + b;
-                            if hidden {
-                                tanh(v)
-                            } else {
-                                v
-                            }
-                        }),
-                );
-                std::mem::swap(x, y);
-            }
+            forward(net, x, y);
             let allowed = || x.iter().zip(mask).filter(|(_, ok)| **ok).map(|(v, _)| *v);
             let top = allowed().fold(f32::MIN, f32::max);
             let sum: f32 = allowed().map(|v| exp(v - top)).sum();
@@ -145,6 +134,74 @@ impl MlpPolicy {
             }
         }
         ActionId::ALL[best]
+    }
+}
+
+/// `x`에 담긴 입력을 끝까지 계산해 `x`에 돌려놓는다.
+fn forward(net: &[Layer], x: &mut Vec<f32>, y: &mut Vec<f32>) {
+    for (i, layer) in net.iter().enumerate() {
+        let hidden = i + 1 < net.len();
+        y.clear();
+        y.extend(
+            layer
+                .weights
+                .chunks_exact(layer.inputs)
+                .zip(&layer.bias)
+                .map(|(w, b)| {
+                    let v = dot(w, x) + b;
+                    if hidden {
+                        tanh(v)
+                    } else {
+                        v
+                    }
+                }),
+        );
+        std::mem::swap(x, y);
+    }
+}
+
+/// 관측 뒤에 붙는 전투 조건의 수
+pub const WIN_EXTRA: usize = 2;
+
+/// 관측만으로는 알 수 없는 전투 조건: 익스트림인지, 데미지 배율의 로그.
+pub fn win_extra(def: &EnvDef) -> [f32; WIN_EXTRA] {
+    [
+        (def.hit_damage > 1.0) as u8 as f32,
+        (def.damage_mult as f32).max(0.01).ln(),
+    ]
+}
+
+/// 지금부터 학습된 AI가 싸우면 이길 확률을 맞히는 신경망. 화면 표시에만 쓴다.
+#[derive(Clone)]
+pub struct WinModel(MlpPolicy);
+
+impl WinModel {
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
+        let model = MlpPolicy::parse(bytes, WIN_MAGIC, OBS_DIM + WIN_EXTRA, 1)?;
+        if model.nets.iter().any(|n| n[0].inputs <= WIN_EXTRA) {
+            return Err("관측이 없는 승률 파일이다".into());
+        }
+        Ok(Self(model))
+    }
+
+    pub fn info(&self) -> &PolicyInfo {
+        &self.0.info
+    }
+
+    /// 0~1. 신경망이 여럿이면 평균 낸다.
+    pub fn chance(&mut self, env: &SimEnv) -> f32 {
+        let (obs, extra) = (env.obs(), win_extra(&env.config().env));
+        let MlpPolicy { nets, buf, .. } = &mut self.0;
+        let [x, y] = buf;
+        let mut total = 0.0;
+        for net in nets.iter() {
+            x.clear();
+            x.extend_from_slice(&obs[..net[0].inputs - WIN_EXTRA]);
+            x.extend_from_slice(&extra);
+            forward(net, x, y);
+            total += 1.0 / (1.0 + exp(-x[0]));
+        }
+        total / nets.len() as f32
     }
 }
 
@@ -197,6 +254,10 @@ mod tests {
 
     /// 층 크기가 `sizes`이고 값이 모두 `values`를 되풀이한 파일
     fn file(sizes: &[usize], nets: usize, values: &[u16]) -> Vec<u8> {
+        file_of(MAGIC, sizes, nets, values)
+    }
+
+    fn file_of(magic: &[u8], sizes: &[usize], nets: usize, values: &[u16]) -> Vec<u8> {
         let info = PolicyInfo {
             class: "basic".into(),
             damage_mult: 3.0,
@@ -204,7 +265,7 @@ mod tests {
         };
         let head = serde_json::to_vec(&info).unwrap();
         let count: usize = sizes.windows(2).map(|w| (w[0] + 1) * w[1]).sum::<usize>() * nets;
-        let mut out = MAGIC.to_vec();
+        let mut out = magic.to_vec();
         out.extend((head.len() as u32).to_le_bytes());
         out.extend(head);
         for v in values.iter().cycle().take(count) {
@@ -249,6 +310,32 @@ mod tests {
             assert!(p.iter().zip(&mask).all(|(p, ok)| *ok || *p == 0.0));
             assert!(mask[policy.act(&obs, &mask) as usize]);
         }
+    }
+
+    #[test]
+    fn win_chance_follows_the_conditions() {
+        use crate::config::Config;
+        let n = OBS_DIM + WIN_EXTRA;
+        // 마지막 두 칸(익스트림, 배율)만 보는 한 층짜리 신경망
+        let mut values = vec![0u16; n + 1];
+        (values[n - 2], values[n - 1]) = (0xc000, 0x3c00); // -2, 1
+        let mut model = WinModel::from_bytes(&file_of(WIN_MAGIC, &[n, 1], 2, &values)).unwrap();
+        let mut chance = |mult: f64, extreme: bool| {
+            let mut def = EnvDef {
+                damage_mult: mult,
+                ..EnvDef::default()
+            };
+            def.set_extreme(extreme);
+            let cfg = Config::builtin("basic", None, def).unwrap();
+            model.chance(&SimEnv::new(std::sync::Arc::new(cfg), 0))
+        };
+        assert!((chance(1.0, false) - 0.5).abs() < 1e-6);
+        assert!((chance(3.0, false) - 0.75).abs() < 1e-5);
+        assert!((chance(1.0, true) - 1.0 / (1.0 + 2f32.exp())).abs() < 1e-5);
+        // 정책 파일과 승률 파일은 서로 바꿔 읽지 못한다
+        assert!(WinModel::from_bytes(&file(&[4, 3, NUM_ACTIONS], 1, &[0])).is_err());
+        assert!(MlpPolicy::from_bytes(&file_of(WIN_MAGIC, &[n, 1], 1, &[0])).is_err());
+        assert!(WinModel::from_bytes(&file_of(WIN_MAGIC, &[WIN_EXTRA, 1], 1, &[0])).is_err());
     }
 
     #[test]

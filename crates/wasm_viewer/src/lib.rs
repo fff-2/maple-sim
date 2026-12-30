@@ -2,7 +2,7 @@
 
 use serde_json::json;
 use sim_core::{
-    policy_mlp::MlpPolicy,
+    policy_mlp::{MlpPolicy, WinModel},
     scripted::full_dps_action,
     skills::{can_cast, cooldown_left},
     ActionId, Config, CooldownCut, EnvDef, HoldKey, InputFrame, Outcome, SimEnv,
@@ -31,6 +31,8 @@ pub struct Sim {
     extreme: bool,
     /// 학습된 AI
     ai: Option<MlpPolicy>,
+    /// 예상 승률
+    win: Option<WinModel>,
 }
 
 #[wasm_bindgen]
@@ -142,6 +144,23 @@ impl Sim {
         Ok(info)
     }
 
+    /// 승률 예측 파일을 읽고, 배운 조건을 `{class, damage_mult, nets}`로 돌려준다.
+    pub fn load_win(&mut self, bytes: &[u8]) -> Result<String, String> {
+        let model = WinModel::from_bytes(bytes)?;
+        let info = to_json(model.info());
+        self.win = Some(model);
+        Ok(info)
+    }
+
+    /// 지금부터 학습된 AI가 싸우면 이길 확률(0~1). 파일이 없거나 배우지 않은 직업이면 -1.
+    pub fn win_chance(&mut self) -> f32 {
+        let class = &self.env.config().class.id;
+        match &mut self.win {
+            Some(m) if m.info().class == *class => m.chance(&self.env),
+            _ => -1.0,
+        }
+    }
+
     /// 학습된 AI로 1프레임. 정책 파일이 없거나 배우지 않은 직업이면 가만히 있는다.
     pub fn tick_ai(&mut self) {
         if self.policy_frame == 0 {
@@ -235,6 +254,7 @@ impl Sim {
             auto_order: false,
             extreme: false,
             ai: None,
+            win: None,
         }
     }
 
