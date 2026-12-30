@@ -844,6 +844,7 @@ async function mobile() {
   const sizes = { 가로: [844, 390], '가로 (주소창)': [780, 330], '작은 가로': [667, 375], 세로: [390, 844], '세로 (주소창)': [360, 640], 태블릿: [1024, 768] };
   for (const [name, [width, height]] of Object.entries(sizes)) {
     const context = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
+    await facing(context, width > height ? 'landscape' : 'portrait');
     const phone = await context.newPage();
     phone.on('pageerror', (e) => errors.push(e.message));
     phone.on('console', (m) => ['error', 'warning'].includes(m.type()) && errors.push(m.text()));
@@ -901,6 +902,7 @@ async function placing() {
   const sizes = { 가로: [844, 390], '작은 가로': [667, 375], 세로: [390, 844], '세로 (회전)': [390, 844, true] };
   await Promise.all(Object.entries(sizes).map(async ([name, [width, height, turned = false]]) => {
     const context = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    await facing(context, width > height ? 'landscape' : 'portrait');
     const phone = await context.newPage();
     phone.on('pageerror', (e) => errors.push(e.message));
     phone.on('console', (m) => ['error', 'warning'].includes(m.type()) && errors.push(m.text()));
@@ -1096,6 +1098,26 @@ async function tools(phone, name, inside) {
   await phone.tap('#debug');
   await phone.tap('#start');
   await wait(80);
+}
+
+/** 고른 방향이 아직 없을 때만 정해 둔다. */
+const facing = (context, way) => context.addInitScript((way) => {
+  if (localStorage.getItem('facing') === null) localStorage.setItem('facing', way);
+}, way);
+
+/** 휴대전화를 세워 들고 처음 열면 전투는 가로, 도감은 세로다. */
+async function firstLook() {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const phone = await context.newPage();
+  phone.on('pageerror', (e) => errors.push(e.message));
+  await phone.goto(url);
+  await phone.waitForFunction('window.__viewer');
+  const look = () => phone.evaluate(() => [document.body.classList.contains('turned'), document.body.clientWidth > innerWidth]);
+  const game = await look();
+  await phone.tap('#open-guide');
+  await phone.waitForFunction('window.__guide');
+  check('휴대전화에서 처음 열면 전투는 가로, 도감은 세로다', String([game, await look()]) === 'true,true,false,false', game);
+  await context.close();
 }
 
 /** 회전 버튼은 기기를 돌리지 않아도 가로와 세로를 바꾼다. */
@@ -1778,7 +1800,7 @@ async function jobGuide() {
 }
 
 try {
-  const parts = [readyKeys, realTime, movementKeys, skillKeys, skillTips, attackHeld, hudStates, settings, altarKey, modesAndButtons, situations, drawTime, extremeMode, damageMult, result, winChance, closedJob, basicClass, handover, mobile, placing, watchAi, patternGuide, jobGuide];
+  const parts = [readyKeys, realTime, movementKeys, skillKeys, skillTips, attackHeld, hudStates, settings, altarKey, modesAndButtons, situations, drawTime, extremeMode, damageMult, result, winChance, closedJob, basicClass, handover, mobile, firstLook, placing, watchAi, patternGuide, jobGuide];
   await loading();
   if (only && !only.includes('realTime')) {
     // 뒤쪽 점검은 전투가 시작되어 멈춰 있는 상태를 전제로 한다

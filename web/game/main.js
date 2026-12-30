@@ -102,8 +102,8 @@ function start(Sim, Renderer) {
     settingsOpen: false,
     /** 손가락으로 조작하는 화면인지 */
     touch: coarse.matches,
-    /** 회전 버튼으로 고른 방향. 고르지 않았으면 `null`이고 기기를 따른다 */
-    facing: ['landscape', 'portrait'].find((f) => f === saved(FACING_KEY)) ?? null,
+    /** 손가락 화면의 방향. 회전 버튼으로 바꾸기 전에는 휴대전화를 세워 들어도 가로다 */
+    facing: saved(FACING_KEY) === 'portrait' ? 'portrait' : 'landscape',
     debug: false,
     usedModes: new Set(),
     snap: null,
@@ -215,7 +215,7 @@ function start(Sim, Renderer) {
   /** 고른 방향이 기기의 방향과 다르면 페이지를 돌린다. 나중에 기기를 돌려 방향이 같아지면 저절로 풀린다. */
   function layout() {
     const device = innerWidth > innerHeight ? 'landscape' : 'portrait';
-    const turned = state.touch && state.facing !== null && state.facing !== device;
+    const turned = state.touch && state.facing !== device;
     const [w, h] = turned ? [innerHeight, innerWidth] : [innerWidth, innerHeight];
     const { classList } = document.body;
     if (classList.contains('turned') !== turned) input.clear();
@@ -266,7 +266,7 @@ function start(Sim, Renderer) {
   }
 
   /** 전체 화면에서는 기기의 방향을 직접 정할 수 있다. 안 되는 기기에서는 `layout`이 페이지를 돌린다. */
-  const lockOrientation = () => screen.orientation?.lock?.(state.facing ?? 'landscape').catch(() => {});
+  const lockOrientation = () => screen.orientation?.lock?.(state.facing).catch(() => {});
 
   async function toggleFullscreen() {
     try {
