@@ -17,6 +17,9 @@
       <path fill="currentColor" d="M12 2C6.5 2 3 5.8 3 10.6c0 3 1.5 5 3.5 6.2V20c0 1.1.9 2 2 2h7c1.1 0 2-.9 2-2v-3.2c2-1.2 3.5-3.2 3.5-6.2C21 5.8 17.5 2 12 2z"/>
       <path stroke="#1a0508" stroke-width="1.8" stroke-linecap="round" fill="none" d="M6.8 9.3l3.4 3.4m0-3.4l-3.4 3.4M13.8 9.3l3.4 3.4m0-3.4l-3.4 3.4M9 18.5h6"/>
     </symbol>
+    <symbol id="flame" viewBox="0 0 24 24">
+      <path fill="currentColor" d="M12.6 1.5c.5 4.2 6.4 6.5 6.4 12.7A7 7 0 0 1 12 21.5a7 7 0 0 1-7-7.3c0-3 1.5-4.8 2.8-6.7.4 1.5 1 2.3 2 2.8-.2-3.6.6-6.5 2.8-8.8z"/>
+    </symbol>
   </svg>
 
   <header class="toolbar">
@@ -28,12 +31,12 @@
     <span class="spacer"></span>
     <div class="commands">
       <div class="group" id="speeds" role="group" aria-label="배속" hidden></div>
-      <button id="step" disabled hidden>1프레임</button>
-      <button id="pause" aria-pressed="false">일시정지</button>
-      <button id="restart">다시 시작</button>
-      <button id="open-settings">설정</button>
-      <button id="fullscreen" hidden>전체 화면</button>
-      <button class="turn" aria-label="화면 회전">회전</button>
+      <button id="step" class="text" disabled hidden>1프레임</button>
+      <button id="pause" class="glyph" aria-pressed="false" title="일시정지">일시정지</button>
+      <button id="restart" class="glyph" title="다시 시작">다시 시작</button>
+      <button id="open-settings" class="glyph" title="설정">설정</button>
+      <button id="fullscreen" class="glyph" title="전체 화면" hidden>전체 화면</button>
+      <button class="turn glyph" title="화면 회전" aria-label="화면 회전">회전</button>
     </div>
   </header>
 
@@ -41,19 +44,23 @@
     <div class="frame" id="frame">
       <canvas id="game" aria-label="전투 화면"></canvas>
 
+      <div id="danger" aria-hidden="true"></div>
       <div class="boss-hud">
+        <div class="boss-title">
+          <b id="boss-name"></b>
+          <span id="boss-state"></span>
+          <span class="boss-hp" id="boss-hp"></span>
+        </div>
         <div class="boss-bar">
           <div class="fill lag" id="boss-lag"></div>
           <div class="fill" id="boss-fill"></div>
           <div id="phase-marks"></div>
-          <span class="boss-name"><b id="boss-name"></b> <span id="boss-state"></span></span>
-          <span class="boss-hp" id="boss-hp"></span>
         </div>
         <div class="fight">
           <div class="time" id="time-left" title="남은 시간"></div>
           <div class="skulls" id="skulls" role="img"></div>
-          <div class="scythe" id="scythe" title="영혼베기까지 남은 시간">영혼베기 <b id="scythe-left"></b></div>
-          <div class="candles" id="candles"></div>
+          <div class="scythe" id="scythe" title="영혼베기까지 남은 시간"><span>영혼베기</span> <b id="scythe-left"></b></div>
+          <div class="candles" id="candles" role="img"></div>
           <div class="altar" id="altar" hidden></div>
         </div>
       </div>
@@ -82,41 +89,43 @@
 
       <div class="overlay" id="settings" hidden>
         <div class="card">
-          <h2>전투 준비</h2>
-          <div class="jobs" id="jobs" role="group" aria-label="직업"></div>
-          <p class="help" id="help"></p>
-          <div class="setting">
-            <h3>난이도</h3>
-            <div class="group" id="levels"></div>
-            <span class="muted" id="level-help"></span>
-          </div>
-          <div class="setting">
-            <h3>데미지 배율</h3>
-            <div class="group" id="mult-presets"></div>
-            <label class="number"><input id="mult" type="number" min="0.1" max="10" step="0.1" aria-label="데미지 배율">배</label>
-            <span class="muted">1배: 쉬지 않고 때리면 10분에 클리어</span>
-          </div>
-          <div class="setting" id="cut-setting">
-            <h3>쿨타임 감소</h3>
-            <div class="group" id="cut-presets"></div>
-            <label class="number">-<input id="cut-percent" type="number" min="0" max="20" step="1" aria-label="쿨타임 감소 퍼센트">%</label>
-            <label class="number">-<input id="cut-seconds" type="number" min="0" max="10" step="1" aria-label="쿨타임 감소 초">초</label>
-          </div>
-          <label id="auto-order-setting"><input id="auto-order" type="checkbox"> 오더 자동 사용 (에테르 400일 때)</label>
-          <details id="keys">
-            <summary>키 설정</summary>
-            <p class="muted">오른쪽 버튼을 클릭하고 새로 쓸 키를 누르세요. 이미 쓰는 키를 누르면 두 동작의 키가 서로 바뀝니다.</p>
-            <div class="keys-list"></div>
-            <p class="keys-message" role="status"></p>
-            <button class="keys-reset">기본값으로</button>
-          </details>
-          <a class="button wide-button" id="open-guide" href="patterns.html">보스 패턴 보기</a>
-          <div class="actions">
+          <div class="sheet">
+            <p class="eyebrow">전투 준비</p>
+            <h2>진 힐라</h2>
+            <div class="jobs" id="jobs" role="group" aria-label="직업"></div>
+            <div class="setting">
+              <h3>난이도</h3>
+              <div class="group" id="levels"></div>
+              <span class="muted" id="level-help"></span>
+            </div>
+            <div class="setting">
+              <h3>데미지 배율</h3>
+              <div class="group" id="mult-presets"></div>
+              <label class="number"><input id="mult" type="number" min="0.1" max="10" step="0.1" aria-label="데미지 배율">배</label>
+              <span class="muted">1배: 쉬지 않고 때리면 10분에 클리어</span>
+            </div>
+            <div class="setting" id="cut-setting">
+              <h3>쿨타임 감소</h3>
+              <div class="group" id="cut-presets"></div>
+              <label class="number">-<input id="cut-percent" type="number" min="0" max="20" step="1" aria-label="쿨타임 감소 퍼센트">%</label>
+              <label class="number">-<input id="cut-seconds" type="number" min="0" max="10" step="1" aria-label="쿨타임 감소 초">초</label>
+            </div>
+            <label id="auto-order-setting"><input id="auto-order" type="checkbox"> 오더 자동 사용 (에테르 400일 때)</label>
+            <p class="help" id="help"></p>
+            <details id="keys">
+              <summary>키 설정</summary>
+              <p class="muted">오른쪽 버튼을 클릭하고 새로 쓸 키를 누르세요. 이미 쓰는 키를 누르면 두 동작의 키가 서로 바뀝니다.</p>
+              <div class="keys-list"></div>
+              <p class="keys-message" role="status"></p>
+              <button class="keys-reset">기본값으로</button>
+            </details>
             <label id="debug-setting"><input id="debug" type="checkbox"> 개발자 정보</label>
-            <span class="spacer"></span>
+          </div>
+          <div class="actions">
             <button class="turn">화면 회전</button>
-            <button id="resume" hidden>계속하기</button>
+            <a class="button" id="open-guide" href="patterns.html">보스 패턴 보기</a>
             <button id="watch-ai">AI 플레이 보기</button>
+            <button id="resume" hidden>계속하기</button>
             <button id="start" class="primary">시작</button>
           </div>
         </div>
@@ -126,8 +135,8 @@
 
   <footer class="bottom">
     <div class="vitals">
-      <div class="bar hp" id="hp-bar"><div class="fill lag" id="hp-lag"></div><div class="fill" id="hp-fill"></div><span>HP</span><b id="hp-text"></b></div>
-      <div class="bar resource" id="resource-bar"><div class="fill" id="resource-fill"></div><span id="resource-name"></span><b id="resource-text"></b></div>
+      <div class="bar hp" id="hp-bar"><span>HP</span><b id="hp-text"></b><div class="track"><div class="fill lag" id="hp-lag"></div><div class="fill" id="hp-fill"></div></div></div>
+      <div class="bar resource" id="resource-bar"><span id="resource-name"></span><b id="resource-text"></b><div class="track"><div class="fill" id="resource-fill"></div></div></div>
     </div>
     <div class="slots" id="slots"></div>
   </footer>

@@ -48,18 +48,63 @@ const LAYOUTS = {
     },
     touch: ['divide', 'glint', 'dike'],
     // 극딜 시퀀스가 켜 주는 버프는 칸을 두지 않는다. 키로는 따로 쓸 수 있다.
+    // 첫 묶음은 늘 보는 스킬이라 크게, 둘째 묶음은 그림과 키만 두 줄로 작게 놓는다.
     slots: [
-      ['divide', 'burst', 'semi_burst', 'order', 'gathering', 'bloom', 'territory', 'marker', 'storm', 'infinite', 'ruin', 'restore'],
-      ['glint', 'dike', 'feather', 'blink', 'tread', 'grave', 'maestro', 'styx', 'squall', 'erda_nova', 'will_of_erda', 'lef_will'],
+      ['divide', 'burst', 'semi_burst', 'order', 'gathering', 'bloom', 'glint', 'dike'],
+      ['territory', 'marker', 'storm', 'infinite', 'ruin', 'restore', 'grave', 'maestro', 'styx', 'squall', 'erda_nova', 'tread', 'feather', 'blink', 'will_of_erda', 'lef_will'],
     ],
+    // 휴대전화의 칸에 들어가는 이름
+    short: {
+      infinite: '인피니트', restore: '리스토어', grave: '그레이브', will_of_erda: '에르다',
+    },
     names: {
-      einheit: '아인하이트', ruefe: '뤼페', burst: '극딜', semi_burst: '준극딜', maestro: '마에 스트로',
+      einheit: '아인하이트', ruefe: '뤼페', burst: '극딜', semi_burst: '준극딜', maestro: '마에스트로',
       erda_nova: '노바', will_of_erda: '에르다 의지', lef_will: '레프 의지',
       aura_weapon: '오라웨폰', overdrive: '풀드라이브', blessing: '여신 축복', race_of_god: '레이스 오브갓', body_of_steel: '바오스',
     },
     help: [[['up', 'jump'], '윗볼트'], [['burst'], '극딜'], [['semi_burst'], '준극딜']],
   },
 };
+
+/** 칸에 그리는 선 그림 (24x24). 여기에 없는 스킬은 마름모로 그린다. */
+const SWORD = '<path d="M20 4l-1.2 5.2-8.6 8.6-4-4 8.6-8.6zM5 13l6 6M7.6 16.4L4 20"/>';
+const CHEVRONS = '<path d="M5 6l6 6-6 6M12.5 6l6 6-6 6"/>';
+const SHIELD = '<path d="M12 3l7 2.6v5.8c0 4.4-2.9 7.4-7 9.6-4.1-2.2-7-5.2-7-9.6V5.6z"/>';
+const PETAL = 'M12 11C9.6 8.2 9.6 5.6 12 2.8c2.4 2.8 2.4 5.4 0 8.2z';
+const WAVE = 'c3-2.6 6 2.6 9 0s6 2.6 9 0';
+const ICONS = {
+  jump: '<path d="M12 19V6M6 12l6-6 6 6"/>',
+  interact: '<path d="M12 3c2.2 2.4 3 3.9 3 5.4a3 3 0 0 1-6 0C9 6.9 9.8 5.4 12 3zM5 15.5h14M8 15.5V20M16 15.5V20M4.5 20.5h15"/>',
+  attack: SWORD,
+  dash: CHEVRONS,
+  guard: SHIELD,
+  divide: '<path d="M4 19.5C12 18 18 12.5 20 3.5c1 10.5-6 16.5-16 16z" fill="currentColor"/><path d="M4 12.5c4-1 7.5-4 9-8.5"/>',
+  burst: '<path d="M12 2.5l2 5.8 5-3.3-2.8 5.2 5.3 1.8-5.3 1.8 2.8 5.2-5-3.3-2 5.8-2-5.8-5 3.3 2.8-5.2L2.5 12l5.3-1.8L5 5l5 3.3z"/>',
+  semi_burst: '<path d="M12 3l2.3 6.7L21 12l-6.7 2.3L12 21l-2.3-6.7L3 12l6.7-2.3z"/>',
+  order: '<path d="M12 3l1.8 3.5V16h-3.6V6.5zM12 16v4.5M5 7.5l1.4 2.7V16H3.6v-5.8zM5 16v3M19 7.5l1.4 2.7V16h-2.8v-5.8zM19 16v3"/>',
+  gathering: '<path d="M4 4l5.5 5.5M20 4l-5.5 5.5M4 20l5.5-5.5M20 20l-5.5-5.5M9.5 5.5v4h-4M14.5 5.5v4h4M9.5 18.5v-4h-4M14.5 18.5v-4h4"/>',
+  bloom: `<path d="${PETAL}"/><path d="${PETAL}" transform="rotate(72 12 12)"/><path d="${PETAL}" transform="rotate(144 12 12)"/><path d="${PETAL}" transform="rotate(216 12 12)"/><path d="${PETAL}" transform="rotate(288 12 12)"/>`,
+  territory: '<path d="M12 3v10.5M9 10.5l3 3 3-3"/><ellipse cx="12" cy="17" rx="9" ry="3.6"/>',
+  marker: '<path d="M12 3l3.3 5.5L12 14 8.7 8.5zM5.5 11.5l2.3 4-2.3 4-2.3-4zM18.5 11.5l2.3 4-2.3 4-2.3-4z"/>',
+  storm: '<path d="M12 12a2 2 0 1 1 2 2c-3.5 0-6-1.5-6-4.5S11 4 14.5 4 20 7 20 11c0 5-4 9-9 9-3.5 0-6-1.5-7-3.5"/>',
+  infinite: '<path d="M12 12c-2-3-3.7-4.5-5.7-4.5a4.5 4.5 0 0 0 0 9c2 0 3.7-1.5 5.7-4.5zm0 0c2-3 3.7-4.5 5.7-4.5a4.5 4.5 0 0 1 0 9c-2 0-3.7-1.5-5.7-4.5z"/>',
+  ruin: '<path d="M9.5 2.5h5V12L12 16l-2.5-4zM3.5 20.5l3.5-3 2.5 3 3-2.5 3 2.5 2-2.5 3 2.5"/>',
+  restore: '<path d="M19.5 12a7.5 7.5 0 1 1-2.3-5.4M19.5 3v4h-4M12 9v6M9 12h6"/>',
+  glint: CHEVRONS,
+  dike: `${SHIELD}<path d="M12 7.5v8M9.3 10h5.4"/>`,
+  feather: '<path d="M20 4C11.5 4 6.5 8.5 6.5 15c7.5 1 12.5-3 13.5-11zM14 9.5L4.5 20"/>',
+  blink: '<circle cx="12" cy="12" r="8.5" stroke-dasharray="3 3.7"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/>',
+  tread: '<path d="M12 3v10M7.5 8.5L12 13l4.5-4.5M4 17h16M7.5 20.5h9"/>',
+  grave: '<path d="M12 3v13M8 7h8M4.5 20.5h15M8 20.5c0-2.6 1.6-4.5 4-4.5s4 1.9 4 4.5"/>',
+  maestro: '<path d="M4 17C4 9.5 9.5 4 18 3.5 12.5 6 9 9.5 8 15zM10 20.5c1.5-6 5-9.5 11-10.5-4 2.5-6 5.5-6.5 10.5z"/>',
+  styx: `<path d="M3 7.5${WAVE}M3 12.5${WAVE}M3 17.5${WAVE}"/>`,
+  squall: '<path d="M10.3 13.7a4 4 0 0 1 0-5.7l2-2A4 4 0 0 1 18 11.7l-1.3 1.3M13.7 10.3a4 4 0 0 1 0 5.7l-2 2A4 4 0 0 1 6 12.3L7.3 11"/>',
+  erda_nova: '<circle cx="12" cy="12" r="2.6" fill="currentColor"/><circle cx="12" cy="12" r="6"/><path d="M12 1.5V4M12 20v2.5M1.5 12H4M20 12h2.5M4.6 4.6l1.7 1.7M17.7 17.7l1.7 1.7M4.6 19.4l1.7-1.7M17.7 6.3l1.7-1.7"/>',
+  will_of_erda: '<path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z"/><circle cx="12" cy="12" r="3"/>',
+  lef_will: '<path d="M12 21v-9M12 13C12 8.5 9 6 3.5 6 3.5 10.5 6.5 13 12 13zM12 10.5C12 6 15 3.5 20.5 3.5c0 4.5-3 7-8.5 7zM8 21h8"/>',
+};
+const DIAMOND = '<path d="M12 4l6 8-6 8-6-8z"/>';
+export const iconOf = (id) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${ICONS[id] ?? DIAMOND}</svg>`;
 
 /** 따로 정하지 않은 직업: 직접 쓰는 스킬에 차례대로 키를 준다. */
 function plainLayout({ id, skills, auto_rules: rules }) {
@@ -87,6 +132,7 @@ export function layoutFor(classDef) {
     /** 손가락 조작에서 오른쪽에 크게 놓을 스킬. 첫 번째가 가장 크다. 나머지는 화면 아래의 칸에 남는다. */
     touch: own.touch,
     names: own.names ?? {},
+    short: own.short ?? {},
     bindings: [...MOVES.filter((b) => b.id !== 'up' || upJump), ...skills, ...COMMANDS],
     /** 시작 화면의 조작 안내: [함께 누를 키들, 설명] */
     help: [

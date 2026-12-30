@@ -1,10 +1,17 @@
 // 스냅샷을 읽어 DOM에 표시한다. 값이 바뀐 부분만 고친다.
+import { iconOf } from './classes.js';
 import { ActionHistory } from './history.js';
 import { keyLabel } from './input.js';
 
 const TICK_HZ = 60;
 const RECENT_FRAMES = 5 * TICK_HZ;
 const SCYTHE_WARN_FRAMES = 15 * TICK_HZ;
+/** 이보다 적게 남은 효과는 밝게 적는다 */
+const BUFF_SOON_FRAMES = 10 * TICK_HZ;
+/** 이보다 낮으면 화면 가장자리로도 알린다 */
+const LOW_HP = 0.3;
+/** 쿨타임이 끝난 칸이 밝게 남는 틱 수 */
+const READY_FRAMES = 12;
 /** 잔여 막대가 틱마다 줄어드는 양: 남은 차이에 대한 비율과 최소값 */
 const LAG_EASE = 0.1;
 const LAG_MIN_STEP = 0.0005;
@@ -43,9 +50,10 @@ function changed(el, prop, value) {
 const setText = (el, v) => changed(el, 'text', v) && (el.textContent = v);
 const setClass = (el, v) => changed(el, 'class', v) && (el.className = v);
 const setHidden = (el, v) => changed(el, 'hidden', v) && (el.hidden = v);
-function setScale(el, axis, ratio) {
-  const v = Math.min(1, Math.max(0, ratio)).toFixed(3);
-  if (changed(el, 'scale', v)) el.style.transform = `scale${axis}(${v})`;
+const unit = (ratio) => Math.min(1, Math.max(0, ratio)).toFixed(3);
+function setFill(el, ratio) {
+  const v = unit(ratio);
+  if (changed(el, 'fill', v)) el.style.transform = `scaleX(${v})`;
 }
 
 /** 방금 깎인 만큼을 잠깐 남겼다가 줄이는 막대. 전투의 틱으로만 움직여 배속과 일시정지에도 맞는다. */
@@ -78,6 +86,9 @@ class Lag {
   }
 }
 
+/** 보스 HP. 0.04%가 남았을 때 0.0%로 보이지 않게 올림한다 */
+const bossPercent = ({ boss, boss_max_hp: max }) => `${(Math.ceil((boss.hp / max) * 1000) / 10).toFixed(1)}%`;
+
 /** 코어는 죽는 순간 HP를 채워 두므로 일어날 때까지는 0으로 본다 */
 const shownHp = (p) => (p.respawn > 0 ? 0 : p.hp);
 
@@ -89,7 +100,11 @@ function element(tag, className, text) {
 }
 
 function definitions(list, rows) {
-  list.replaceChildren(...rows.flatMap(([k, v]) => [element('dt', '', k), element('dd', '', v)]));
+  list.replaceChildren(...rows.map(([k, v]) => {
+    const row = element('div');
+    row.append(element('dt', '', k), element('dd', '', v));
+    return row;
+  }));
 }
 
 /** 직업마다 새로 만든다. */
@@ -121,6 +136,8 @@ export class Hud {
     this.#setCooldowns(fullCooldowns);
     this.hpHistory.fill(snap.boss.hp);
     this.#syncLag(snap);
+    // 앞 전투에서 돌던 쿨타임이 끝난 것으로 보지 않는다
+    for (const slot of this.slots) Object.assign(slot, { cooling: false, readyAt: -READY_FRAMES });
     this.history.clear();
     setHidden($('result'), true);
   }
@@ -169,7 +186,7 @@ export class Hud {
 
   update(snap, state) {
     this.#updateBoss(snap);
-    this.#updateGimmick(snap.gimmick);
+    this.#updateGimmick(snap);
     this.#updatePlayer(snap);
     this.#updateCast(snap.player.act);
     this.#updateSlots(state, snap);
@@ -213,11 +230,12 @@ export class Hud {
     // 끝난 뒤에는 틱이 없어 더 줄지 않으므로 바로 맞춘다
     this.#syncLag(snap);
     const [title, reason] = RESULTS[snap.outcome];
+    $('result').dataset.outcome = snap.outcome;
     $('result-title').textContent = title;
     $('result-reason').textContent = reason;
     definitions($('result-stats'), [
       [snap.outcome === 'clear' ? '클리어 시간' : '버틴 시간', clock(snap.frame)],
-      ['남은 보스 HP', `${((snap.boss.hp / snap.boss_max_hp) * 100).toFixed(1)}%`],
+      ['남은 보스 HP', bossPercent(snap)],
       ['조건', `${playedBy}, 데미지 ${damageMult}배`],
     ]);
     const total = snap.damage_by_source.reduce((a, b) => a + b, 0);
@@ -230,7 +248,9 @@ export class Hud {
     setHidden($('result-sources'), top.length < 2);
     $('result-sources').replaceChildren(...top.map(([name, damage]) => {
       const row = element('li');
-      row.append(element('span', '', name), element('b', '', `${((damage / total) * 100).toFixed(1)}%`));
+      const bar = element('i');
+      bar.style.width = `${(damage / top[0][1]) * 100}%`;
+      row.append(element('span', '', name), element('b', '', `${((damage / total) * 100).toFixed(1)}%`), bar);
       return row;
     }));
     setHidden($('result'), false);
@@ -238,7 +258,7 @@ export class Hud {
 
   #buildSlots() {
     const { skills } = this.classDef;
-    const { slots, touch: main, names } = this.input.layout;
+    const { slots, touch: main, names, short } = this.input.layout;
     const make = (id) => {
       const skill = skills.findIndex((s) => s.id === id);
       const def = skills[skill];
@@ -254,10 +274,16 @@ export class Hud {
         shade: element('div', 'shade'),
         key: element('kbd'),
         left: element('span', 'left'),
+        /** 쿨타임이 끝난 프레임 */
+        readyAt: -READY_FRAMES,
       };
-      const name = element('span', 'name', names[id] ?? def?.name.replace(/ VI$/, '') ?? MOVE_NAMES[id]);
+      const face = element('span', 'face');
+      face.innerHTML = iconOf(id);
+      face.append(slot.shade, slot.key, slot.left);
+      const label = short[id] ?? names[id] ?? def?.name.replace(/ VI$/, '') ?? MOVE_NAMES[id];
+      const name = element('span', label.replace(' ', '').length > 4 ? 'name long' : 'name', label);
       if (def) el.title = def.name;
-      el.append(slot.shade, slot.key, slot.left, name);
+      el.append(face, name);
       this.#makePressable(el, id);
       return slot;
     };
@@ -299,24 +325,28 @@ export class Hud {
     setText($('cast'), `${root.name} ${act.step + 1}/${root.sequence.length} · ${skills[act.skill].name}`);
   }
 
-  #updateSlots({ mask, skillMask, cooldowns }, { player: { act, charges_used: used }, gimmick }) {
+  #updateSlots({ mask, skillMask, cooldowns }, { frame, player: { act, charges_used: used }, gimmick }) {
     for (const slot of this.slots) {
       const left = slot.skill < 0 ? 0 : cooldowns[slot.skill];
       const usable = slot.skill < 0 ? mask[slot.action] : skillMask[slot.skill];
       const stock = slot.charges ? `x${slot.charges - used[slot.skill]}` : '';
       setText(slot.left, left > 0 ? cooldownText(left) : stock);
-      setScale(slot.shade, 'Y', left / slot.max);
+      const shade = unit(left / slot.max);
+      if (changed(slot.shade, 'left', shade)) slot.shade.style.setProperty('--left', shade);
+      if (slot.cooling && left === 0) slot.readyAt = frame;
+      slot.cooling = left > 0;
+      const since = frame - slot.readyAt;
+      const ready = usable && since >= 0 && since < READY_FRAMES;
       const casting = act !== null && (act.skill === slot.skill || act.root === slot.skill);
-      setClass(slot.el, `slot${slot.id === 'interact' && !gimmick.altar ? ' away' : ''}${left > 0 ? ' cooling' : ''}${usable ? ' usable' : ''}${casting ? ' casting' : ''}${this.input.held.has(slot.id) ? ' held' : ''}`);
+      setClass(slot.el, `slot${slot.id === 'interact' && !gimmick.altar ? ' away' : ''}${left > 0 ? ' cooling' : ''}${usable ? ' usable' : ''}${casting ? ' casting' : ''}${ready ? ' ready' : ''}${this.input.held.has(slot.id) ? ' held' : ''}`);
     }
   }
 
-  #updateBoss({ boss, boss_max_hp: max, frame }) {
-    const ratio = boss.hp / max;
-    setScale($('boss-fill'), 'X', ratio);
-    setScale($('boss-lag'), 'X', this.bossLag.value);
-    // 0.04%가 남았을 때 0.0%로 보이지 않게 올림한다
-    setText($('boss-hp'), `${(Math.ceil(ratio * 1000) / 10).toFixed(1)}%`);
+  #updateBoss(snap) {
+    const { boss, frame } = snap;
+    setFill($('boss-fill'), boss.hp / snap.boss_max_hp);
+    setFill($('boss-lag'), this.bossLag.value);
+    setText($('boss-hp'), bossPercent(snap));
     const states = [];
     if (boss.bound > 0) states.push(`바인드 ${seconds(boss.bound)}`);
     else if (boss.bind_resist > 0) states.push(`바인드 저항 ${cooldownText(boss.bind_resist)}`);
@@ -325,7 +355,7 @@ export class Hud {
     setText($('time-left'), clock(this.bossDef.time_limit_frames - frame));
   }
 
-  #updateGimmick(g) {
+  #updateGimmick({ gimmick: g, frame }) {
     const isHilla = g.type === 'verus_hilla';
     for (const id of ['skulls', 'scythe', 'candles']) setHidden($(id), !isHilla);
     if (!isHilla) {
@@ -344,39 +374,54 @@ export class Hud {
       skulls.setAttribute('aria-label', `초록 해골 ${g.green}개, 빨간 해골 ${g.red}개`);
     }
     setText($('scythe-left'), clock(g.scythe_left));
-    setClass($('scythe'), g.scythe_left < SCYTHE_WARN_FRAMES ? 'scythe warn' : 'scythe');
-    setText($('candles'), `촛불 ${g.candles}/${g.candles_needed}`);
+    const warn = g.scythe_left < SCYTHE_WARN_FRAMES;
+    setClass($('scythe'), `scythe${warn ? ' warn' : ''}${warn && frame % TICK_HZ < TICK_HZ / 2 ? ' beat' : ''}`);
+    const candles = $('candles');
+    if (changed(candles, 'candles', `${g.candles}/${g.candles_needed}`)) {
+      candles.innerHTML = Array.from({ length: Math.max(g.candles, g.candles_needed) }, (_, i) => `<svg${i < g.candles ? ' class="lit"' : ''}><use href="#flame"/></svg>`).join('');
+      candles.title = `촛불 ${g.candles}/${g.candles_needed}`;
+      candles.setAttribute('aria-label', candles.title);
+    }
+    // 제단이 나오면 촛불 자리에 제단을 적는다
+    setHidden(candles, !!g.altar);
     setHidden($('altar'), !g.altar);
     if (g.altar) {
       setText($('altar'), `제단 ${g.altar.taps}/${def.altar.taps} · ${cooldownText(g.altar.life)}초`);
     }
   }
 
-  #updatePlayer({ player: p, outcome }) {
+  #updatePlayer({ player: p, outcome, frame }) {
     const dead = p.respawn > 0;
     const hp = shownHp(p);
-    setScale($('hp-fill'), 'X', hp);
-    setScale($('hp-lag'), 'X', this.hpLag.value);
+    setFill($('hp-fill'), hp);
+    setFill($('hp-lag'), this.hpLag.value);
     setText($('hp-text'), dead && outcome === 'running' ? `부활 ${seconds(p.respawn)}` : `${Math.ceil(hp * 100)}%`);
-    setClass($('hp-bar'), dead ? 'bar hp dead' : p.hp_lock > 0 ? 'bar hp locked' : 'bar hp');
+    const low = !dead && hp <= LOW_HP && outcome === 'running';
+    setClass($('hp-bar'), `bar hp${dead ? ' dead' : p.hp_lock > 0 ? ' locked' : low ? ' low' : ''}`);
+    const danger = low ? (0.75 + 0.25 * Math.sin((frame / TICK_HZ) * Math.PI * 2)).toFixed(2) : '0';
+    if (changed($('danger'), 'opacity', danger)) $('danger').style.opacity = danger;
     const { max } = this.classDef.resource;
-    setScale($('resource-fill'), 'X', p.resource / max);
+    setFill($('resource-fill'), p.resource / max);
     setText($('resource-text'), `${Math.floor(p.resource)} / ${max}`);
 
     const buffs = present(p.buffs).map((b) => {
       // 스킬이 아닌 키는 기믹(제단 정화)이 준 버프
       const def = this.classDef.skills[b.key];
       const name = def ? this.input.layout.names[def.id]?.replace(' ', '') ?? def.name : '정화';
-      return `${name} ${cooldownText(b.left)}`;
+      return [name, cooldownText(b.left), b.left];
     });
-    if (p.stance_left > 0) buffs.push(`바오스 ${cooldownText(p.stance_left)}`);
-    if (p.float_left > 0) buffs.push(`체공 ${seconds(p.float_left)}`);
-    if (p.cleanse_left > 0) buffs.push(`면역 ${seconds(p.cleanse_left)}`);
-    if (p.barrier_left > 0) buffs.push(`보호막 ${Math.round(p.shield * 100)}% ${cooldownText(p.barrier_left)}`);
-    if (p.hp_lock > 0) buffs.push(`HP 고정 ${seconds(p.hp_lock)}`);
-    if (p.iframe > 0) buffs.push(`무적 ${seconds(p.iframe)}`);
+    if (p.stance_left > 0) buffs.push(['바오스', cooldownText(p.stance_left), p.stance_left]);
+    if (p.float_left > 0) buffs.push(['체공', seconds(p.float_left), p.float_left]);
+    if (p.cleanse_left > 0) buffs.push(['면역', seconds(p.cleanse_left), p.cleanse_left]);
+    if (p.barrier_left > 0) buffs.push([`보호막 ${Math.round(p.shield * 100)}%`, cooldownText(p.barrier_left), p.barrier_left]);
+    if (p.hp_lock > 0) buffs.push(['HP 고정', seconds(p.hp_lock), p.hp_lock]);
+    if (p.iframe > 0) buffs.push(['무적', seconds(p.iframe), p.iframe]);
     if (changed($('buffs'), 'buffs', buffs.join('|'))) {
-      $('buffs').replaceChildren(...buffs.map((b) => element('span', '', b)));
+      $('buffs').replaceChildren(...buffs.map(([name, left, frames]) => {
+        const row = element('span', frames <= BUFF_SOON_FRAMES ? 'soon' : '', `${name} `);
+        row.append(element('b', '', left));
+        return row;
+      }));
     }
   }
 }
