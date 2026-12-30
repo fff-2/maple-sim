@@ -628,7 +628,7 @@ details > * + * { margin-top: 10px !important; }
 }
 /* 엄지가 원을 조금 벗어나도 받는다. 방향은 그대로 원의 가운데에서 잰다 */
 .pad::before { content: ''; position: absolute; inset: -24px -6px -40px -8px; }
-.touch.side .pad::before { inset: -48px -24px -8px -8px; }
+.touch.side .pad::before { inset: -48px -24px -8px calc(-8px - var(--inset-left)); }
 /* 방향마다 부채꼴 하나. 누른 쪽만 밝아진다 */
 .pad i { position: absolute; inset: 0; border-radius: 50%; clip-path: polygon(50% 50%, 100% 0, 100% 100%); pointer-events: none; }
 .pad i::before { content: ''; position: absolute; right: 13%; top: 50%; width: 9%; height: 9%; margin-top: -4.5%; border: solid var(--dim); border-width: 2px 2px 0 0; transform: rotate(45deg); }
@@ -705,15 +705,27 @@ details > * + * { margin-top: 10px !important; }
   --spare: calc(var(--width) - var(--sides) - 12px - (var(--height) - 12px) * 1.28);
   --pad: clamp(132px, var(--spare) * .44, 180px);
   --box: clamp(176px, var(--spare) * .56, 220px);
-  --slot: min(58px, (var(--width) - var(--sides) - var(--box) - 42px) / 8);
+  --slot: min(58px, (var(--width) - var(--sides) - var(--box) - var(--inset-right, 0px) - 42px) / 8);
   grid-template: "modes stage commands" auto "pad stage actions" minmax(0, 1fr) "bottom bottom actions" auto / auto minmax(0, 1fr) auto;
 }
+/* 전체 화면은 기기의 끝까지 넓어져 엄지를 접어야 닿으므로 양옆의 버튼을 화면 끝에서 40px(약 6.5mm)까지 들인다.
+   눕힌 휴대전화에서 엄지가 편한 거리(모서리에서 패드와 공격은 14~27mm, 나머지는 27~41mm)에 모두 드는 가장 작은 값이다.
+   근거: Li 외, Understanding Players' Interaction Patterns with Mobile Game App UI via Visualizations, Chinese CHI 2021.
+   노치 여백이 있는 쪽은 그만큼 덜 들인다 */
+:root:fullscreen .touch.side { --rim: 40px; }
+@media (display-mode: standalone), (display-mode: fullscreen) { .touch.side { --rim: 40px; } }
+.touch.side {
+  --inset-left: max(0px, var(--rim, 0px) - max(8px, var(--edge-left)));
+  --inset-right: max(0px, var(--rim, 0px) - max(8px, var(--edge-right)));
+}
+.touch.side .pad { left: var(--inset-left); }
+.touch.side .actions-pad { right: var(--inset-right); }
 .touch.side .commands { width: 176px; }
 .touch.side.watching .commands { width: 88px; }
 .touch.side #speeds { display: grid; grid-template-columns: repeat(4, 1fr); }
 .touch.side.watching #speeds { grid-template-columns: 1fr 1fr; }
 /* 점프를 왼쪽으로 조금 빗나가도 점프가 받는다 */
-.touch.side .slots { padding-right: 8px; }
+.touch.side .slots { padding-right: calc(8px + var(--inset-right)); }
 .touch.side .actions-pad::before { content: ''; position: absolute; inset: 0 0 0 -8px; }
 /* 아주 좁은 전투 화면에서는 이름을 줄여 남은 시간이 밀려나지 않게 한다 */
 @container (max-width: 270px) {
@@ -757,14 +769,46 @@ details > * + * { margin-top: 10px !important; }
 @container (max-width: 350px) {
   .touch .boss-title { gap: 4px; }
 }
-@container (max-width: 270px) {
+@container (max-width: 300px) {
   .touch :is(.boss-hp, .win b) { font-size: 12px; }
   .touch .win:not([hidden]) + .boss-hp { margin-left: 4px; }
 }
 .touch.watching:not(.side) #notice { top: 44%; }
 /* 시작과 설정 화면도 노치를 피한다 */
-.touch { --edge-left: env(safe-area-inset-left); --edge-right: env(safe-area-inset-right); --edge-bottom: env(safe-area-inset-bottom); }
-.touch.turned { --edge-left: env(safe-area-inset-top); --edge-right: env(safe-area-inset-bottom); --edge-bottom: env(safe-area-inset-left); }
+.touch { --edge-top: env(safe-area-inset-top); --edge-left: env(safe-area-inset-left); --edge-right: env(safe-area-inset-right); --edge-bottom: env(safe-area-inset-bottom); }
+.touch.turned { --edge-top: env(safe-area-inset-right); --edge-left: env(safe-area-inset-top); --edge-right: env(safe-area-inset-bottom); --edge-bottom: env(safe-area-inset-left); }
 .touch .sheet { padding-left: max(20px, var(--edge-left)); }
 .touch:not(.side) .sheet { padding-right: max(20px, var(--edge-right)); }
 .touch.side .actions { padding-right: max(20px, var(--edge-right)); width: calc(216px + max(20px, var(--edge-right))); }
+
+/* 버튼 배치를 바꿨을 때 (placement.js). 버튼 묶음의 빈자리가 옮겨 놓은 다른 버튼을 막지 않게 한다 */
+.touch.placed :is(.actions-pad, .slots) { pointer-events: none; }
+.touch.placed :is(.slot, .more) { pointer-events: auto; }
+.touch.placed .actions-pad .slot::before { content: ''; position: absolute; inset: -16px; border-radius: 50%; }
+.touch.placed .pad[style*="translate"]::before { inset: -12px; border-radius: 50%; } /* 옮기지 않은 패드는 여유를 그대로 둔다 */
+
+/* 버튼 배치를 바꾸는 화면 */
+#placing, body:not(.touch) :is(#place-setting, #home-help) { display: none; }
+.touch #placing:not([hidden]) {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 6;
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  padding: max(6px, var(--edge-top)) max(12px, var(--edge-right)) 6px max(12px, var(--edge-left));
+}
+#placing p { margin: 0; font-size: 13px; line-height: 18px; text-align: center; word-break: keep-all; text-shadow: 0 1px 2px #000; }
+#placing div { display: flex; align-items: center; gap: 6px; }
+#placing button { min-width: 44px; height: 44px; padding: 0 12px; font-size: 14px; }
+#placing :is(.smaller, .larger) { font-size: 20px; }
+#placing .size { width: 42px; text-align: center; font-size: 14px; }
+.placing #result { display: none !important; }
+.placing :is(#modes, .commands, .boss-hud, #paused-badge, #restart-badge, #notice, #debug-panel, .buffs, #history, #cast) { visibility: hidden !important; }
+.placing :is(.pad, .actions-pad, .actions-pad .slot, .slots, .slot, .vitals, #handover) { visibility: visible !important; }
+.placing #handover { pointer-events: none; opacity: .6; }
+.placing :is(.pad, .actions-pad .slot) { cursor: move; touch-action: none; }
+.placing .actions-pad .slot :is(.icon, .name) { opacity: 1; }
+.placing .actions-pad .face, .placing .pad { box-shadow: inset 0 0 0 1px #ffffff80; }
+.placing .pad[data-picked], .placing .slot[data-picked] .face { box-shadow: inset 0 0 0 2px var(--gold) !important; }
+.placing .pad[data-clash], .placing .slot[data-clash] .face { box-shadow: inset 0 0 0 2px #ff5a6a !important; }

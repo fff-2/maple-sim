@@ -201,7 +201,7 @@ export class Renderer {
     const center = this.cam.x + (this.viewW + this.beyond[0] - this.beyond[1]) / 2;
     if (room) {
       const bottom = room.bottom * dpr;
-      this.k = Math.min((h - bottom) / SKY, w / ROOM_VIEW_W[room.left ? 'side' : 'below']);
+      this.k = Math.min((h - bottom) / SKY, w / ROOM_VIEW_W[room.wide ? 'side' : 'below']);
       this.viewW = w / this.k;
       this.ox = 0;
       this.oy = Math.min(h - bottom, room.top * dpr + FLOOR * this.k) - FLOOR * this.k;

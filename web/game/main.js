@@ -2,6 +2,7 @@
 import { PORTRAITS, isClosed } from './classes.js';
 import { Hud, KeyEditor } from './hud.js';
 import { Input, keyLabel } from './input.js';
+import { Placement } from './placement.js';
 import { SkillTip } from './skill-tip.js';
 import { Buttons, Pad } from './touch.js';
 import { WinChance } from './win-chance.js';
@@ -30,6 +31,8 @@ const DEFAULT_CUT = [6, 5];
 const FACING_KEY = 'facing';
 /** 휴대전화를 눕히고 작은 칸이 없을 때 바닥선 아래에 두는 높이(px). AI에게 맡기는 버튼이나 HP가 놓인다. */
 const UNDER = 52;
+/** 버튼이 가리지 않게 비워 두는 캐릭터의 키(px) */
+const HERO_TALL = 56;
 const MODE_NAMES = { manual: '직접 플레이', ai: '학습된 AI', bot: '규칙 기반 봇' };
 /** 학습된 AI의 신경망 가중치 */
 const AI_FILE = './ai/basic.bin';
@@ -39,6 +42,9 @@ const SPEEDS = [0.25, 0.5, 1, 2];
 
 /** 주로 손가락으로 쓰는 기기 (휴대전화, 태블릿) */
 const coarse = matchMedia('(pointer: coarse)');
+
+/** 홈 화면의 아이콘으로 열어 주소창이 없는 상태 */
+const installed = matchMedia('(display-mode: standalone), (display-mode: fullscreen)');
 
 const $ = (id) => document.getElementById(id);
 
@@ -113,6 +119,12 @@ function start(Sim, Renderer) {
     canPress: canPress(),
     full: sim.full_cooldowns(),
   }));
+  const placement = new Placement($('placing'), {
+    top: hudBottom,
+    onPlace: makeRoom,
+    onOrder: (ids) => { input.layout.touchSlots = ids; view.hud.arrangeSlots(ids); },
+    store: { load: saved, save },
+  });
   /** 직업마다 다시 만드는 것 */
   let view = null;
   /** 학습된 AI가 배운 조건 {class, damage_mult}. 처음 볼 때 불러온다. */
@@ -173,6 +185,7 @@ function start(Sim, Renderer) {
       actions: JSON.parse(sim.actions_json()),
     };
     input.setClass(classDef, Object.fromEntries(data.actions.map((a) => [a.key, a.id])));
+    input.layout.touchSlots = placement.setClass(classDef.id, input.layout.touchSlots);
     view = { id: classDef.id, data, renderer: new Renderer($('game'), data), hud: new Hud(data, input, state.touch, canPress) };
     view.renderer.skullRow = $('skulls');
     makeRoom();
@@ -182,11 +195,13 @@ function start(Sim, Renderer) {
 
   /** 손가락 조작이면 버튼을 화면 밖에 따로 두고, 설정과 결과를 화면 전체에 띄운다. */
   function setTouch(on) {
+    if (!on && placement.editing) placeButtons(false);
     state.touch = on;
     document.body.classList.toggle('touch', on);
     (on ? document.body : $('frame')).append($('result'), $('settings'));
     (on ? document.body : $('frame')).prepend($('game'), $('danger')); // 손가락 조작에서는 전투가 화면을 채우고 버튼이 그 위에 놓인다
-    $('fullscreen').hidden = !on || !document.fullscreenEnabled;
+    $('fullscreen').hidden = !on || !document.fullscreenEnabled || installed.matches;
+    $('home-help').hidden = document.fullscreenEnabled || installed.matches || navigator.standalone || !/iPhone/.test(navigator.userAgent);
     input.clear();
     tip.close();
     view?.hud.setTouch(on, sim.full_cooldowns());
@@ -205,15 +220,22 @@ function start(Sim, Renderer) {
     const side = state.touch && w / h >= 1.2;
     if (classList.contains('side') !== side) {
       classList.toggle('side', side);
+      placement.drop();
       view?.hud.turnPage?.(0); // 한 쪽에 보이는 칸 수가 다르다
     }
     makeRoom();
     dirty = true;
   }
 
+  /** 위쪽 표시의 아래 끝 */
+  function hudBottom() {
+    return $('frame').offsetTop + document.querySelector('.boss-hud').offsetTop + 78;
+  }
+
   /** 전투 위에 얹힌 버튼의 자리를 재서, 캐릭터와 바닥이 버튼에 가리지 않게 그리도록 넘긴다. */
   function makeRoom() {
     if (!view) return;
+    if (state.touch) placement.apply();
     const { body } = document;
     const box = (query) => {
       const el = document.querySelector(query);
@@ -221,10 +243,14 @@ function start(Sim, Renderer) {
     };
     const [pad, buttons, slots] = [box('.pad'), box('.actions-pad'), box('.slots')];
     const height = body.clientHeight;
-    const hud = $('frame').offsetTop + document.querySelector('.boss-hud').offsetTop + 78; // 위쪽 표시의 아래 끝
+    const hud = hudBottom();
     view.renderer.room = !state.touch ? null : body.classList.contains('side')
       ? { left: pad ? pad.right + 12 : 0, right: buttons ? body.clientWidth - buttons.left + 12 : 0, top: 0, bottom: slots ? height - slots.top + 4 : UNDER, hud }
       : { left: 0, right: 0, top: $('frame').offsetTop, bottom: height - box('.vitals').top + 8, hud };
+    // 버튼을 옮겼으면 실제로 바닥에 걸치는 버튼만 피한다
+    const { room } = view.renderer;
+    if (room) room.wide = room.left > 0; // 버튼을 옮겨도 전투의 크기는 바뀌지 않는다
+    if (room && placement.moved) [room.left, room.right] = placement.sides(height - room.bottom, HERO_TALL);
     dirty = true;
   }
 
@@ -369,14 +395,14 @@ function start(Sim, Renderer) {
 
   /** 싸우는 중이면 지금 상황 그대로 AI와 조작을 주고받는 버튼을 보여준다. */
   function syncHandover() {
-    $('handover').hidden = !canResume() || state.settingsOpen || !aiKnowsClass();
+    $('handover').hidden = !(placement.editing || (canResume() && !state.settingsOpen)) || !aiKnowsClass();
     if ($('handover').hidden) return;
     $('handover').lastElementChild.textContent = state.mode === 'ai' ? '내가 이어서 하기' : 'AI에게 이어서 맡기기';
     $('handover').firstElementChild.textContent = keyLabel(input.keys.handover);
   }
 
   function handOver() {
-    if ($('handover').hidden) return;
+    if ($('handover').hidden || placement.editing) return;
     if (state.mode === 'ai') {
       setMode('manual');
       notice('이제 직접 조작합니다');
@@ -414,12 +440,30 @@ function start(Sim, Renderer) {
   function setMode(mode) {
     state.mode = mode;
     input.clear();
-    document.body.classList.toggle('watching', mode !== 'manual');
+    syncWatching();
     syncTools();
     makeRoom();
     view?.hud.history.clear();
     for (const id of Object.keys(MODE_NAMES)) $(`mode-${id}`).setAttribute('aria-pressed', id === mode);
     syncHandover();
+  }
+
+  /** 관전할 때는 버튼을 치운다. 배치를 바꾸는 동안에는 다시 보여준다. */
+  function syncWatching() {
+    document.body.classList.toggle('watching', state.mode !== 'manual' && !placement.editing);
+  }
+
+  /** 설정을 연 채로 버튼 배치를 바꾸는 화면을 여닫는다. */
+  function placeButtons(on) {
+    input.clear();
+    input.enabled = !on;
+    placement.edit(on);
+    $('settings').hidden = on;
+    syncWatching();
+    syncTools();
+    syncHandover();
+    makeRoom();
+    if (on) loadAi().then(() => { syncHandover(); makeRoom(); }, () => {}); // 맡기기 버튼의 자리도 보여준다
   }
 
   async function loadAi() {
@@ -575,7 +619,7 @@ function start(Sim, Renderer) {
   /** 배속은 관전할 때와 개발자 정보를 켰을 때만 쓴다. 버튼이 사라지면 원래 속도로 돌린다. */
   function syncTools() {
     const fast = state.debug || state.mode !== 'manual';
-    $('speeds').hidden = !fast;
+    $('speeds').hidden = !fast || (placement.editing && !state.debug); // 배치를 바꿀 때는 직접 플레이할 때와 같은 화면을 보여준다
     $('step').hidden = !state.debug;
     if (!fast) setSpeed(1);
   }
@@ -627,6 +671,8 @@ function start(Sim, Renderer) {
   $('watch-ai').addEventListener('click', () => watchAi(true));
   for (const id of ['pause', 'step', 'restart']) $(id).addEventListener('click', () => command(id));
   $('open-settings').addEventListener('click', openSettings);
+  $('place').addEventListener('click', () => placeButtons(true));
+  $('place-done').addEventListener('click', () => placeButtons(false));
   $('resume').addEventListener('click', closeSettings);
   $('start').addEventListener('click', startFight);
   $('result-restart').addEventListener('click', restart);
@@ -636,6 +682,7 @@ function start(Sim, Renderer) {
   window.addEventListener('resize', layout);
   document.addEventListener('fullscreenchange', () => {
     $('fullscreen').textContent = document.fullscreenElement ? '창으로' : '전체 화면';
+    layout(); // 전체 화면에서는 버튼의 자리가 조금 다르다
   });
 
   // 터치와 키보드가 모두 있는 기기에서는 마지막에 쓴 쪽에 맞춘다

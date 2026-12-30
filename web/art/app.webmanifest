@@ -1,0 +1,10 @@
+{
+  "name": "메이플 보스 시뮬레이터",
+  "short_name": "진 힐라",
+  "start_url": "../",
+  "scope": "../",
+  "display": "fullscreen",
+  "background_color": "#0d0a18",
+  "theme_color": "#0d0a18",
+  "icons": [{ "src": "icon.png", "sizes": "256x256", "type": "image/png" }]
+}

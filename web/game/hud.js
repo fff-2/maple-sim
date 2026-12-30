@@ -314,6 +314,14 @@ export class Hud {
     }));
   }
 
+  /** 손가락 조작의 작은 칸을 `ids`의 순서로 다시 놓는다. */
+  arrangeSlots(ids) {
+    if (!this.touch || !ids.length) return;
+    this.row.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+    document.querySelector('.slot-row').append(...this.row.map((slot) => slot.el));
+    this.turnPage(this.page);
+  }
+
   /** 작은 칸을 한 쪽씩 넘기는 버튼 */
   #pager(slots) {
     const el = element('button', 'more', '다음');
@@ -329,6 +337,7 @@ export class Hud {
     el.setAttribute('aria-label', '다음 스킬 보기');
     el.addEventListener('pointerdown', (e) => { e.preventDefault(); show(this.page + 1); });
     this.turnPage = show;
+    this.row = slots;
     show(0);
     return el;
   }

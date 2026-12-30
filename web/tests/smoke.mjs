@@ -896,6 +896,147 @@ async function mobile() {
   }
 }
 
+/** 버튼을 끌어서 옮기고 크기를 바꾼다. 다시 열어도 그대로이고, 옮긴 자리에서 눌린다. */
+async function placing() {
+  const sizes = { 가로: [844, 390], '작은 가로': [667, 375], 세로: [390, 844], '세로 (회전)': [390, 844, true] };
+  await Promise.all(Object.entries(sizes).map(async ([name, [width, height, turned = false]]) => {
+    const context = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    const phone = await context.newPage();
+    phone.on('pageerror', (e) => errors.push(e.message));
+    phone.on('console', (m) => ['error', 'warning'].includes(m.type()) && errors.push(m.text()));
+    const cdp = await context.newCDPSession(phone);
+    const touch = (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+    const ready = async () => {
+      await phone.goto(`${url}?seed=7`);
+      await phone.waitForFunction('window.__viewer');
+    };
+    const shot = (what) => shots && phone.screenshot({ path: join(shots, `placing_${width}x${height}${turned ? '_turned' : ''}_${what}.png`) });
+    const at = (selector) => phone.evaluate((s) => {
+      const r = document.querySelector(s).getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width };
+    }, selector);
+    const near = (a, b, by = 2) => Math.hypot(a.x - b.x, a.y - b.y) <= by && Math.abs(a.w - b.w) <= by;
+    /** 페이지 기준으로 dx, dy만큼 끈다 */
+    const drag = async (selector, dx, dy) => {
+      const from = await at(selector);
+      const [x, y] = turned ? [-dy, dx] : [dx, dy];
+      await touch('touchStart', { x: from.x, y: from.y });
+      for (const t of [0.3, 0.7, 1]) await touch('touchMove', { x: from.x + x * t, y: from.y + y * t });
+      await touch('touchEnd');
+      return { ...from, x: from.x + x, y: from.y + y };
+    };
+    const open = async () => {
+      if (!await phone.isVisible('#settings')) await phone.tap('#open-settings');
+      await phone.tap('#place');
+    };
+    const [jump, pad] = ['.slot[data-id="jump"]', '#pad'];
+
+    await ready();
+    await phone.tap('#jobs button[value="basic"]');
+    if (turned) await phone.tap('#settings .turn');
+    const home = [await at(jump), await at(pad)];
+    const room = () => phone.evaluate(() => __viewer.renderer.room);
+    const roomBefore = await room();
+    await open();
+    const same = near(await at(jump), home[0]) && near(await at(pad), home[1]);
+    check(`${name}: 배치 화면을 열어도 버튼은 제자리에 있다`, same && await phone.isVisible('.slot[data-id="interact"]') && !await phone.isVisible('#settings'));
+    await touch('touchStart', await at(jump));
+    await touch('touchEnd');
+    check(`${name}: 누르기만 하면 자리는 그대로이고 스킬도 나가지 않는다`, near(await at(jump), home[0]) && await phone.evaluate(() => __viewer.input.held.size) === 0);
+    const wide = width > height || turned;
+    const want = await drag(jump, wide ? -60 : 10, wide ? -30 : 24);
+    check(`${name}: 끈 만큼 옮겨진다`, near(await at(jump), want), [await at(jump), want]);
+    await phone.tap('#placing .larger');
+    const large = await at(jump);
+    check(`${name}: 고른 버튼을 키운다`, large.w > want.w * 1.05 && await phone.textContent('#placing .size') === '110%', large);
+    await shot('edit');
+    // 옮기지 않은 패드는 조금 벗어나 눌러도 받고, 패드를 바닥선 위아래로 옮겨도 전투의 크기는 그대로다
+    const spare = await phone.evaluate(([turn]) => {
+      const r = document.querySelector('#pad').getBoundingClientRect();
+      const [x, y] = turn ? [r.right + 20, r.top + r.height / 2] : [r.left + r.width / 2, r.top - 20];
+      return document.elementFromPoint(x, y)?.id;
+    }, [turned]);
+    const zoom = () => phone.evaluate(() => { __viewer.renderer.draw(__viewer.state.snap, { debug: false, boxes: null, events: [] }); return __viewer.renderer.viewW; });
+    const zooms = [await zoom()];
+    for (const dy of [-60, -60, -60]) {
+      await drag(pad, 0, dy);
+      zooms.push(await zoom());
+    }
+    check(`${name}: 옮기지 않은 패드의 여유와 전투의 크기는 그대로다`, spare === 'pad' && new Set(zooms).size === 1, { spare, zooms });
+    await drag(pad, wide ? -900 : -300, -900);
+    const inside = await phone.evaluate(() => {
+      const [a, b] = ['#pad', '#placing'].map((s) => document.querySelector(s).getBoundingClientRect());
+      return a.left >= 0 && a.top >= 0 && a.right <= innerWidth && a.bottom <= innerHeight
+        && !(a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1);
+    });
+    check(`${name}: 화면 밖이나 위쪽 표시 위로는 나가지 않는다`, inside);
+    await phone.tap('#place-done');
+    check(`${name}: 완료하면 설정으로 돌아온다`, await phone.isVisible('#start') && !await phone.isVisible('#placing'));
+
+    await ready();
+    const kept = near(await at(jump), large);
+    await phone.tap('#start');
+    await touch('touchStart', await at(jump));
+    await wait(120);
+    const pressed = await phone.evaluate(() => [...__viewer.input.held.keys()].join());
+    await touch('touchEnd');
+    check(`${name}: 다시 열어도 그대로이고 옮긴 자리에서 눌린다`, kept && pressed === 'jump' && near(await at(jump), large), { kept, pressed });
+    await phone.tap('#pause');
+    await shot('play');
+    await phone.tap('#pause');
+
+    await phone.tap('#mode-bot');
+    await open();
+    check(`${name}: 관전하다가도 버튼이 보인다`, await phone.isVisible(jump) && await phone.isVisible(pad));
+    await phone.tap('#placing .reset');
+    const back = near(await at(jump), home[0]) && near(await at(pad), home[1]);
+    await phone.tap('#placing .reset');
+    const undone = near(await at(jump), large);
+    await phone.tap('#placing .reset');
+    await phone.tap('#place-done');
+    await phone.tap('#resume');
+    await phone.tap('#mode-manual');
+    await wait(80);
+    check(`${name}: 기본값으로 돌리고, 되돌릴 수 있다`, back && undone && near(await at(jump), home[0]) && JSON.stringify(await room()) === JSON.stringify(roomBefore), { back, undone });
+
+    // 아델의 작은 칸: 쪽을 넘겨서도 두 칸을 바꾼다
+    await phone.tap('#open-settings');
+    await phone.tap('#jobs button[value="adele"]');
+    await open();
+    const spots = () => phone.$$eval('.slots .slot', (all) => all.map((e) => e.dataset.id));
+    const before = await spots();
+    const seen = await phone.locator('.slots .slot:not([hidden])').count();
+    await phone.tap(`.slots .slot[data-id="${before[0]}"]`);
+    await phone.tap('.slots .more');
+    await phone.tap(`.slots .slot[data-id="${before[seen]}"]`);
+    const after = await spots();
+    await phone.tap('#place-done');
+    await ready();
+    const swapped = after[0] === before[seen] && after[seen] === before[0] && after.length === before.length && new Set(after).size === before.length;
+    check(`${name}: 작은 칸 두 개를 바꾸고 기억한다`, swapped && (await spots()).join() === after.join(), after.slice(0, seen + 1));
+
+    // 전체 화면에서는 양옆의 버튼이 조금 안쪽에 있다
+    if (wide && !turned) {
+      await phone.tap('#jobs button[value="basic"]');
+      await phone.tap('#start');
+      const edges = () => phone.evaluate(() => {
+        const [a, b] = ['#pad', '.actions-pad .slot'].map((s) => document.querySelector(s).getBoundingClientRect());
+        return [a.left, innerWidth - b.right].map(Math.round);
+      });
+      const normal = await edges();
+      await phone.tap('#fullscreen');
+      await wait(250);
+      const full = await edges();
+      const on = await phone.evaluate(() => document.fullscreenElement !== null);
+      await shot('full');
+      await phone.tap('#fullscreen');
+      await wait(250);
+      check(`${name}: 전체 화면에서만 양옆의 버튼이 안쪽에 있다`, on && full.every((v, i) => v - normal[i] === 32) && (await edges()).join() === normal.join(), { on, normal, full });
+    }
+    await context.close();
+  }));
+}
+
 /** 휴대전화에서도 관전할 때 배속을 고르고, 설정에서 개발자 정보를 켤 수 있다. */
 async function tools(phone, name, inside) {
   const { width, height } = phone.viewportSize();
@@ -1589,7 +1730,7 @@ async function jobGuide() {
 }
 
 try {
-  const parts = [readyKeys, realTime, movementKeys, skillKeys, skillTips, attackHeld, hudStates, settings, altarKey, modesAndButtons, situations, drawTime, extremeMode, damageMult, result, winChance, closedJob, basicClass, handover, mobile, watchAi, patternGuide, jobGuide];
+  const parts = [readyKeys, realTime, movementKeys, skillKeys, skillTips, attackHeld, hudStates, settings, altarKey, modesAndButtons, situations, drawTime, extremeMode, damageMult, result, winChance, closedJob, basicClass, handover, mobile, placing, watchAi, patternGuide, jobGuide];
   await loading();
   if (only && !only.includes('realTime')) {
     // 뒤쪽 점검은 전투가 시작되어 멈춰 있는 상태를 전제로 한다

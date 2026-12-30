@@ -5,6 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>메이플 보스 시뮬레이터</title>
   <link rel="icon" href="data:,">
+  <!-- 홈 화면에 추가하면 주소창 없이 열린다. 아이폰은 웹페이지의 전체 화면을 지원하지 않아 이 방법만 된다 -->
+  <link rel="manifest" href="art/app.webmanifest">
+  <link rel="apple-touch-icon" href="art/icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="진 힐라">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -113,6 +120,12 @@
               <label class="number">-<input id="cut-percent" type="number" min="0" max="20" step="1" aria-label="쿨타임 감소 퍼센트">%</label>
               <label class="number">-<input id="cut-seconds" type="number" min="0" max="10" step="1" aria-label="쿨타임 감소 초">초</label>
             </div>
+            <div class="setting" id="place-setting">
+              <h3>버튼 배치</h3>
+              <button id="place">바꾸기</button>
+              <span class="muted">눕힌 화면과 세운 화면을 따로 기억합니다.</span>
+            </div>
+            <p class="muted" id="home-help" hidden>아이폰에서 전체 화면으로 하려면 Safari의 공유 메뉴에서 '홈 화면에 추가'를 누르고, 홈 화면에 생긴 아이콘으로 여세요.</p>
             <p class="help" id="help"></p>
             <details id="keys">
               <summary>키 설정</summary>
@@ -158,6 +171,17 @@
     <i class="left"></i><i class="right"></i><i class="up"></i><i class="down"></i>
   </div>
   <div class="actions-pad" id="actions-pad"></div>
+
+  <div id="placing" role="group" aria-label="버튼 배치" hidden>
+    <p class="text"></p>
+    <div>
+      <button class="smaller" aria-label="작게">−</button>
+      <span class="size">크기</span>
+      <button class="larger" aria-label="크게">+</button>
+      <button class="reset">기본값으로</button>
+      <button class="primary" id="place-done">완료</button>
+    </div>
+  </div>
 
   <div id="fatal" role="alert" hidden>
     <h2>실행할 수 없습니다</h2>
