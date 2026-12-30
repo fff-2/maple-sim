@@ -140,6 +140,9 @@ button.primary:hover:not(:disabled) { background: #f3d9a8; }
 #boss-name { font-size: 18px; letter-spacing: .04em; }
 #boss-state { color: var(--dim); font-size: 13px; }
 .boss-hp { margin-left: auto; font-size: 16px; font-weight: 700; }
+.win { margin-left: auto; white-space: nowrap; color: var(--dim); font-size: 13px; pointer-events: auto; }
+.win b { margin-left: 2px; color: var(--ink); font-size: 16px; }
+.win:not([hidden]) + .boss-hp { margin-left: 10px; }
 .boss-bar, .track { position: relative; overflow: hidden; background: #0009; border-radius: 2px; }
 .boss-bar { height: 8px; margin-top: 3px; box-shadow: 0 0 0 1px #0006; }
 .fill { position: absolute; inset: 0; transform-origin: left; background: linear-gradient(90deg, #a5203f, #dc4560); }
@@ -420,7 +423,7 @@ details > * + * { margin-top: 10px !important; }
   #modes button { font-size: 15px; }
   #speeds button, #step { font-size: 13px; }
   #boss-name { font-size: 21px; }
-  .boss-hp { font-size: 18px; }
+  .boss-hp, .win b { font-size: 18px; }
   .boss-bar { height: 10px; }
   .time { font-size: 18px; }
   .skulls svg { width: 32px; height: 32px; }
@@ -515,8 +518,10 @@ details > * + * { margin-top: 10px !important; }
 .touch .boss-hud { top: 6px; width: calc(100% - 20px); }
 .touch .boss-title { line-height: 18px; }
 .touch #boss-name { font-size: 14px; }
-.touch #boss-state { font-size: 12px; }
-.touch .boss-hp { font-size: 14px; }
+.touch #boss-state { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; }
+.touch :is(#boss-name, .boss-hp) { flex: none; }
+.touch :is(.boss-hp, .win b) { font-size: 14px; }
+.touch .win { font-size: 12px; }
 .touch .boss-bar { height: 6px; margin-top: 2px; }
 .touch .fight { gap: 12px; margin-top: 4px; line-height: 22px; }
 .touch .time { font-size: 13px; }

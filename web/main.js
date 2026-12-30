@@ -3,6 +3,7 @@ import { Hud, KeyEditor } from './hud.js';
 import { Input, keyLabel } from './input.js';
 import { SkillTip } from './skill-tip.js';
 import { Pad } from './touch.js';
+import { WinChance } from './win-chance.js';
 
 const TICK = 1 / 60;
 const MAX_TICKS_PER_DRAW = 5;
@@ -26,6 +27,8 @@ const FACING_KEY = 'facing';
 const MODE_NAMES = { manual: '직접 플레이', ai: '학습된 AI', bot: '규칙 기반 봇' };
 /** 학습된 AI의 신경망 가중치 */
 const AI_FILE = './ai/basic.bin';
+/** 예상 승률을 계산하는 신경망 가중치 */
+const WIN_FILE = './ai/basic_win.bin';
 const SPEEDS = [0.25, 0.5, 1, 2];
 
 /** 주로 손가락으로 쓰는 기기 (휴대전화, 태블릿) */
@@ -108,6 +111,8 @@ function start(Sim, Renderer) {
   let view = null;
   /** 학습된 AI가 배운 조건 {class, damage_mult}. 처음 볼 때 불러온다. */
   let ai = null;
+  const win = new WinChance($('win'), () => sim.win_chance?.() ?? -1);
+  let winLoaded = false;
 
   let restartTimer = null;
   let noticeTimer = null;
@@ -235,6 +240,7 @@ function start(Sim, Renderer) {
     events.push(...JSON.parse(sim.events()));
     readState();
     view.hud.record(state.snap);
+    win.tick(state.snap);
     if (isOver()) {
       syncInput();
       const playedBy = [...state.usedModes].map((m) => MODE_NAMES[m]).join(' + ');
@@ -286,6 +292,7 @@ function start(Sim, Renderer) {
     closeSettings();
     // 싸우다가 바로 맡길 수 있게 미리 불러온다. 실패하면 맡길 때 다시 시도한다
     loadAi().then(syncHandover, () => {});
+    loadWin().catch(() => {}); // 없어도 전투에는 지장이 없다. 칸이 보이지 않을 뿐이다
   }
 
   function openSettings() {
@@ -385,6 +392,15 @@ function start(Sim, Renderer) {
     ai = JSON.parse(sim.load_ai(new Uint8Array(await response.arrayBuffer())));
   }
 
+  async function loadWin() {
+    if (winLoaded || !sim.load_win) return;
+    const response = await fetch(WIN_FILE);
+    if (!response.ok) throw new Error(`${WIN_FILE}: ${response.status}`);
+    sim.load_win(new Uint8Array(await response.arrayBuffer()));
+    winLoaded = true;
+    win.sync(!isOver());
+  }
+
   /** 학습된 AI에게 맡긴다. 싸우던 전투는 이어받고, `fresh`이거나 배우지 않은 직업이면 배운 직업과 배율의 새 전투로 시작한다. 난이도는 고른 대로 둔다. */
   async function watchAi(fresh) {
     const buttons = [$('mode-ai'), $('watch-ai')];
@@ -431,6 +447,7 @@ function start(Sim, Renderer) {
     readState();
     syncInput();
     view.hud.reset(state.snap, sim.full_cooldowns());
+    win.sync(!isOver());
   }
 
   /** 설정을 바꾸면 전투를 처음부터 다시 준비한다. */

@@ -624,6 +624,55 @@ const aiClears = () => page.evaluate(() => {
   return n;
 });
 
+/** 예상 승률. 값은 정해서 넣고 적는 방법만 본다. 진짜 값은 함수와 파일이 있을 때 확인한다. */
+async function winChance() {
+  await page.click('#mode-manual');
+  const real = await page.evaluate(() => 'load_win' in __viewer.sim);
+  if (real) {
+    await page.waitForSelector('#win:not([hidden])', { timeout: 10000 });
+    await fresh();
+    const start = await page.evaluate(() => __viewer.sim.win_chance());
+    check('예상 승률: 하드 시작은 높다', start > 0.7 && start <= 1, start);
+  }
+  const put = (value) => page.evaluate((v) => { __viewer.sim.win_chance = () => v; }, value);
+  const shown = async () => (await page.isVisible('#win') ? page.innerText('#win') : null);
+  const texts = [];
+  for (const value of [0.724, 0.001, 0.9996, 0, 1]) {
+    await put(value);
+    await fresh();
+    texts.push(await shown());
+  }
+  check('예상 승률: 단정하지 않는다', texts.join() === '예상 승률 72%,예상 승률 1% 미만,예상 승률 99% 초과,예상 승률 1% 미만,예상 승률 99% 초과', texts);
+  await put(0.8);
+  await fresh();
+  await shot('win');
+  await put(0.4);
+  const number = async (ticks) => { await step(ticks); return parseInt((await shown()).replace(/\D+/, ''), 10); };
+  const path = [await number(25), await number(10), await number(160)];
+  check('예상 승률: 부드럽게 바뀐다', path[0] > path[1] && path[0] < 80 && path[1] > 41 && Math.abs(path[2] - 40) <= 1, path);
+  await fresh();
+  check('예상 승률: 새 전투는 바로 새 값이다', await shown() === '예상 승률 40%', await shown());
+  await put(-1);
+  await fresh();
+  check('예상 승률: 보여 줄 수 없으면 칸이 없다', await shown() === null);
+  await put(0.5);
+  await fresh();
+  const before = await shown();
+  for (let i = 0; i < 40 && (await snap()).outcome === 'running'; i++) await step(1000);
+  check('예상 승률: 전투가 끝나면 사라진다', before !== null && (await snap()).outcome !== 'running' && await page.isHidden('#win'));
+  const sizes = [];
+  for (const [width, height] of [[1000, 700], [1920, 1080]]) {
+    await page.setViewportSize({ width, height });
+    await fresh();
+    sizes.push(await page.evaluate(() => {
+      const [a, b, c] = ['boss-state', 'win', 'boss-hp'].map((id) => document.getElementById(id).getBoundingClientRect());
+      return a.right <= b.left && b.right <= c.left && Math.abs(b.bottom - c.bottom) < 12;
+    }));
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+  check('예상 승률: 보스 이름, HP와 겹치지 않는다', sizes.every(Boolean), sizes);
+  await page.evaluate(() => { delete __viewer.sim.win_chance; });
+}
 async function watchAi() {
   const poison = () => page.evaluate(() => JSON.parse(__viewer.sim.boss_json()).mist.damage_per_second);
   const normal = await poison();
@@ -1374,7 +1423,7 @@ async function jobGuide() {
 }
 
 try {
-  const parts = [readyKeys, realTime, movementKeys, skillKeys, skillTips, attackHeld, hudStates, settings, altarKey, modesAndButtons, situations, drawTime, extremeMode, damageMult, result, basicClass, handover, mobile, watchAi, patternGuide, jobGuide];
+  const parts = [readyKeys, realTime, movementKeys, skillKeys, skillTips, attackHeld, hudStates, settings, altarKey, modesAndButtons, situations, drawTime, extremeMode, damageMult, result, winChance, basicClass, handover, mobile, watchAi, patternGuide, jobGuide];
   await loading();
   if (only && !only.includes('realTime')) {
     // 뒤쪽 점검은 전투가 시작되어 멈춰 있는 상태를 전제로 한다
