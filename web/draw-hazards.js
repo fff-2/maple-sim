@@ -310,6 +310,14 @@ function paintWinding(x) {
   }
 }
 
+/** 손가락을 한 바퀴 감은 실 */
+function paintLoop(x) {
+  for (const [color, drop, w] of [['rgba(10,2,4,.6)', 1.6, 2.2], ['#d81f22', 0, 1.9], ['#ff8a72', -0.5, 0.6]]) {
+    x.fillStyle = color;
+    swoosh(x, -8, drop - 1.4, 0, drop + 4, 8, drop, w);
+  }
+}
+
 // ── 실, 투사체 ──
 
 /** 실 무늬가 되풀이되는 길이와, 미리 그려 두는 실의 길이 */
@@ -378,6 +386,7 @@ export function hazardImages(ctx) {
       red: makeFlame('255,30,50', '255,96,100', '255,226,220'),
     },
     handImg: {
+      loop: sprite(-12, -8, 24, 18, paintLoop),
       palm: sprite(...box, paintPalm),
       winding: sprite(...box, paintWinding),
       bone: sprite(-10, -16, 120, 32, paintBone),
@@ -409,30 +418,33 @@ function drawFlame(r, name, x, y, w, h, seed, alpha = 1) {
 }
 
 /** 천장의 손. 실을 내릴 때만 내려왔다가 물러난다. */
-export function drawHands(r, gim) {
+/** 손마다 마지막으로 실을 내리던 모습을 적어 둔다. 그리지 않고 건너뛴 프레임에서도 이어지게 한다. */
+export function trackHands(r, gim) {
   const def = r.boss.gimmick?.threads;
   if (!def?.hands) return;
-  const { f } = r;
   const all = (gim.threads ?? []).filter((t) => t && t.delay <= def.telegraph);
   def.hands.forEach((x, i) => {
     const gap = (t) => Math.abs((t.x_top + t.x_bottom) / 2 - x);
     const mine = all.filter((t) => gap(t) < 170 && def.hands.every((o) => Math.abs((t.x_top + t.x_bottom) / 2 - o) >= gap(t)));
-    if (mine.length) {
-      const delay = Math.min(...mine.map((t) => t.delay));
-      const age = def.telegraph - delay;
-      r.hands[i] = {
-        last: f,
-        show: delay > 0 ? easeOut(clamp(age / HAND_IN)) : 1,
-        power: delay > 0 ? clamp(age / def.telegraph) : 1,
-        tips: fingerTips(r, x, mine),
-      };
-    }
+    if (!mine.length) return;
+    const delay = Math.min(...mine.map((t) => t.delay));
+    const age = def.telegraph - delay;
+    r.hands[i] = {
+      last: r.f,
+      show: delay > 0 ? easeOut(clamp(age / HAND_IN)) : 1,
+      power: delay > 0 ? clamp(age / def.telegraph) : 1,
+      tips: fingerTips(r, x, mine),
+    };
+  });
+}
+
+export function drawHands(r) {
+  r.boss.gimmick?.threads?.hands?.forEach((x, i) => {
     const hand = r.hands[i];
     if (!hand) return;
-    const out = (f - hand.last) / HAND_OUT;
+    const out = (r.f - hand.last) / HAND_OUT;
     if (out >= 1 || x < r.left - 160 || x > r.right + 160) return;
-    const show = hand.show * (1 - out * out);
-    handFigure(r, x, hand.tips, show, hand.power * (1 - out));
+    handFigure(r, x, hand.tips, hand.show * (1 - out * out), hand.power * (1 - out));
   });
 }
 
@@ -455,7 +467,7 @@ export function fingerTips(r, x, threads) {
 
 export function handFigure(r, x, tips, show, power) {
   const { ctx, f } = r;
-  const { palm, winding, bone, nail, hot } = r.handImg;
+  const { palm, winding, bone, nail, hot, loop } = r.handImg;
   const top = sy(r.boss.gimmick.threads.top ?? 600);
   r.drawGlow('green', x, top + 20, 150, 0.35 * show + 0.2 * power);
   ctx.save();
@@ -481,13 +493,7 @@ export function handFigure(r, x, tips, show, power) {
     stampAlong(ctx, bone, 100, bx, -46, jx, jy, thick);
     if (tip.thread) {
       // 손가락을 감고 내려가 손톱 끝으로 나가는 실
-      for (const [color, drop, w] of [['rgba(10,2,4,.6)', 1.6, 2.2], ['#d81f22', 0, 1.9], ['#ff8a72', -0.5, 0.6]]) {
-        ctx.fillStyle = color;
-        for (const q of [0.28, 0.4, 0.56]) {
-          const [cx, cy] = [mix(jx, nx, q), mix(jy, ny, q) + drop];
-          swoosh(ctx, cx - 8, cy - 3 + q * 4, cx, cy + 4, cx + 8, cy, w);
-        }
-      }
+      for (const q of [0.28, 0.4, 0.56]) stamp(ctx, loop, mix(jx, nx, q), mix(jy, ny, q));
       ctx.strokeStyle = '#d81f22';
       ctx.lineWidth = 1.8;
       ctx.beginPath();
@@ -572,29 +578,18 @@ export function drawAltar(r, a) {
 }
 
 /** 돌 틀에 끼운 막대. 양 끝에 마름모 장식이 있다. */
-function altarBar(r, x, y, w, h, ratio, color, shine) {
+function altarBar(r, cx, y, w, h, p, color, light) {
   const { ctx } = r;
-  const l = x - w / 2;
-  ctx.fillStyle = 'rgba(4,8,12,.85)';
-  ctx.fillRect(l - 3, y - 3, w + 6, h + 6);
-  ctx.strokeStyle = '#b89a58';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(l - 2.5, y - 2.5, w + 5, h + 5);
-  const n = w * clamp(ratio);
+  const x = cx - w / 2;
+  ctx.globalAlpha = 0.72;
+  ctx.fillStyle = '#08050f';
+  ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
+  ctx.globalAlpha = 1;
+  if (p <= 0) return;
   ctx.fillStyle = color;
-  ctx.fillRect(l, y, n, h);
-  ctx.fillStyle = shine;
-  ctx.fillRect(l, y, n, Math.max(1, h * 0.28));
-  ctx.fillStyle = '#e8cf8a';
-  const d = h / 2 + 2;
-  for (const cx of [l - 4, l + w + 4]) {
-    ctx.beginPath();
-    ctx.moveTo(cx, y + h / 2 - d);
-    ctx.lineTo(cx + d * 0.7, y + h / 2);
-    ctx.lineTo(cx, y + h / 2 + d);
-    ctx.lineTo(cx - d * 0.7, y + h / 2);
-    ctx.fill();
-  }
+  ctx.fillRect(x, y, w * clamp(p), h);
+  ctx.fillStyle = light; // 차오르는 끝
+  ctx.fillRect(x + w * clamp(p) - 2, y, 2, h);
 }
 
 /** 상자의 네 귀퉁이에 꺾쇠를 더해 점선이어도 끝이 분명하게 한다. */
@@ -724,20 +719,41 @@ function topBand(r, z, scale, d0, d1) {
   ctx.fill();
 }
 
+/**
+ * 공격의 그림. 때리는 쪽의 몸을 가리지 않게 몸보다 먼저 그리고, 범위 표시는 drawZones가 맨 앞에 그린다.
+ * 회전 베기는 몸을 감싸므로 몸 앞에(front) 그린다.
+ */
+export function drawStrikes(r, snap, front) {
+  const { f } = r;
+  const mine = (style) => !style.touch && (style.id === 'spinning_slash') === front;
+  for (const e of r.fading) if (mine(e.style)) drawAfter(r, e, f - e.born);
+  eachZone(r, snap, (z, style) => {
+    if (!mine(style)) return;
+    const { wave, age } = style;
+    if (z.frames_to_hit === 0) {
+      if (wave) {
+        drawBones(r, z, wave, age, easeOut(clamp((age + 3) / 5)), 1);
+        drawShards(r, z, wave, age, 1);
+      } else drawAttack(r, z, style, age, 1);
+      return;
+    }
+    // 다가올 공격이 희미하게 비치고, 뼈는 땅 밖으로 끝을 내민다
+    const p = clamp(1 - z.frames_to_hit / style.telegraph);
+    if (wave) drawBones(r, z, wave, f, 0.1 + 0.16 * p, 0.35 + p * 0.45);
+    else drawAttack(r, z, style, 3, 0.08 + p * p * 0.26, true);
+  });
+}
+
 export function drawZones(r, snap) {
-  const { ctx, f } = r;
-  for (const e of r.fading) drawAfter(r, e, f - e.born);
+  const { ctx } = r;
   eachZone(r, snap, (z, style) => {
     if (style.touch) return;
     if (z.frames_to_hit === 0) {
-      drawHitZone(r, z, style, 1);
+      drawHitZone(r, z, style);
       return;
     }
     const p = clamp(1 - z.frames_to_hit / style.telegraph);
     const color = style.wave ? WAVES[style.wave].edge : WARN;
-    // 다가올 공격이 희미하게 비치고, 뼈는 땅 밖으로 끝을 내민다
-    if (style.wave) drawBones(r, z, style.wave, f, 0.1 + 0.16 * p, 0.35 + p * 0.45);
-    else drawAttack(r, z, style, 3, 0.08 + p * p * 0.26, true);
     ctx.globalAlpha = 0.07;
     ctx.fillStyle = color;
     zonePath(r, z);
@@ -800,17 +816,12 @@ export function drawZones(r, snap) {
 }
 
 /** 판정 중: 공격이 범위를 채우고, 가는 테두리가 실제로 아픈 끝을 알린다. */
-function drawHitZone(r, z, style, alpha) {
+function drawHitZone(r, z, { wave, bind }) {
   const { ctx } = r;
-  const { wave, bind, age } = style;
   ctx.globalAlpha = 0.16;
   ctx.fillStyle = wave ? WAVES[wave].fill : bind ? BIND : HIT;
   zonePath(r, z);
   ctx.fill();
-  if (wave) {
-    drawBones(r, z, wave, age, easeOut(clamp((age + 3) / 5)), alpha);
-    drawShards(r, z, wave, age, alpha);
-  } else drawAttack(r, z, style, age, alpha);
   ctx.globalAlpha = 0.9;
   ctx.strokeStyle = wave ? WAVES[wave].edge : bind ? BIND : HIT;
   ctx.lineWidth = 3;

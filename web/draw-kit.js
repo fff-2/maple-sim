@@ -69,6 +69,9 @@ export function ribbon(ctx, [x0, y0, ax, ay, bx, by, x1, y1], w0, w) {
 
 const parts = new WeakMap();
 
+/** 화면 크기가 바뀌면 예전 크기의 그림을 버린다. */
+export const dropStills = (r) => parts.delete(r);
+
 /**
  * 움직이지 않는 부분을 처음 한 번만 그려 두고 그다음부터는 그림으로 찍는다.
  * 지금 화면에 나오는 크기에 맞춰 만들므로, 크게 그릴 때는 큰 그림을 따로 둔다.

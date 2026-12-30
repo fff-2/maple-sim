@@ -136,12 +136,12 @@ const guardWord = () => word('GUARD', ['#2a1204', '#fff4c4', '#8a4a10'], ['#ffff
 const missWord = () => word('MISS', ['#10142c', '#e8eeff', '#4a5688'], ['#ffffff', '#cfdaff', '#7384bc', '#a9bbee', '#f2f6ff']);
 
 /** 크게 찍혔다가 떠오르며 사라지는 글자 */
-function drawWord(r, img, color, x, y, age) {
+function drawWord(r, img, color, x, y, age, size = 1) {
   const t = clamp(age / GUARD_LIFE);
-  const w = 176 * (age < 6 ? mix(1.9, 0.92, easeOut(age / 6)) : mix(0.92, 1, clamp((age - 6) / 5)));
+  const w = 176 * size * (age < 6 ? mix(1.9, 0.92, easeOut(age / 6)) : mix(0.92, 1, clamp((age - 6) / 5)));
   const ty = Math.max(130 - r.cam.y, y - 108 - easeOut(t) * 24);
   const tx = clamp(x, r.left + 110, r.right - 110);
-  stamp(r, img, tx, ty, w, (w * 130) / 440, 0, clamp((age + 2) / 4) * clamp((1 - t) * 3.2));
+  stamp(r, img, tx, ty, w, (w * 130) / 440, 0, clamp((age + 3) / 4) * clamp((1 - t) * 3.2));
   if (age < 18) {
     r.ctx.save();
     r.ctx.globalCompositeOperation = 'lighter';
@@ -223,30 +223,30 @@ export function drawGuarded(r, e, age) {
   const { x, y, dir } = e;
   const hit = easeOut(clamp((age + 1) / 7));
   const fade = clamp((1 - age / 26) * 1.6);
-  const cx = x + dir * 68;
+  const cx = x + dir * 74;
   if (fade > 0) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    r.drawGlow('gold', cx, y, 170, 0.8 * fade);
+    r.drawGlow('gold', cx, y, 130, 0.65 * fade);
     // 막은 면에서 퍼지는 물결
     for (const [k, d] of [[0, 1], [4, 0.75], [8, 0.5]]) {
       const g = easeOut(clamp((age - k) / 18));
       if (g > 0) r.ellipse(cx, y, 34 + g * 74 * d, 60 + g * 120 * d, k ? '#ffc65a' : '#fff4cc', 5 * (1 - g) + 0.6, (1 - g) * 0.9);
     }
     stamp(r, sprite('cut', 'gold'), cx, y, 60 + 360 * hit, 44, Math.PI / 2 + dir * 0.1, fade);
-    stamp(r, sprite('flare', 'gold'), cx, y, 300 * hit, 300 * hit, age * 0.04, fade);
+    stamp(r, sprite('flare', 'gold'), cx, y, 230 * hit, 230 * hit, age * 0.04, fade * 0.8);
     // 튕겨 나간 힘은 공격이 온 쪽으로 돌아간다
     const q = dir > 0 ? 0 : Math.PI;
     shards(r, 22, cx, y, q - 1.15, q + 1.15, 210, hit, fade, '#fff0b8', 71);
     ctx.restore();
-    const s = 150 * mix(1.5, 1, hit);
+    const s = 126 * mix(1.5, 1, hit);
     stamp(r, crest(), cx, y, s * mix(0.5, 0.72, hit), s, dir * 0.05, fade * 0.95);
   }
   drawWord(r, guardWord(), 'gold', x, y, age);
 }
 
 /** 부활한 넋의 불투명도 */
-export const spiritAlpha = (r) => 0.42 + 0.1 * Math.sin(r.f * 0.16);
+export const spiritAlpha = (r) => 0.56 + 0.08 * Math.sin(r.f * 0.16);
 
 /** 흔들리는 불꽃 모양의 막 */
 function veil({ ctx, f }, x, y, w, h, phase) {
@@ -264,6 +264,13 @@ export function drawSpiritBack(r, p, y) {
   const a = strength(r, p.iframe);
   r.drawGlow('smoke', p.x, y - 36, 90, 0.5 * a);
   if (p.y < 90) floorSigil(r, 'spirit', p.x, FLOOR + 3, 74, -r.f * 0.02, 0.55 * a, 0.16);
+  // 뒤의 그림과 섞이지 않게 막 안을 어둡게 받친다
+  const open = easeOut(clamp((r.f - r.guardFrom) / 12));
+  veil(r, p.x, y - 36, 39 * open, 48 * open, 0.8);
+  r.ctx.globalAlpha = 0.5 * a;
+  r.ctx.fillStyle = '#0c1a44';
+  r.ctx.fill();
+  r.ctx.globalAlpha = 1;
   spirits(r, p.x, y, a, -1);
 }
 
@@ -320,7 +327,7 @@ export function drawPassed(r, e, age) {
   const fade = clamp((1 - age / 26) * 1.5);
   if (fade > 0) {
     // 공격이 지나간 쪽으로 밀려났다가 사라지는 잔상
-    for (const [k, d] of [18, 38, 60].entries()) playerFigure(r, p, x - dir * d * go, y + 36, (0.4 - k * 0.1) * fade);
+    for (const [k, d] of [46, 76].entries()) playerFigure(r, p, x - dir * d * go, y + 36, (0.4 - k * 0.14) * fade * go);
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     for (const dy of [-26, -2, 20]) stamp(r, sprite('cut', 'spirit'), x - dir * mix(-70, 60, go), y + dy, 210, 15, dir > 0 ? Math.PI : 0, 0.85 * fade);
@@ -330,5 +337,8 @@ export function drawPassed(r, e, age) {
     }
     ctx.restore();
   }
-  drawWord(r, missWord(), 'spirit', x, y, age);
+}
+
+export function drawMissed(r, { x, y }, age) {
+  drawWord(r, missWord(), 'spirit', x, y, age, 0.8);
 }

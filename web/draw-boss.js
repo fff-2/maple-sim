@@ -84,7 +84,7 @@ function spinFigure(r, pose, time, look, charging) {
   const { ctx } = r;
   const { turn, a, speed } = pose.spin;
   const c = Math.cos(turn);
-  const wide = (c < 0 ? -1 : 1) * mix(1, 0.42 + 0.58 * Math.abs(c), speed);
+  const wide = (c < 0 ? -1 : 1) * mix(1, 0.52 + 0.48 * Math.abs(c), speed);
   const size = mix(SCYTHE_SCALE, 1.28, speed);
   const flat = mix(1, 0.3, speed);
   const [hx, hy] = [Math.cos(a) * mix(32, 44, speed), -104 + Math.sin(a) * mix(-6, 12, speed)];
@@ -425,64 +425,62 @@ function gem(ctx, x, y, size) {
 }
 
 function head({ ctx, grad }, { sway, flow }, charging) {
-  // 비스듬히 본 얼굴: 이마, 코, 입술, 턱이 이어지는 옆선
+  // 앞쪽으로 비스듬히 본 얼굴. 이마는 넓고 턱은 뾰족하다
+  const outline = new Path2D('M-9 -199 C-4 -209 15 -210 21 -200 C22.8 -194 22.4 -187 20.4 -181.5 C18.6 -176 15.4 -171 11.4 -167.4 Q9.4 -165.8 7.2 -167.2 C2 -170.4 -3.4 -175.6 -6.4 -182 C-9 -187.4 -10 -193.6 -9 -199Z');
+  ctx.strokeStyle = '#3a0c22';
+  ctx.lineWidth = 1.8;
+  ctx.stroke(outline);
   ctx.fillStyle = grad.flesh;
-  ctx.beginPath();
-  ctx.moveTo(-6, -196);
-  ctx.quadraticCurveTo(6, -208, 18, -201);
-  ctx.quadraticCurveTo(21.5, -196, 21, -191.5);
-  ctx.lineTo(24.4, -184.8);
-  ctx.quadraticCurveTo(24, -183, 21.6, -182.6);
-  ctx.quadraticCurveTo(23.4, -180, 21.4, -178);
-  ctx.quadraticCurveTo(22, -175.4, 19.8, -174.2);
-  ctx.quadraticCurveTo(19, -168, 13.5, -168);
-  ctx.quadraticCurveTo(5, -169.5, 0, -178);
-  ctx.quadraticCurveTo(-6, -184, -6, -196);
-  ctx.fill();
-  // 볼과 눈가의 그늘
-  ctx.fillStyle = 'rgba(140,50,76,.28)';
-  ctx.beginPath();
-  ctx.moveTo(0, -186);
-  ctx.quadraticCurveTo(9, -181, 14, -170);
-  ctx.quadraticCurveTo(4, -169, -2, -181);
-  ctx.fill();
-  ctx.fillStyle = 'rgba(92,14,48,.6)';
-  ctx.beginPath();
-  ctx.moveTo(5.5, -187.5);
-  ctx.quadraticCurveTo(11, -194.5, 20, -190.5);
-  ctx.quadraticCurveTo(16, -184.5, 9.5, -185);
-  ctx.fill();
-  // 눈. 예고 중에는 노랗게 빛난다
-  ctx.fillStyle = charging ? '#fff3a8' : '#ffd6cf';
-  ctx.beginPath();
-  ctx.moveTo(8, -187.4);
-  ctx.quadraticCurveTo(13, -192.4, 18.8, -189.2);
-  ctx.quadraticCurveTo(15, -185, 8, -187.4);
-  ctx.fill();
-  ctx.fillStyle = charging ? '#ffc400' : '#ff1f3d';
-  ctx.beginPath();
-  ctx.arc(14.4, -188.5, 2.3, 0, TAU);
-  ctx.fill();
-  ctx.strokeStyle = '#2a0614';
+  ctx.fill(outline);
+  ctx.save();
+  ctx.clip(outline);
+  // 머리카락이 드리운 그늘과 뒤쪽 볼, 턱 밑
+  ctx.fillStyle = 'rgba(112,34,74,.42)';
+  ctx.fill(new Path2D('M-14 -212 L26 -212 L24 -196 C17 -200 10 -200 4 -196 C-1 -192 -3 -186 -1 -178 C1 -173 4 -170 7 -166 L-14 -166Z'));
+  // 눈가의 짙은 화장
+  ctx.fillStyle = 'rgba(96,10,46,.55)';
+  ctx.fill(new Path2D('M-3.4 -190 C0 -194 7 -193.4 10.4 -187 C6.4 -183 0 -183 -3.4 -190Z M13 -187 C14.4 -192.6 19 -193.4 22 -190.4 C21 -184.6 16 -183 13 -187Z'));
+  ctx.restore();
+  // 두 눈. 예고 중에는 노랗게 빛난다
+  const [white, iris, spark] = charging ? ['#fff3a8', '#ffb400', '#fffbe0'] : ['#ffe2da', '#f01434', '#ffd0c8'];
+  for (const [eye, x, y, rx] of [
+    ['M-1.6 -187.6 C1.4 -191.6 6.6 -191 9.4 -186.4 C6 -183.8 1.4 -184.2 -1.6 -187.6Z', 4.6, -187.4, 2.1],
+    ['M13.8 -186.6 C15.4 -190.8 18.8 -191.2 21 -188.8 C20 -184.8 16.6 -184 13.8 -186.6Z', 17.2, -187.6, 1.7],
+  ]) {
+    const shape = new Path2D(eye);
+    ctx.fillStyle = white;
+    ctx.fill(shape);
+    ctx.save();
+    ctx.clip(shape);
+    ctx.fillStyle = iris;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, 2.9, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#2a0310';
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx * 0.36, 2.3, 0, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = spark;
+    ctx.fillRect(x - 1.3, y - 1.9, 1, 1);
+  }
+  // 위로 치켜 올라간 속눈썹과 눈썹
   ctx.lineCap = 'round';
+  ctx.strokeStyle = '#25040f';
   ctx.lineWidth = 1.7;
-  ctx.beginPath();
-  ctx.moveTo(4.5, -188.5);
-  ctx.quadraticCurveTo(12, -193.8, 19.4, -189.6);
-  ctx.stroke();
-  ctx.strokeStyle = '#7a1028';
-  ctx.lineWidth = 1.3;
-  ctx.beginPath();
-  ctx.moveTo(6.5, -194);
-  ctx.quadraticCurveTo(13, -198, 19.6, -193.4);
-  ctx.stroke();
-  // 입술
-  ctx.fillStyle = '#9c1732';
-  ctx.beginPath();
-  ctx.moveTo(14.6, -178.6);
-  ctx.quadraticCurveTo(19, -181.4, 22.4, -179.6);
-  ctx.quadraticCurveTo(20.5, -175.4, 14.6, -178.6);
-  ctx.fill();
+  ctx.stroke(new Path2D('M-4.4 -190.6 C0 -192.6 6.4 -191.8 9.8 -186.2 M13.4 -186.4 C15.2 -191.4 19 -192 22 -190.6'));
+  ctx.strokeStyle = '#7c0f2a';
+  ctx.lineWidth = 1.5;
+  ctx.stroke(new Path2D('M-3.6 -196.4 C0.4 -198.4 6 -197 10 -192.8 M13.6 -192.8 C16 -196.4 19 -197.2 21.4 -196.2'));
+  // 코와 입
+  ctx.strokeStyle = 'rgba(122,40,66,.75)';
+  ctx.lineWidth = 1;
+  ctx.stroke(new Path2D('M12.6 -186 C13.2 -183 14.6 -181 14.2 -179.4 L11.6 -178.8'));
+  ctx.fillStyle = '#a30f30';
+  ctx.fill(new Path2D('M6.4 -174.2 C8.6 -176 10.4 -176 11.4 -175.2 C12.6 -176 14.4 -175.8 15.8 -174.6 C13.8 -171.8 9.2 -171.2 6.4 -174.2Z'));
+  ctx.strokeStyle = '#4a0618';
+  ctx.lineWidth = 0.9;
+  ctx.stroke(new Path2D('M5.6 -174.4 C9 -173.4 13 -173.4 16.4 -175'));
   ctx.lineCap = 'butt';
 
   // 앞머리: 이마에서 갈라져 뺨과 어깨 앞으로 흐른다
@@ -493,17 +491,21 @@ function head({ ctx, grad }, { sway, flow }, charging) {
   ctx.fill();
   ctx.fillStyle = grad.hair;
   ctx.beginPath();
-  ctx.moveTo(20.5, -196);
-  ctx.quadraticCurveTo(18, -211, 1, -211);
-  ctx.quadraticCurveTo(-20, -209, -20, -184);
+  ctx.moveTo(12, -205);
+  ctx.quadraticCurveTo(6, -213, -4, -211);
+  ctx.quadraticCurveTo(-21, -207, -21, -184);
   ctx.quadraticCurveTo(-21, -168, -13, -154);
-  ctx.quadraticCurveTo(-11, -172, -3, -181);
-  ctx.quadraticCurveTo(1, -193, 12, -200);
-  ctx.quadraticCurveTo(17, -200, 20.5, -196);
+  ctx.quadraticCurveTo(-12, -170, -7, -180);
+  ctx.quadraticCurveTo(-5, -193, 3, -197);
+  ctx.quadraticCurveTo(9, -200, 12, -205);
+  ctx.moveTo(10, -206);
+  ctx.quadraticCurveTo(16, -212, 22, -205);
+  ctx.quadraticCurveTo(26.5, -198, 24.6, -188);
+  ctx.quadraticCurveTo(21.6, -198, 10, -206);
   ctx.fill();
   ctx.beginPath();
-  ribbon(ctx, [-5, -190, -12, -172, -5, -152, -9 + s, -131], 9, 9);
-  ribbon(ctx, [13, -204, 22, -202, 24, -192, 21.5 + s * 0.2, -181], 6, 5);
+  ribbon(ctx, [-9, -192, -14, -172, -7, -152, -10 + s, -131], 9, 9);
+  ribbon(ctx, [21, -202, 28, -190, 23, -174, 24 + s * 0.4, -156], 6, 5);
   ctx.fill();
   ctx.fillStyle = 'rgba(255,190,174,.7)';
   ctx.beginPath();

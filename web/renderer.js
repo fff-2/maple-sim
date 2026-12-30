@@ -1,16 +1,17 @@
 // 월드 렌더러: 스냅샷을 읽어 그리기만 한다. 판정은 모두 sim_core에 있다.
 // 이미지는 쓰지 않고, 모든 그림을 캔버스 도형으로 직접 만든다.
-import { clamp, easeOut, elbow, FLOOR, hash, makeCanvas, mix, rad, smooth, sy, TAU, VIEW_H } from './draw-kit.js';
+import { clamp, dropStills, easeOut, elbow, FLOOR, hash, makeCanvas, mix, rad, smooth, sy, TAU, VIEW_H } from './draw-kit.js';
 import { drawBossBind, drawTied, drawTiedBack, hangLift } from './draw-bind.js';
 import { bossFigure, bossGradients, spinTurn } from './draw-boss.js';
 import { prepareAttacks } from './draw-attacks.js';
-import { drawGuarded, drawPassed, drawShield, drawShieldBack, drawSpirit, drawSpiritBack, spiritAlpha, GUARD_GAP, GUARD_LIFE, prepareGuard } from './draw-guard.js';
-import { AFTER, drawAltar, drawHands, drawMist, drawProjectile, drawThreads, drawZones, eachZone, hazardImages, zonePath } from './draw-hazards.js';
+import { drawGuarded, drawMissed, drawPassed, drawShield, drawShieldBack, drawSpirit, drawSpiritBack, spiritAlpha, GUARD_GAP, GUARD_LIFE, prepareGuard } from './draw-guard.js';
+import { AFTER, drawAltar, drawHands, drawMist, drawProjectile, drawStrikes, drawThreads, drawZones, eachZone, hazardImages, trackHands, zonePath } from './draw-hazards.js';
 import { drawMinion } from './draw-minions.js';
 import { LOOKS, makeBlade, playerFigure, playerGradients } from './draw-player.js';
 import { drawAct, drawFields, drawSkill, drawSwords, prepareSkills } from './draw-skills.js';
 import { drawAir, LAYERS, paintVignette } from './draw-stage.js';
-import { drawReaper, drawReturn, drawSplitSkulls, drawVeil, reaperTime, rising, shroud } from './draw-reaper.js';
+import { drawSouls, soulSkull, takenSouls, trackSouls } from './draw-souls.js';
+import { drawReaper, drawReturn, drawVeil, reaperTime, rising, shroud } from './draw-reaper.js';
 
 /** 보이는 폭의 기본값. 캔버스의 비율이 다르면 높이는 그대로 두고 폭만 바꾼다. */
 const VIEW_W = 1366;
@@ -25,10 +26,10 @@ const ETHER = '#9fdcff';
 // 보스 자세: 손 위치(hx, hy), 낫 자루 각도(a), 몸 기울기(lean). 오른쪽을 볼 때 기준.
 const REST = { hx: 40, hy: -104, a: -80, lean: 0 };
 const POSES = {
-  forward_slash: [{ hx: -34, hy: -132, a: -165, lean: -9 }, { hx: 68, hy: -88, a: 12, lean: 13 }],
-  downward_slash: [{ hx: 4, hy: -186, a: -140, lean: -13 }, { hx: 74, hy: -62, a: 34, lean: 18 }],
+  forward_slash: [{ hx: -34, hy: -132, a: -165, lean: -9 }, { hx: 68, hy: -88, a: -20, lean: 13 }],
+  downward_slash: [{ hx: 4, hy: -186, a: -140, lean: -13 }, { hx: 74, hy: -58, a: -36, lean: 18 }],
   bind_volley: [{ hx: 44, hy: -150, a: -100, lean: -5 }, { hx: 62, hy: -138, a: -55, lean: 7 }],
-  bind_swing: [{ hx: -44, hy: -108, a: -190, lean: -12 }, { hx: 74, hy: -96, a: 4, lean: 14 }],
+  bind_swing: [{ hx: -44, hy: -108, a: -190, lean: -12 }, { hx: 74, hy: -96, a: -14, lean: 14 }],
   wave: [{ hx: 26, hy: -178, a: -92, lean: -6 }, { hx: 44, hy: -66, a: -84, lean: 9 }],
   spinning_slash: [{ hx: -30, hy: -100, a: -200, lean: -8 }, { hx: 40, hy: -98, a: 160, lean: 0 }],
   cast: [{ hx: 30, hy: -182, a: -92, lean: -4 }, { hx: 34, hy: -188, a: -80, lean: -7 }],
@@ -117,6 +118,11 @@ export class Renderer {
     this.prev = null;
     this.swordTrail = [];
     this.lastBloom = null;
+    this.souls = []; // 영혼베기에 베일 해골이 나온 때
+    this.severed = 0; // 방금 베인 해골 수
+    this.greens = 0;
+    this.skullSpot = null; // 위쪽 해골 표시(skullRow)의 자리
+    this.freed = null; // 베이기 전에 되돌린 해골
     this.reaperFrom = null; // 낫을 들고 떠오른 자리와 방향
     this.guardFrom = -1e9; // 무적이 켜진 때
     this.revived = false; // 지금의 무적이 부활 때문인지
@@ -129,6 +135,8 @@ export class Renderer {
   }
 
   /** 화면에 보이는 월드 구간 */
+  /** 위쪽 표시에서 빠져나와 있는 빨간 해골 수 */
+  get takenSouls() { return takenSouls(this); }
   get left() { return this.cam.x; }
   get right() { return this.cam.x + this.viewW; }
 
@@ -150,6 +158,8 @@ export class Renderer {
     const key = `${w}x${h}`;
     if (key === this.size) return;
     this.size = key;
+    dropStills(this);
+    this.skullSpot = null;
     c.width = w;
     c.height = h;
     const fit = (w / h) * VIEW_H;
@@ -207,12 +217,15 @@ export class Renderer {
     const gim = snap.gimmick ?? {};
     drawVeil(this, this.reaper);
     drawAir(this);
-    drawHands(this, gim);
+    drawHands(this);
     drawReaper(this, this.reaper, this.reaperFrom ?? snap.boss.actor); // 피해야 할 것을 하나도 가리지 않게 먼저 그린다
+    drawSouls(this, this.reaper, snap.player, this.reaperFrom ?? snap.boss.actor);
     if (gim.altar) drawAltar(this, gim.altar);
     drawFields(this, snap);
+    drawStrikes(this, snap, false);
     snap.minions?.forEach((m, i) => m && drawMinion(this, m, this.graves[i]));
     this.drawBoss(snap.boss);
+    drawStrikes(this, snap, true);
     this.drawEffects('back');
     this.drawEffects('skill');
     this.drawSparks();
@@ -221,6 +234,7 @@ export class Renderer {
     for (const m of snap.mists ?? []) if (m) drawMist(this, m);
     drawZones(this, snap);
     this.drawPlayer(snap.player);
+    this.drawEffects('block'); // 실과 떨어지는 조각은 가리지 않는다
     drawThreads(this, gim);
     for (const p of snap.projectiles ?? []) if (p) drawProjectile(this, p);
     this.drawEffects('top');
@@ -247,6 +261,8 @@ export class Renderer {
     this.bossMaxHp = snap.boss_max_hp || 1;
     this.moveCamera(p, this.prev ? snap.frame - prev.frame : null);
 
+    const wasRevived = this.revived && p.iframe === 0;
+    trackHands(this, gim);
     if (this.prev) {
       this.trackPlayer(p, prev.player);
       const top = this.boss.body.height;
@@ -272,6 +288,8 @@ export class Renderer {
       });
     }
 
+    // 무적이 끝나는 순간에 막은 것도 무엇으로 막았는지 알 수 있게 바뀌기 전의 값을 쓴다
+    let revived = this.revived || wasRevived;
     let cut = null;
     for (const e of events) {
       switch (e?.type) {
@@ -279,8 +297,13 @@ export class Renderer {
           this.addFx('auto', 16, { skill: this.cls.skills[e.skill]?.id, x: p.x, y: p.y, dir: p.facing });
           break;
         case 'skill_started': {
-          // 시전 동작 없이 나가는 스킬은 drawAct가 그리지 못한다
           const def = this.cls.skills[e.skill];
+          // 남은 부활 무적이 더 길어 시간이 늘지 않아도 무적기의 모습으로 바꾼다
+          if (revived && p.respawn === 0 && def?.effects?.some((q) => q.type === 'iframe')) {
+            this.revived = revived = false;
+            this.guardFrom = this.f;
+          }
+          // 시전 동작 없이 나가는 스킬은 drawAct가 그리지 못한다
           if (def?.hitbox && p.act?.skill !== e.skill) {
             this.addFx('auto', 24, { skill: def.id, x: p.x, y: p.y, dir: p.facing });
           }
@@ -291,10 +314,12 @@ export class Renderer {
           this.addFx('burst', 18, { x: p.x, y: p.y + 36, glow: 'red', r: 80 });
           break;
         case 'hit_blocked':
+          if (p.respawn > 0) break; // 쓰러져 있는 동안
           // 닿아 있는 동안 계속 오므로 새로 막은 것만 띄운다
           if (this.f - this.guardedAt > GUARD_GAP) {
             const side = Math.abs(e.x - p.x) < 4 ? p.facing : e.x - p.x;
-            this.addFx(this.revived ? 'passed' : 'guard', GUARD_LIFE, { p, x: p.x, y: sy(p.y) - 36, dir: side < 0 ? -1 : 1 });
+            const hit = { p, x: p.x, y: sy(p.y) - 36, dir: side < 0 ? -1 : 1 };
+            for (const type of revived ? ['passed', 'missed'] : ['guard']) this.addFx(type, GUARD_LIFE, hit);
           }
           this.guardedAt = this.f;
           break;
@@ -323,7 +348,7 @@ export class Renderer {
     }
     // 한 번에 여러 틱을 돌려 이벤트를 놓쳐도 타이머가 되감긴 것으로 알 수 있다.
     if (cut === null && this.prev && gim.scythe_left > prev.scythe) cut = Math.max(0, prev.red - gim.red);
-    if (cut !== null) this.addFx('cut', 60, { lost: cut, x: p.x, y: p.y });
+    trackSouls(this, reaperTime(snap, this.boss.gimmick), gim, cut);
 
     // 떠오른 뒤에 보스가 돌아서거나 순간이동해도 베던 방향이 뒤집히지 않게 한다
     if (!rising(reaperTime(snap, this.boss.gimmick))) this.reaperFrom = null;
@@ -348,7 +373,7 @@ export class Renderer {
     if (p.respawn > 0) this.revived = true;
     else if (p.iframe === 0 || p.iframe > old.iframe) this.revived = false; // 부활 무적 중에 무적기를 썼을 때
     if (p.iframe > old.iframe || (old.respawn > 0 && p.respawn === 0)) this.guardFrom = this.f;
-    this.trail.push({ x: p.x, y: p.y });
+    this.trail.push({ x: p.x, y: p.y, f: this.f });
     if (this.trail.length > 12) this.trail.shift();
     if (p.stun === 0 || p.respawn > 0) this.tied = null;
     else if (p.stun > old.stun || p.sealed > old.sealed) {
@@ -664,7 +689,7 @@ export class Renderer {
     } else if (!p.grounded && (flash < 20 || up < 24)) {
       // 지나온 자리에 잔상과 빛의 꼬리를 남긴다
       const fade = 1 - (flash < 20 ? flash / 20 : up / 24);
-      const path = this.trail.slice(-Math.min(flash, up) - 1);
+      const path = this.trail.filter((q) => q.f >= Math.max(this.flashAt, this.upAt) - 1);
       for (let k = 1; k < path.length; k++) {
         const [a, b] = [path[k - 1], path[k]];
         ctx.globalAlpha = 0.5 * fade * (k / path.length);
@@ -676,7 +701,7 @@ export class Renderer {
         ctx.stroke();
       }
       for (const back of [9, 6, 3]) {
-        const at = path[path.length - 1 - back];
+        const at = path.findLast((q) => q.f <= f - back);
         if (at) playerFigure(this, p, at.x, sy(at.y), (0.4 - back * 0.03) * fade);
       }
       ctx.globalAlpha = 1;
@@ -784,7 +809,7 @@ export class Renderer {
 
   drawEffects(layer) {
     const { ctx, f } = this;
-    const layers = { auto: 'skill', flash: 'skill', up: 'skill', dust: 'skill', cut: 'back', pillar: 'skill', sigil: 'back', chains: 'skill' };
+    const layers = { auto: 'skill', flash: 'skill', up: 'skill', dust: 'skill', pillar: 'skill', sigil: 'back', chains: 'skill', passed: 'back', missed: 'block', guard: 'block' };
     for (const e of this.fx) {
       if ((layers[e.type] ?? 'top') !== layer) continue;
       const t = clamp((f - e.born) / e.life);
@@ -806,15 +831,14 @@ export class Renderer {
         case 'passed':
           drawPassed(this, e, this.f - e.born);
           break;
+        case 'missed':
+          drawMissed(this, e, this.f - e.born);
+          break;
         case 'guard':
           drawGuarded(this, e, this.f - e.born);
           break;
         case 'skull':
-          ctx.save();
-          ctx.translate(e.x, sy(e.y + 40 * easeOut(t)));
-          ctx.globalAlpha = 1 - t * t;
-          this.skull(17, '#ff5a5a', '#3a0508');
-          ctx.restore();
+          soulSkull(this, e.x, sy(e.y + 40 * easeOut(t)), 40 * mix(1.5, 1, easeOut(clamp(t * 6))), 1 - t * t, { eye: 1 - t, open: 0.4 });
           break;
         case 'dust':
           for (let k = 0; k < 6; k++) {
@@ -841,9 +865,6 @@ export class Renderer {
           break;
         case 'chains':
           this.drawChains(e, t);
-          break;
-        case 'cut':
-          drawSplitSkulls(this, f - e.born, e);
           break;
       }
     }
@@ -951,10 +972,12 @@ export class Renderer {
       const size = q.size || clamp(19 + Math.log2(1 + q.amount) * 4, 19, 44);
       const col = q.lane % 2 ? 1 : -1;
       // 벽 근처에서도 두 열이 잘리거나 겹치지 않게 한다
-      const x = q.size ? q.x : clamp(q.x, this.left + 150, this.right - 150) + col * 62;
+      const x = q.size ? q.x : clamp(q.x, this.left + 150, this.right - 150) + col * 8;
       const y = sy(q.y + 26 + Math.floor(q.lane / 2) * 34) - easeOut(t) * 22;
       ctx.globalAlpha = clamp((1 - t) * 2.5);
-      this.text(q.text, clamp(x, this.left + 40, this.right - 40), Math.max(110 - this.cam.y, y), Math.round(size * pop), q.color, 'center', 900);
+      // 큰 수도 옆 열과 겹치지 않게 가운데에서 바깥으로 쓴다
+      const align = q.size ? 'center' : col < 0 ? 'right' : 'left';
+      this.text(q.text, clamp(x, this.left + 40, this.right - 40), Math.max(110 - this.cam.y, y), Math.round(size * pop), q.color, align, 900);
     }
     ctx.globalAlpha = 1;
   }

@@ -3,10 +3,10 @@
 import { clamp, easeOut, FLOOR, hash, makeCanvas, mix, rad, smooth, still, sy, TAU, track, VIEW_H } from './draw-kit.js';
 
 /** 준비를 시작하는 때, 떠오르는 때, 흩어지기 시작하는 때, 끝나는 때. 0이 해골이 사라지는 프레임이다. */
-const GATHER = -90;
+export const GATHER = -90;
 const RISE = -46;
 const FADE = 46;
-const END = 86;
+export const END = 86;
 /** 돌아올 때 연기가 모이는 프레임 */
 const RETURN = 26;
 
@@ -91,7 +91,7 @@ export function drawReturn(r, boss, grow) {
 }
 
 /** t에서의 자세. `map`은 낫의 좌표를 월드로 옮기는 행렬 [a, b, c, d, e, f]다. */
-function poseAt(r, t, actor) {
+export function poseAt(r, t, actor) {
   const dir = actor.facing < 0 ? -1 : 1;
   const go = smooth(clamp((t - RISE) / 26));
   const x = mix(actor.x, r.left + r.viewW / 2 - dir * 30, go);
@@ -112,7 +112,7 @@ function poseAt(r, t, actor) {
 }
 
 const mix2 = (p, q, k) => [mix(p[0], q[0], k), mix(p[1], q[1], k)];
-const put = ([a, b, c, d, e, f], x, y) => [a * x + c * y + e, b * x + d * y + f];
+export const put = ([a, b, c, d, e, f], x, y) => [a * x + c * y + e, b * x + d * y + f];
 
 /** 떠올라서 베고 흩어지는 보스 */
 export function drawReaper(r, t, actor) {
@@ -228,7 +228,8 @@ function drawEclipse(r, [x, y], a) {
 /** 벨 때까지는 낫으로 빨려 들고, 벤 뒤에는 흩날리는 불티 */
 function drawEmbers(r, t, { map }) {
   const [x, y] = put(map, REACH, 60);
-  for (let k = 0; k < 22; k++) {
+  const n = Math.max(r.souls.length, r.severed) > 3 ? 34 : 22; // 많이 베일수록 불티가 거세다
+  for (let k = 0; k < n; k++) {
     const q = hash(k + 40) * TAU;
     if (t < -7) {
       const p = ((t - RISE) / 28 + hash(k)) % 1;
@@ -288,7 +289,7 @@ export function greatScythe(r, heat, edge = '#ff3b3f') {
   ctx.lineCap = 'round';
   ctx.strokeStyle = edge;
   ctx.lineWidth = 2 + heat * 3;
-  ctx.globalAlpha = base * (0.6 + heat * 0.4);
+  ctx.globalAlpha = clamp(base * (0.6 + heat * 0.4));
   ctx.beginPath();
   ctx.moveTo(REACH - 112, 190);
   ctx.bezierCurveTo(REACH - 46, 138, REACH - 8, 86, REACH - 12, 16);
@@ -570,31 +571,4 @@ function drawGlint(r, t, { map }) {
   r.drawGlow('red', x, y, 70, 0.8 * a);
   r.streak(x - l, y, x + l, y, 4, a, '#fff1e6');
   r.streak(x, y - l * 0.7, x, y + l * 0.7, 3.4, a, '#fff1e6');
-}
-
-/** 잃은 해골이 플레이어의 머리 위에서 하나씩 두 동강 난다. */
-export function drawSplitSkulls(r, age, { lost, x, y }) {
-  const { ctx } = r;
-  const gap = 46;
-  const half = ((lost - 1) / 2) * gap + 30;
-  const cx = clamp(x, r.left + half, r.right - half);
-  for (let i = 0; i < lost; i++) {
-    const t = clamp((age - 2 - (lost - 1 - i) * 2) / 44); // 날은 오른쪽에서 왼쪽으로 지나간다
-    for (const side of [-1, 1]) {
-      ctx.save();
-      ctx.translate(cx + (i - (lost - 1) / 2) * gap + side * easeOut(t) * 15, sy(y + 185) + side * easeOut(t) * 9 + t * t * 26);
-      ctx.rotate(side * t * 0.7);
-      ctx.globalAlpha = 1 - t * t * t;
-      // 비스듬한 선의 한쪽만 남긴다
-      ctx.beginPath();
-      ctx.moveTo(side * 40, -40);
-      ctx.lineTo(7, -40);
-      ctx.lineTo(-7, 40);
-      ctx.lineTo(side * 40, 40);
-      ctx.clip();
-      r.skull(19, '#ff5a5a', '#3a0508');
-      ctx.restore();
-    }
-  }
-  ctx.globalAlpha = 1;
 }

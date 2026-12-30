@@ -102,6 +102,7 @@ function start(Sim, Renderer) {
     // 건너뛰는 동안에도 렌더러에 매 프레임을 알려야 지난 효과가 제때 끝나고 자세가 이어진다
     renderer.resize();
     renderer.resetEffects();
+    renderer.skullRow = $('skulls');
     events = [];
     while (state.t < t) {
       tick();
@@ -202,11 +203,12 @@ function start(Sim, Renderer) {
     $('hp-fill').style.transform = `scaleX(${hp})`;
     $('hp-text').textContent = `내 HP ${Math.ceil(hp * 100)}%`;
     const withSkulls = state.entry.status === 'skulls';
-    const skulls = withSkulls ? `${g.green},${g.red}` : '';
+    const taken = Math.min(renderer.takenSouls, g.red); // 베이려고 빠져나간 해골
+    const skulls = withSkulls ? `${g.green},${g.red},${taken}` : '';
     if ($('skulls').dataset.now !== skulls) {
       $('skulls').dataset.now = skulls;
       $('skulls').innerHTML = withSkulls
-        ? '<svg class="green"><use href="#skull"/></svg>'.repeat(g.green) + '<svg class="red"><use href="#skull"/></svg>'.repeat(g.red)
+        ? '<svg class="green"><use href="#skull"/></svg>'.repeat(g.green) + '<svg class="away"><use href="#skull"/></svg>'.repeat(taken) + '<svg class="red"><use href="#skull"/></svg>'.repeat(g.red - taken)
         : '';
     }
     $('candles').textContent = withSkulls ? `촛불 ${g.candles}/${g.candles_needed}` : '';

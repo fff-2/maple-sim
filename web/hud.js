@@ -184,9 +184,10 @@ export class Hud {
     }));
   }
 
-  update(snap, state) {
+  /** taken: 베이려고 표시에서 빠져나간 빨간 해골 수. 그 칸은 비워 보인다. */
+  update(snap, state, taken = 0) {
     this.#updateBoss(snap);
-    this.#updateGimmick(snap);
+    this.#updateGimmick(snap, taken);
     this.#updatePlayer(snap);
     this.#updateCast(snap.player.act);
     this.#updateSlots(state, snap);
@@ -355,7 +356,7 @@ export class Hud {
     setText($('time-left'), clock(this.bossDef.time_limit_frames - frame));
   }
 
-  #updateGimmick({ gimmick: g, frame }) {
+  #updateGimmick({ gimmick: g, frame }, taken) {
     const isHilla = g.type === 'verus_hilla';
     for (const id of ['skulls', 'scythe', 'candles']) setHidden($(id), !isHilla);
     if (!isHilla) {
@@ -365,9 +366,9 @@ export class Hud {
     const def = this.bossDef.gimmick;
 
     const skulls = $('skulls');
-    if (changed(skulls, 'skulls', `${g.green},${g.red}`)) {
+    if (changed(skulls, 'skulls', `${g.green},${g.red},${taken}`)) {
       const icon = (i) => {
-        const kind = i < g.green ? 'green' : i < g.green + g.red ? 'red' : 'lost';
+        const kind = i < g.green ? 'green' : i >= g.green + g.red ? 'lost' : i < g.green + taken ? 'away' : 'red';
         return `<svg class="${kind}"><use href="#skull${kind === 'red' ? '-red' : ''}"/></svg>`;
       };
       skulls.innerHTML = Array.from({ length: def.skulls }, (_, i) => icon(i)).join('');

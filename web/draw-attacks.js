@@ -72,13 +72,17 @@ const ATTACKS = {
     const { ctx } = r;
     const g = easeOut(clamp((t + 2) / 4));
     const hit = easeOut(clamp(t / 5));
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(-B, -H * 1.04, L + B, H * 1.04 + 4);
-    ctx.clip();
-    orbit(r, color, 6, -6, L - 6, H - 8, mix(-2.9, -1.36, g), a * 0.88, { shine: 0.4 });
-    orbit(r, color, 0, -4, L * 0.74, H * 0.74, mix(-3.1, -1.3, hit), a * 0.28, { shine: 0 });
-    ctx.restore();
+    // 등 뒤는 짧고 앞은 길므로 반쪽씩 폭을 달리해, 잘린 자리 없이 범위에 맞춘다
+    for (const [from, wide] of [[0, L], [-B, B]]) {
+      if (wide < 4) continue;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(from, -H * 1.04, wide, H * 1.04 + 4);
+      ctx.clip();
+      orbit(r, color, 0, -6, wide, H - 8, mix(-2.9, -1.36, g), a * 0.88, { shine: 0.4 });
+      orbit(r, color, 0, -4, wide * 0.74, H * 0.74, mix(-3.1, -1.3, hit), a * 0.28, { shine: 0 });
+      ctx.restore();
+    }
     crack(r, color, -B, L, 1, a * clamp(hit * 2), 52);
     erupt(r, color, [[L * 0.5, 120, 1], [L * 0.68, 168, 0], [L * 0.87, 128, 1], [L * 0.28, 84, 2], [-B * 0.5, 70, 3]], t, a * 0.95);
     ctx.globalCompositeOperation = 'lighter';
@@ -153,6 +157,7 @@ const ATTACKS = {
     const { ctx } = r;
     const cuts = [['#1c2606', 25], ['#a4cc34', 15], ['#fbffdc', 5.5]];
     for (const [n, side] of [1, -1].entries()) {
+      const old = n ? 1 : mix(1, 0.3, clamp((t - 3) / 4)); // 두 번째 할퀴기가 나오면 첫 자국은 식는다
       ctx.save();
       ctx.scale(side, 1);
       for (let k = 0; k < 4; k++) {
@@ -161,7 +166,7 @@ const ATTACKS = {
         const [x0, y0] = [L * (0.72 - k * 0.27), -H * (0.98 - Math.abs(k - 1.5) * 0.05)];
         const [x1, y1] = [x0 - L * 0.34, -H * (0.03 + Math.abs(k - 1.5) * 0.05)];
         for (const [c, w] of n ? [['#3a0410', 25], ['#e8283a', 15], ['#ffeadc', 5.5]] : cuts) {
-          ctx.globalAlpha = clamp(a * (w > 20 ? 0.7 : 1));
+          ctx.globalAlpha = clamp(a * old * (w > 20 ? 0.7 : 1));
           ctx.fillStyle = c;
           ctx.beginPath();
           ribbon(ctx, [x0, y0, mix(x0, x1, -0.2 * g), mix(y0, y1, 0.35 * g), mix(x0, x1, 0.3 * g), mix(y0, y1, 0.75 * g), mix(x0, x1, g), mix(y0, y1, g)], 1, w * g);
@@ -275,7 +280,7 @@ export function drawBones(r, z, wave, t, rise, alpha) {
       const x = mix(z.x_min, z.x_max, u);
       const top = mix(z.height_left, z.height_right, clamp(u));
       const up = clamp(rise * 1.25 - hash(i + row * 9) * 0.25);
-      const h = top * tall * (row ? 0.82 + 0.18 * hash(i + 4) : 1) * up;
+      const h = top * tall * (row ? 0.9 + 0.1 * hash(i + 4) : 1) * up;
       if (h < 3) continue;
       const wide = clamp(top * 0.24, 46, 92) * (row ? 1 : 0.8);
       ctx.setTransform(r.k, 0, r.k * (hash(i + 77 + row) - 0.5) * 0.24, r.k, r.worldX + x * r.k, r.worldY + (FLOOR + 6) * r.k);

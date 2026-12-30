@@ -147,6 +147,7 @@ function start(Sim, Renderer) {
     };
     input.setClass(classDef, Object.fromEntries(data.actions.map((a) => [a.key, a.id])));
     view = { id: classDef.id, data, renderer: new Renderer($('game'), data), hud: new Hud(data, input, state.touch) };
+    view.renderer.skullRow = $('skulls');
     keyEditor.show();
     $('cut-setting').hidden = !classDef.skills.some((s) => s.cooldown > 0 && !s.no_cooldown_cut);
     $('auto-order-setting').hidden = !classDef.auto_rules.some((r) => r.optional);
@@ -234,7 +235,7 @@ function start(Sim, Renderer) {
     const boxes = state.debug ? JSON.parse(sim.debug_boxes()) : null;
     view.renderer.draw(state.snap, { debug: state.debug, boxes, events });
     events = [];
-    view.hud.update(state.snap, state);
+    view.hud.update(state.snap, state, view.renderer.takenSouls);
     view.hud.updateDebug(state.snap, state);
     dirty = false;
   }
