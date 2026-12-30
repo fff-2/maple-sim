@@ -213,7 +213,7 @@ function start(Sim, Renderer) {
     $('candles').hidden = !withSkulls;
 
     $('scythe').hidden = state.entry.id !== 'scythe';
-    $('scythe').textContent = `낫 ${(g.scythe_left / 60).toFixed(1)}초`;
+    $('scythe').textContent = `영혼베기 ${(g.scythe_left / 60).toFixed(1)}초`;
 
     let left = state.t;
     const now = left < 0 ? -1 : stages.findIndex((s) => (left -= s.frames) < 0);

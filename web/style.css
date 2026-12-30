@@ -381,7 +381,7 @@ body:not(.watching) #history { display: none; }
   .boss-hud { inset: 4px 6px auto; }
   .boss-bar { height: 19px; }
   .boss-name, .boss-hp { line-height: 17px; font-size: 12px; }
-  .fight { gap: 9px; padding: 1px 9px; margin-top: 3px; font-size: 12px; }
+  .fight { flex-wrap: wrap; justify-content: center; max-width: 100%; gap: 0 9px; padding: 1px 9px; margin-top: 3px; font-size: 12px; }
   .time, .scythe b { font-size: 13px; }
   .skulls { gap: 2px; }
   .skulls svg { width: 16px; height: 16px; }

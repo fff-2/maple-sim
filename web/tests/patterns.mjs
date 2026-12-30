@@ -82,7 +82,7 @@ for (const entry of PATTERNS) {
     const freed = stages.slice(0, -1).reduce((sum, s) => sum + s.frames, 0);
     check('제단: 해제 단계가 끝날 때 회복된다', watch.healed !== null && Math.abs(watch.healed - freed) <= 3, `${watch.healed}, 막대 ${freed}`);
   }
-  if (entry.id === 'scythe') check('낫 베기: 빨간 해골만 잃는다', watch.lost === 1 && watch.hp === 0 && watch.stage === 'active');
+  if (entry.id === 'scythe') check('영혼베기: 빨간 해골만 잃는다', watch.lost === 1 && watch.hp === 0 && watch.stage === 'active');
 }
 
 // 보스와 소환수의 피해를 주는 패턴이 빠짐없이 있다

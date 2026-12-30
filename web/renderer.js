@@ -1,15 +1,14 @@
 // 월드 렌더러: 스냅샷을 읽어 그리기만 한다. 판정은 모두 sim_core에 있다.
 // 이미지는 쓰지 않고, 모든 그림을 캔버스 도형으로 직접 만든다.
+import { clamp, easeOut, FLOOR, hash, makeCanvas, mix, rad, sy, TAU, VIEW_H } from './draw-kit.js';
+import { cloak, drawReaper, drawReturn, drawSplitSkulls, drawVeil, hood, reaperTime, rising, shroud } from './draw-reaper.js';
 
 /** 보이는 폭의 기본값. 캔버스의 비율이 다르면 높이는 그대로 두고 폭만 바꾼다. */
 const VIEW_W = 1366;
-const VIEW_H = 768;
 /** 이보다 좁으면 공격과 실이 화면 밖에서 온다 */
 const MIN_VIEW_W = 900;
 /** 손가락으로 쓰는 기기는 화소가 촘촘해 그대로 그리면 느리다 */
 const TOUCH_PIXEL_RATIO = 2;
-const FLOOR = 690; // 월드 y = 0의 화면 높이
-const TAU = Math.PI * 2;
 const FONT = `Pretendard, "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif`;
 
 const WAVES = {
@@ -20,17 +19,6 @@ const WARN = '#ffb340';
 const HIT = '#ff4b3a';
 const BIND = '#4f8dff'; // 맞으면 묶이는 푸른 영혼
 const ETHER = '#9fdcff';
-
-const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
-const mix = (a, b, t) => a + (b - a) * t;
-const easeOut = (t) => 1 - (1 - t) * (1 - t);
-const rad = (deg) => (deg * Math.PI) / 180;
-const sy = (y) => FLOOR - y;
-/** 0..1 유사 난수. 같은 입력이면 항상 같은 값이라 화면이 깜빡이지 않는다. */
-const hash = (n) => {
-  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
-  return s - Math.floor(s);
-};
 
 // 보스 자세: 손 위치(hx, hy), 낫 자루 각도(a), 몸 기울기(lean). 오른쪽을 볼 때 기준.
 const REST = { hx: 40, hy: -104, a: -80, lean: 0 };
@@ -45,13 +33,6 @@ const POSES = {
 };
 const poseFor = (id) =>
   POSES[id] ?? (/wave/.test(id) ? POSES.wave : /summon|teleport/.test(id) ? POSES.cast : POSES.forward_slash);
-
-function makeCanvas(w, h) {
-  const c = document.createElement('canvas');
-  c.width = Math.max(1, Math.ceil(w));
-  c.height = Math.max(1, Math.ceil(h));
-  return c;
-}
 
 function makeGlow(r, g, b) {
   const c = makeCanvas(128, 128);
@@ -395,6 +376,7 @@ export class Renderer {
       red: makeGlow(255, 50, 60),
       purple: makeGlow(180, 90, 255),
       gold: makeGlow(255, 214, 120),
+      smoke: makeGlow(14, 6, 18),
     };
     this.swordImg = makeSword();
     this.bone = { green: makeBonePillar(WAVES.green), purple: makeBonePillar(WAVES.purple) };
@@ -432,6 +414,7 @@ export class Renderer {
     this.prev = null;
     this.swordTrail = [];
     this.lastBloom = null;
+    this.reaperFrom = null; // 낫을 들고 떠오른 자리와 방향
     this.trail = []; // 플레이어가 지나온 자리
     this.hands = []; // 손마다 마지막으로 실을 내리던 모습
     this.tied = null; // 묶이기 시작한 때와 길이
@@ -496,6 +479,7 @@ export class Renderer {
     if (!snap?.player || !snap.boss) return;
 
     this.f = snap.frame ?? 0;
+    this.reaper = reaperTime(snap, this.boss.gimmick);
     this.ingest(snap, events ?? []);
     ctx.save();
     const ox = Math.round(this.ox);
@@ -512,13 +496,15 @@ export class Renderer {
     ctx.setTransform(this.k, 0, 0, this.k, ox - shift(this.cam.x), oy + shift(this.cam.y));
 
     const gim = snap.gimmick ?? {};
+    drawVeil(this, this.reaper);
     this.drawMotes();
     this.drawHands(gim);
+    drawReaper(this, this.reaper, this.reaperFrom ?? snap.boss.actor); // 피해야 할 것을 하나도 가리지 않게 먼저 그린다
     if (gim.altar) this.drawAltar(gim.altar);
     this.drawFields(snap);
     for (const m of snap.minions ?? []) if (m) this.drawMinion(m);
     this.drawBoss(snap.boss);
-    this.drawEffects('back'); // 낫 베기가 예고선과 플레이어를 가리지 않게 먼저 그린다
+    this.drawEffects('back');
     this.drawEffects('skill');
     this.drawAct(snap.player);
     this.drawSwords(snap);
@@ -601,7 +587,11 @@ export class Renderer {
     }
     // 한 번에 여러 틱을 돌려 이벤트를 놓쳐도 타이머가 되감긴 것으로 알 수 있다.
     if (cut === null && this.prev && gim.scythe_left > prev.scythe) cut = Math.max(0, prev.red - gim.red);
-    if (cut !== null) this.addFx('cut', 54, { lost: cut });
+    if (cut !== null) this.addFx('cut', 60, { lost: cut, x: p.x, y: p.y });
+
+    // 떠오른 뒤에 보스가 돌아서거나 순간이동해도 베던 방향이 뒤집히지 않게 한다
+    if (!rising(reaperTime(snap, this.boss.gimmick))) this.reaperFrom = null;
+    else this.reaperFrom ??= { x: bx, facing: snap.boss.actor.facing };
 
     this.trackZones(snap);
     this.fx = this.fx.filter((e) => this.f - e.born < e.life);
@@ -1477,7 +1467,7 @@ export class Renderer {
   }
 
   drawBoss(b) {
-    if (b.away > 0) return; // 낫 베기 연출 동안 자리를 비운다
+    if (b.away > 0) return; // 영혼베기 연출 동안 자리를 비운다
     const { ctx, f } = this;
     const actor = b.actor;
     const pat = this.boss.patterns[actor.pattern];
@@ -1500,6 +1490,9 @@ export class Renderer {
         this.ellipse(actor.x, FLOOR + 3, 105, 13, '#d08bff', 4, 1 - alpha * 0.6);
       }
     }
+    // 영혼베기 직전에는 어둠을 두르다가 그림자만 남기고 떠오르고, 끝나면 연기 속에서 돌아온다
+    const grow = shroud(this.reaper);
+    alpha *= drawReturn(this, b, grow);
     if (phase === 'telegraph' && !bound && pat?.summon) {
       this.ellipse(actor.x, FLOOR + 3, 130, 15, '#d08bff', 4, 0.8);
       this.drawGlow('purple', actor.x, sy(30), 130, 0.45);
@@ -1522,7 +1515,7 @@ export class Renderer {
       ctx.globalAlpha = alpha;
     }
     ctx.rotate(rad(pose.lean) * 0.5);
-    this.bossFigure(pose, time, phase === 'telegraph' && !bound, bound);
+    this.bossFigure({ ...pose, grow }, time, phase === 'telegraph' && !bound, bound);
     ctx.restore();
     ctx.globalAlpha = 1;
 
@@ -1538,12 +1531,13 @@ export class Renderer {
     const { ctx, grad } = this;
     const sway = (k, amp) => Math.sin(time * 0.05 + k) * amp;
     ctx.lineJoin = 'round';
+    if (pose.grow > 0) cloak(ctx, pose.grow, time, pose.flow);
 
     // 뒷머리: 등 뒤로 길게 흐르는 가닥들
     ctx.fillStyle = grad.hair;
     ctx.beginPath();
     for (let i = 0; i < 6; i++) {
-      const ex = -118 + i * 21 + sway(i * 0.8, 9);
+      const ex = -118 + i * 21 + sway(i * 0.8, 9) + (pose.flow ?? 0) * 34;
       const ey = -14 - i * 5 - Math.abs(3 - i) * 5 + sway(i, 5);
       ctx.moveTo(14, -196);
       ctx.bezierCurveTo(-46 + i * 4, -206, -34 - (5 - i) * 13, -110, ex, ey);
@@ -1638,6 +1632,8 @@ export class Renderer {
     }
     ctx.fill();
 
+    if (pose.grow > 0) hood(this, pose.grow, time, pose.flow);
+    if (pose.bare) return; // 낫과 앞쪽 팔은 부르는 쪽에서 그린다
     this.scythe(pose, charging);
     this.limb(16, -151, pose.hx, pose.hy, 10, '#e2c0b8');
   }
@@ -2271,7 +2267,7 @@ export class Renderer {
           this.drawUpJump(e, t);
           break;
         case 'cut':
-          this.drawScytheCut(f - e.born, e);
+          drawSplitSkulls(this, f - e.born, e);
           break;
       }
     }
@@ -2309,31 +2305,6 @@ export class Renderer {
     }
   }
 
-  /** 화면 전체를 가르는 낫 베기. */
-  drawScytheCut(age, { life, lost }) {
-    const { ctx } = this;
-    const t = age / life;
-    ctx.globalAlpha = 0.35 * (1 - t);
-    ctx.fillStyle = '#2a0209';
-    ctx.fillRect(this.left, -this.cam.y, this.viewW, VIEW_H);
-    const cx = this.left + this.viewW / 2;
-    const g = easeOut(clamp(age / 9));
-    const a = 1 - clamp((age - 12) / (life - 12));
-    const end = mix(Math.PI * 1.02, Math.PI * 1.98, g);
-    this.crescent(cx, 900, 800, Math.PI * 1.02, end, 82, '#ff304a', a);
-    this.crescent(cx, 900, 788, Math.PI * 1.02, end, 32, '#fff0ea', a);
-    // 사라진 해골
-    for (let i = 0; i < lost; i++) {
-      ctx.save();
-      ctx.translate(cx + (i - (lost - 1) / 2) * 76, 300 + t * t * 90);
-      ctx.rotate((i % 2 ? 1 : -1) * t * 0.7);
-      ctx.globalAlpha = 1 - t * t;
-      this.skull(29, '#ff5a5a', '#3a0508');
-      ctx.restore();
-    }
-    ctx.globalAlpha = 1;
-  }
-
   drawPopups() {
     const { ctx, f } = this;
     for (const q of this.popups) {
@@ -2353,7 +2324,7 @@ export class Renderer {
   /** 화면 밖의 보스와 제단이 어느 쪽에 있는지 가장자리에 알린다. */
   drawEdgeArrows(snap) {
     const half = this.boss.body.width / 2;
-    this.edgeArrow(snap.boss.actor.x, half, sy(150), '#ff5a6a', this.boss.name ?? '보스');
+    if (!snap.boss.away) this.edgeArrow(snap.boss.actor.x, half, sy(150), '#ff5a6a', this.boss.name ?? '보스');
     const altar = snap.gimmick?.altar;
     if (altar) this.edgeArrow(altar.x, 40, sy(60), '#ffe08a', '제단');
   }

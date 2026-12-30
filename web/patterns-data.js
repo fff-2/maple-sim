@@ -251,7 +251,7 @@ export const PATTERNS = [
     summary: 'HP를 모두 회복하고 빨간 해골을 초록 해골로 되돌립니다.',
     detail: '실에 맞아 촛불이 필요한 만큼 켜지면 맵의 임의의 위치에 나타납니다. 해제하면 잠시 HP가 깎이지 않고 데미지도 올라갑니다.',
     dodge: ['제단이 나타나면 그 위로 이동합니다.', '제단 키(기본 N)를 연타합니다. 스킬을 쓰는 중이나 경직 중에도 누를 수 있지만, 공중에서는 안 됩니다.', '해제하기 전에 제단이 사라지면 잠시 뒤 다른 위치에 다시 나타납니다. 누른 횟수는 초기화됩니다.'],
-    tip: 'HP가 넉넉할 때 촛불을 하나만 남기고 켜 두었다가, HP가 낮아지면 실에 한 번 더 맞아 제단을 부르는 방법도 있습니다. 낫 베기가 오면 촛불이 초기화되니 그 전에 써야 합니다.',
+    tip: 'HP가 넉넉할 때 촛불을 하나만 남기고 켜 두었다가, HP가 낮아지면 실에 한 번 더 맞아 제단을 부르는 방법도 있습니다. 영혼베기가 오면 촛불이 초기화되니 그 전에 써야 합니다.',
     note: '이 장면은 해골 2개로 시작해서 촛불 1개만으로 제단이 나타납니다.',
     facts: ({ gimmick: { altar: a, skulls, candle_fraction: half } }) => [
       ['필요한 촛불', Array.from({ length: skulls - 1 }, (_, i) => skulls - i)
@@ -283,7 +283,7 @@ export const PATTERNS = [
     plays: { watch: [{ at: 224, to: 'altar' }, { at: 224, press: 'interact', every: 6 }] },
   },
   {
-    id: 'scythe', how: '대처법', group: 'gimmick', name: '낫 베기',
+    id: 'scythe', how: '대처법', group: 'gimmick', name: '영혼베기',
     summary: '일정 시간마다 맵 전체를 베어 빨간 해골을 없앱니다.',
     detail: '피할 수 없는 공격입니다. HP와 초록 해골에는 영향이 없지만 빨간 해골은 모두 사라지고, 촛불과 제단도 초기화됩니다. 보스는 잠시 사라졌다가 돌아오며, 돌아온 직후에는 데미지를 받지 않습니다.',
     dodge: ['화면 위쪽에 표시되는 남은 시간을 확인합니다.', '빨간 해골이 있으면 시간이 다 되기 전에 제단으로 되돌립니다.'],
@@ -294,8 +294,8 @@ export const PATTERNS = [
       ['보스가 사라지는 시간', sec(away)], ['그 뒤 피해 없음', sec(guard)],
     ],
     stages: () => [
-      { kind: 'telegraph', name: '낫 직전', frames: 90, say: '낫 베기 직전' },
-      { kind: 'active', name: '낫 베기', frames: 40, say: '맵 전체 공격' },
+      { kind: 'telegraph', name: '영혼베기 직전', frames: 90, say: '영혼베기 직전' },
+      { kind: 'active', name: '영혼베기', frames: 40, say: '맵 전체 공격' },
       { kind: 'stun', name: '그 뒤', frames: 170, say: '빨간 해골 소멸' },
     ],
     scene: (b) => {
