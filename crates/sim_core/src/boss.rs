@@ -275,6 +275,34 @@ pub fn active_zones(cfg: &Config, w: &World) -> [Option<ZoneView>; MAX_ZONES] {
     out
 }
 
+/// 공격 범위마다 판정이 끝나는 프레임을 붙인다. `active_zones`와 같은 순서다.
+pub fn zone_windows(cfg: &Config, w: &World) -> [Option<(ZoneView, u32)>; MAX_ZONES] {
+    let end = |a: &Actor, p: &PatternDef| match a.phase {
+        BossPhase::Telegraph => a.left + p.active,
+        _ => a.left,
+    };
+    let zones = active_zones(cfg, w);
+    std::array::from_fn(|k| {
+        let zone = zones[k]?;
+        let end = match k.checked_sub(ZONES_PER_PATTERN) {
+            None => {
+                let a = &w.boss.actor;
+                end(a, &cfg.boss.patterns[a.pattern as usize])
+            }
+            Some(k) => {
+                let m = w.minions[k].as_ref()?;
+                let def = &cfg.boss.minions[m.kind as usize];
+                if m.downed > 0 {
+                    m.downed
+                } else {
+                    end(&m.actor, &def.patterns[m.actor.pattern as usize])
+                }
+            }
+        };
+        Some((zone, end))
+    })
+}
+
 fn can_hurt(cfg: &Config, w: &World) -> bool {
     w.player.hurt_iframe == 0 && !skills::is_invincible(cfg, w)
 }

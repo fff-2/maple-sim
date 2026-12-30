@@ -840,12 +840,8 @@ pub fn tick_fields(cfg: &Config, w: &mut World) {
     }
 }
 
-/// 틱 끝에 모든 타이머를 줄인다.
-pub fn tick_timers(cfg: &Config, w: &mut World) {
-    let p = &mut w.player;
-    for c in p.cooldowns.iter_mut().chain(p.empowered_cd.iter_mut()) {
-        *c = c.saturating_sub(1);
-    }
+/// 몸의 움직임과 피격 판정에 쓰는 타이머.
+pub fn tick_body_timers(p: &mut PlayerState) {
     p.respawn = p.respawn.saturating_sub(1);
     p.iframe = p.iframe.saturating_sub(1);
     p.hurt_iframe = p.hurt_iframe.saturating_sub(1);
@@ -853,6 +849,15 @@ pub fn tick_timers(cfg: &Config, w: &mut World) {
     p.reduction_left = p.reduction_left.saturating_sub(1);
     p.stance_left = p.stance_left.saturating_sub(1);
     p.float_left = p.float_left.saturating_sub(1);
+}
+
+/// 틱 끝에 모든 타이머를 줄인다.
+pub fn tick_timers(cfg: &Config, w: &mut World) {
+    let p = &mut w.player;
+    for c in p.cooldowns.iter_mut().chain(p.empowered_cd.iter_mut()) {
+        *c = c.saturating_sub(1);
+    }
+    tick_body_timers(p);
     p.cleanse_left = p.cleanse_left.saturating_sub(1);
     p.barrier_left = p.barrier_left.saturating_sub(1);
     if p.barrier_left == 0 {

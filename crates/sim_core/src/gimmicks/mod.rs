@@ -111,6 +111,16 @@ impl GimmickState {
         verus_hilla::write_near_obs(self.verus_hilla(cfg), cfg, w, out);
     }
 
+    /// 궤적이 보이는 실, 실에 다시 맞을 수 있을 때까지 남은 프레임, 실의 반 굵기.
+    pub fn visible_threads(&self, cfg: &Config) -> ([Option<Thread>; MAX_THREADS], u32, f32) {
+        self.verus_hilla(cfg)
+            .map_or(([None; MAX_THREADS], 0, 0.0), |(s, d)| {
+                let t = &d.threads;
+                let seen = s.threads.map(|th| th.filter(|th| th.delay <= t.telegraph));
+                (seen, s.thread_immunity, t.half_thickness)
+            })
+    }
+
     fn verus_hilla<'a>(
         &'a self,
         cfg: &'a Config,

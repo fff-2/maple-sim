@@ -3,6 +3,7 @@
 use crate::boss;
 use crate::config::Config;
 use crate::gimmicks::verus_hilla::{DANGER_CELLS, DANGER_GAP, NEAR_CELLS, THREAD_SLOTS};
+use crate::outlook::{self, LOOK_ACTIONS};
 use crate::physics::{self, Aabb};
 use crate::skills;
 use crate::types::*;
@@ -34,7 +35,8 @@ pub const OBS_DIM: usize = 31
     + 1
     + MAX_MINIONS
     + 2 * DANGER_CELLS
-    + NEAR_CELLS;
+    + NEAR_CELLS
+    + 4 * LOOK_ACTIONS.len();
 const ZONE_SLOTS: usize = 4;
 const MINION_SLOTS: usize = 2;
 const SHOT_SLOTS: usize = 4;
@@ -629,6 +631,9 @@ impl SimEnv {
 
         // ── 몸 둘레의 실을 지금 높이에서 촘촘히 ──
         self.gimmick.write_near_obs(cfg, w, out);
+
+        // ── 행동마다, 지금 하면 보이는 것에 언제 닿는가 ──
+        outlook::write_obs(cfg, w, &self.gimmick, out);
     }
 
     pub fn debug_boxes(&self) -> DebugBoxes {

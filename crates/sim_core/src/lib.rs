@@ -5,6 +5,7 @@ pub mod config;
 pub mod env;
 pub mod gimmicks;
 pub mod lookahead;
+pub mod outlook;
 pub mod physics;
 pub mod policy_mlp;
 pub mod scripted;

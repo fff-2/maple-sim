@@ -839,6 +839,11 @@ async function fingers(phone, context, name, turned = false) {
 /** 싸우던 상황을 그대로 AI와 주고받는다. */
 async function handover() {
   await page.click('#mode-manual');
+  // 앞 점검이 기본 캐릭터로 끝나도 배우지 않은 직업에서 시작한다
+  await page.click('#open-settings');
+  await page.click('#jobs button[value="adele"]');
+  await page.click('#start');
+  await key.press('p');
   await fresh();
   await page.evaluate(() => __viewer.sim.set_damage_mult(1));
   check('배우지 않은 직업에서는 교대 버튼이 없다', !await page.isVisible('#handover'));
