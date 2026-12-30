@@ -800,3 +800,54 @@ fn imagining_keeps_what_is_visible() {
     }
     assert!(idle_changed > 100 && volley_changed > 1000);
 }
+
+/// 아직 화면에 없는 실은 다시 뽑고, 보이는 실과 손마다의 시각은 그대로 둔다.
+#[test]
+fn imagining_redraws_threads_not_yet_visible() {
+    for random_threads in [0.0, 1.0] {
+        let env = EnvDef {
+            random_threads,
+            ..EnvDef::default()
+        };
+        let cfg = Arc::new(Config::builtin("basic", None, env).unwrap());
+        let GimmickDef::VerusHilla(d) = &cfg.boss.gimmick else {
+            panic!()
+        };
+        let t = &d.threads;
+        let mut e = SimEnv::new(cfg.clone(), 5);
+        let (mut hidden, mut changed) = (0, 0);
+        for frame in 0..6000u64 {
+            e.tick(InputFrame::default());
+            if e.outcome != Outcome::Running {
+                e.reset(frame);
+            }
+            let mut other = e.clone();
+            other.imagine(frame);
+            let split = |e: &SimEnv| {
+                let GimmickState::VerusHilla(s) = &e.gimmick else {
+                    panic!()
+                };
+                let all: Vec<_> = s.threads.iter().flatten().copied().collect();
+                all.into_iter()
+                    .partition::<Vec<_>, _>(|th| th.delay <= t.telegraph)
+            };
+            let ((seen, later), (seen_too, redrawn)) = (split(&e), split(&other));
+            assert_eq!(seen, seen_too);
+            let times = |v: &[Thread]| {
+                let mut v: Vec<u32> = v.iter().map(|th| th.delay).collect();
+                v.dedup();
+                v
+            };
+            assert_eq!(times(&later), times(&redrawn));
+            hidden += !later.is_empty() as u32;
+            changed += (later != redrawn) as u32;
+        }
+        assert!(hidden > 500, "{hidden}");
+        // 순서표에서는 대개 처음 보이는 두 손만으로 나머지가 정해진다
+        let least = if random_threads > 0.0 { 0.9 } else { 0.03 };
+        assert!(
+            f64::from(changed) > least * f64::from(hidden),
+            "{changed}/{hidden}"
+        );
+    }
+}

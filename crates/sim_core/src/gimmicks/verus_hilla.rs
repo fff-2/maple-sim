@@ -42,6 +42,31 @@ pub fn redraw_volley(s: &mut VerusHillaState, t: &ThreadDef, w: &mut World) {
     s.volley_left = next_volley(t, w) + passed - s.volley_waited;
 }
 
+/// 순서표 `pick`번
+fn table_volley(t: &ThreadDef, pick: usize) -> Volley {
+    let mut v = Volley::default();
+    for [hand, config] in t.volleys[pick].iter().take(MAX_THREADS) {
+        v.drops[v.len] = HandDrop {
+            hand: *hand,
+            config: *config,
+            flipped: false,
+        };
+        v.len += 1;
+    }
+    v
+}
+
+/// `from`번째부터의 손 순서와 모양, 좌우를 무작위로 바꾼다.
+fn shuffle_from(v: &mut Volley, from: usize, t: &ThreadDef, w: &mut World) {
+    for n in (from + 1..v.len).rev() {
+        v.drops.swap(n, w.rng.int(from as u32, n as u32) as usize);
+    }
+    for drop in &mut v.drops[from..v.len] {
+        drop.config = w.rng.int(0, t.configs.len() as u32 - 1) as usize;
+        drop.flipped = w.rng.int(0, 1) != 0;
+    }
+}
+
 impl VerusHillaState {
     pub fn new(d: &VerusHillaDef, cfg: &Config, w: &mut World) -> Self {
         let period = scythe_period(d, w.boss_hp_ratio(cfg));
@@ -57,6 +82,7 @@ impl VerusHillaState {
             thread_immunity: 0,
             fragments_left: 0,
             threads: [None; MAX_THREADS],
+            volley: Volley::default(),
             altar: None,
             altar_delay: 0,
         };
@@ -128,32 +154,27 @@ impl VerusHillaState {
     fn spawn_volley(&mut self, t: &ThreadDef, random: f64, w: &mut World) {
         w.seen.threads = 0;
         let pick = w.rng.int(0, t.volleys.len() as u32 - 1) as usize;
+        self.volley = table_volley(t, pick);
         // 0이면 난수를 뽑지 않아 실제 규칙의 수열이 그대로다
-        let random = random > 0.0 && f64::from(w.rng.range(0.0, 1.0)) < random;
-        let volley = &t.volleys[pick];
-        let mut order = [0; MAX_THREADS];
-        for (n, slot) in order.iter_mut().enumerate().take(volley.len()) {
-            *slot = n;
+        self.volley.random = random > 0.0 && f64::from(w.rng.range(0.0, 1.0)) < random;
+        if self.volley.random {
+            shuffle_from(&mut self.volley, 0, t, w);
         }
-        if random {
-            for n in (1..volley.len().min(MAX_THREADS)).rev() {
-                order.swap(n, w.rng.int(0, n as u32) as usize);
-            }
-        }
-        for n in 0..volley.len().min(MAX_THREADS) {
-            let [hand, mut c] = volley[order[n]];
-            let mut side = 1.0;
-            if random {
-                c = w.rng.int(0, t.configs.len() as u32 - 1) as usize;
-                side = if w.rng.int(0, 1) == 0 { 1.0 } else { -1.0 };
-            }
-            let hand = t.hands[hand];
-            for [top, bottom] in &t.configs[c] {
+        self.hang_from(0, 0, t);
+    }
+
+    /// 다발의 `from`번째 손부터 실을 건다. `passed`는 다발이 시작된 뒤 지난 프레임이다.
+    fn hang_from(&mut self, from: usize, passed: u32, t: &ThreadDef) {
+        for n in from..self.volley.len {
+            let drop = self.volley.drops[n];
+            let side = if drop.flipped { -1.0 } else { 1.0 };
+            let hand = t.hands[drop.hand];
+            for [top, bottom] in &t.configs[drop.config] {
                 let thread = Thread {
                     x_top: hand + side * top,
                     x_bottom: hand + side * bottom,
                     top: t.top,
-                    delay: t.telegraph + n as u32 * t.hand_gap,
+                    delay: t.telegraph + n as u32 * t.hand_gap - passed,
                     active: t.active,
                 };
                 if let Some(slot) = self.threads.iter_mut().find(|s| s.is_none()) {
@@ -161,6 +182,31 @@ impl VerusHillaState {
                 }
             }
         }
+    }
+
+    /// 아직 화면에 없는 손의 실을, 이미 보이는 손과 어긋나지 않게 다시 뽑는다.
+    pub fn redraw_threads(&mut self, t: &ThreadDef, w: &mut World) {
+        let last = self.threads.iter().flatten().map(|th| th.delay).max();
+        let Some(last) = last.filter(|d| *d > t.telegraph) else {
+            return;
+        };
+        let passed = t.telegraph + (self.volley.len as u32 - 1) * t.hand_gap - last;
+        let shown = (passed / t.hand_gap.max(1)) as usize + 1;
+        if self.volley.random {
+            shuffle_from(&mut self.volley, shown, t, w);
+        } else {
+            let seen = self.volley.drops;
+            let fits = |k: &usize| table_volley(t, *k).drops[..shown] == seen[..shown];
+            let count = (0..t.volleys.len()).filter(fits).count() as u32;
+            let pick = w.rng.int(0, count - 1) as usize;
+            if let Some(k) = (0..t.volleys.len()).filter(fits).nth(pick) {
+                self.volley = table_volley(t, k);
+            }
+        }
+        for slot in &mut self.threads {
+            *slot = slot.filter(|th| th.delay <= t.telegraph);
+        }
+        self.hang_from(shown, passed, t);
     }
 
     fn tick_threads(&mut self, d: &VerusHillaDef, cfg: &Config, w: &mut World) {

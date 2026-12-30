@@ -64,11 +64,12 @@ impl GimmickState {
         }
     }
 
-    /// 화면으로 알 수 없는 시각을 다시 뽑는다.
+    /// 화면으로 알 수 없는 시각과, 아직 내려오지 않은 실을 다시 뽑는다.
     pub fn redraw_hidden(&mut self, cfg: &Config, w: &mut World) {
         if let (GimmickState::VerusHilla(s), GimmickDef::VerusHilla(d)) = (self, &cfg.boss.gimmick)
         {
             verus_hilla::redraw_volley(s, &d.threads, w);
+            s.redraw_threads(&d.threads, w);
         }
     }
 

@@ -1132,6 +1132,23 @@ pub struct Altar {
     pub life: u32,
 }
 
+/// 다발에서 손 하나가 내리는 실의 모양
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct HandDrop {
+    pub hand: usize,
+    pub config: usize,
+    pub flipped: bool,
+}
+
+/// 가장 최근 다발의 손들이 실을 내리는 순서
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Volley {
+    pub drops: [HandDrop; MAX_THREADS],
+    pub len: usize,
+    /// 순서표에서 고르지 않고 무작위로 뽑았는지
+    pub random: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct VerusHillaState {
     pub green: u32,
@@ -1148,6 +1165,9 @@ pub struct VerusHillaState {
     /// 영혼 조각이 떨어지기까지 남은 프레임 (0이면 없음)
     pub fragments_left: u32,
     pub threads: [Option<Thread>; MAX_THREADS],
+    /// 아직 내려오지 않은 손까지 들어 있어 화면에는 보내지 않는다.
+    #[serde(skip)]
+    pub volley: Volley,
     pub altar: Option<Altar>,
     pub altar_delay: u32,
 }
