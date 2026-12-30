@@ -1,7 +1,7 @@
 // 영혼베기 연출: 보스가 어둠을 두르고 떠올라 큰 낫으로 맵을 벤다.
 // 모든 그림을 낫까지 남은 프레임으로만 계산해, 배속과 일시정지, 되감기에서도 같은 모습이 나온다.
-import { crown } from './draw-boss.js';
-import { clamp, easeOut, FLOOR, hash, makeCanvas, mix, rad, ribbon, smooth, still, sy, TAU, track } from './draw-kit.js';
+import { crown } from './boss.js';
+import { clamp, easeOut, FLOOR, hash, makeCanvas, mix, rad, ribbon, smooth, still, sy, TAU, track } from './kit.js';
 
 /** 준비를 시작하는 때, 떠오르는 때, 흩어지기 시작하는 때, 끝나는 때. 0이 해골이 사라지는 프레임이다. */
 export const GATHER = -90;

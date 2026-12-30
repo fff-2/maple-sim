@@ -1,5 +1,5 @@
 // 플레이어의 자세와 몸. 발이 원점이고 오른쪽을 보며, 키 70에 폭 40이다.
-import { clamp, easeOut, elbow, makeCanvas, mix, ribbon, smooth, taper, TAU } from './draw-kit.js';
+import { clamp, easeOut, elbow, makeCanvas, mix, ribbon, smooth, taper, TAU } from './kit.js';
 
 const INK = '#0b0e20';
 

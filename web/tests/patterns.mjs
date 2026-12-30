@@ -1,8 +1,8 @@
 // 패턴 도감의 장면이 설명대로 되는지 브라우저 없이 확인한다.
 // 사용법: scripts/build_web.sh 실행 후  node web/tests/patterns.mjs
 import { readFileSync } from 'node:fs';
-import { describe, FIRST_HIT, GROUPS, PATTERNS, phasesOf } from '../patterns-data.js';
-import { findStart, Player } from '../scene-kit.js';
+import { describe, FIRST_HIT, GROUPS, PATTERNS, phasesOf } from '../guide/patterns-data.js';
+import { findStart, Player } from '../guide/scene-kit.js';
 
 const pkg = new URL('../pkg/', import.meta.url);
 const { initSync, Sim } = await import(new URL('wasm_viewer.js', pkg));

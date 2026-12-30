@@ -1,5 +1,5 @@
 // 소환수가 나오고 돌아가는 무덤. 묘비가 솟고, 뼈만 남은 손이 흙을 뚫고 나온 뒤 몸이 기어 나온다.
-import { clamp, easeOut, FLOOR, hash, makeCanvas, mix, rad, smooth, TAU } from './draw-kit.js';
+import { clamp, easeOut, FLOOR, hash, makeCanvas, mix, rad, smooth, TAU } from './kit.js';
 
 /** 몸이 나오기 시작하는 때, 다 나오는 때, 무덤이 사라지는 때 (소환된 뒤 프레임) */
 const EMERGE = 18;

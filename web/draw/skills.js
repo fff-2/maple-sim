@@ -1,5 +1,5 @@
 // 스킬 효과. 참격, 섬광, 수정, 마법진을 시작할 때 한 번 그려 두고, 전투 중에는 그 그림을 돌리고 늘려 찍는다.
-import { clamp, easeOut, FLOOR, hash, makeCanvas, mix, sy, TAU } from './draw-kit.js';
+import { clamp, easeOut, FLOOR, hash, makeCanvas, mix, sy, TAU } from './kit.js';
 
 const ETHER = '#9fdcff';
 /** 색마다 [어두운 꼬리, 중심 색, 밝은 결] */

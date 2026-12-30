@@ -1,10 +1,10 @@
 // 직업 도감의 장면이 설명대로 되는지 브라우저 없이 확인한다.
 // 사용법: scripts/build_web.sh 실행 후  node web/tests/jobs.mjs [-v]
 import { readFileSync } from 'node:fs';
-import { BIND_HIT, JOBS, SLASH_HIT, SWING_HIT } from '../jobs-data.js';
-import { findStart, LEAD, Player } from '../scene-kit.js';
-import { cooldownOf, factsOf } from '../skill-facts.js';
-import { SKILL_TEXT } from '../skill-text.js';
+import { BIND_HIT, JOBS, SLASH_HIT, SWING_HIT } from '../guide/jobs-data.js';
+import { findStart, LEAD, Player } from '../guide/scene-kit.js';
+import { cooldownOf, factsOf } from '../guide/skill-facts.js';
+import { SKILL_TEXT } from '../guide/skill-text.js';
 
 const pkg = new URL('../pkg/', import.meta.url);
 const { initSync, Sim } = await import(new URL('wasm_viewer.js', pkg));

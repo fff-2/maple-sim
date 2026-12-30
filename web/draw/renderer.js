@@ -1,23 +1,23 @@
 // 월드 렌더러: 스냅샷을 읽어 그리기만 한다. 판정은 모두 sim_core에 있다.
 // 이미지는 쓰지 않고, 모든 그림을 캔버스 도형으로 직접 만든다.
-import { clamp, dropStills, easeOut, elbow, FLOOR, hash, makeCanvas, mix, rad, smooth, sy, TAU, VIEW_H } from './draw-kit.js';
-import { drawBossBind, drawTied, drawTiedBack, hangLift } from './draw-bind.js';
-import { bossFigure, bossGradients, SPIN_UP, spinTurn } from './draw-boss.js';
-import { prepareAttacks } from './draw-attacks.js';
+import { clamp, dropStills, easeOut, elbow, FLOOR, hash, makeCanvas, mix, rad, smooth, sy, TAU, VIEW_H } from './kit.js';
+import { drawBossBind, drawTied, drawTiedBack, hangLift } from './bind.js';
+import { bossFigure, bossGradients, SPIN_UP, spinTurn } from './boss.js';
+import { prepareAttacks } from './attacks.js';
 import {
   drawBarrier, drawBarrierBreak, drawFreed, drawGuarded, drawImmune, drawMissed, drawPassed, drawShield, drawShieldBack, drawSpirit, drawSpiritBack, drawSteel,
   spiritAlpha, FREED_LIFE, GUARD_GAP, GUARD_LIFE, prepareGuard,
-} from './draw-guard.js';
-import { AFTER, drawAltar, drawHands, drawMist, drawProjectile, drawStrikes, drawThreads, drawZones, eachZone, hazardImages, trackHands, zonePath } from './draw-hazards.js';
-import { drawMinion } from './draw-minions.js';
-import { LOOKS, makeBlade, playerFigure, playerGradients } from './draw-player.js';
+} from './guard.js';
+import { AFTER, drawAltar, drawHands, drawMist, drawProjectile, drawStrikes, drawThreads, drawZones, eachZone, hazardImages, trackHands, zonePath } from './hazards.js';
+import { drawMinion } from './minions.js';
+import { LOOKS, makeBlade, playerFigure, playerGradients } from './player.js';
 import {
   activeBuffs, auraBlades, autoLife, drawAct, drawBlink, drawBuffsBack, drawBuffsFront, drawEmblem, drawFeathers, drawFields, drawSkill, drawSwords,
   floorSigil, hasEmblem, EMBLEM_LIFE, prepareSkills,
-} from './draw-skills.js';
-import { drawAir, GROUND, LAYERS, paintVignette } from './draw-stage.js';
-import { drawSouls, soulSkull, takenSouls, trackSouls } from './draw-souls.js';
-import { asOne, drawReaper, drawReturn, drawVeil, reaperTime, rising, shroud } from './draw-reaper.js';
+} from './skills.js';
+import { drawAir, GROUND, LAYERS, paintVignette } from './stage.js';
+import { drawSouls, soulSkull, takenSouls, trackSouls } from './souls.js';
+import { asOne, drawReaper, drawReturn, drawVeil, reaperTime, rising, shroud } from './reaper.js';
 
 /** 보이는 폭의 기본값. 캔버스의 비율이 다르면 높이는 그대로 두고 폭만 바꾼다. */
 const VIEW_W = 1366;

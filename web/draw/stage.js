@@ -1,5 +1,5 @@
 // 전투 화면의 배경: 핏빛 월식 아래 무너진 성당. 피해야 할 것보다 어둡고 흐리게 그린다.
-import { clamp, FLOOR, hash, makeCanvas, mix, TAU, VIEW_H } from './draw-kit.js';
+import { clamp, FLOOR, hash, makeCanvas, mix, TAU, VIEW_H } from './kit.js';
 
 const MOON = { u: 0.39, y: 205, r: 40 }; // 맨 뒤 그림 안의 자리
 const RIM = '150,156,214'; // 달빛이 닿는 가장자리

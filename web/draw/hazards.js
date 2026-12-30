@@ -1,8 +1,8 @@
 // 피해야 할 것과 제단: 천장의 손과 붉은 실, 독 안개, 공격 범위, 투사체.
 // 범위와 색, 시점은 판정을 알리는 표시이므로 꾸밈이 이를 가리지 않게 한다.
-import { clamp, easeOut, FLOOR, hash, makeCanvas, mix, sy, TAU } from './draw-kit.js';
-import { drawAttack, drawBones } from './draw-attacks.js';
-import { sprite as skillSprite } from './draw-skills.js';
+import { clamp, easeOut, FLOOR, hash, makeCanvas, mix, sy, TAU } from './kit.js';
+import { drawAttack, drawBones } from './attacks.js';
+import { sprite as skillSprite } from './skills.js';
 
 const WAVES = {
   green: { edge: '#5dffa0', fill: '#1f9c5c', bone: '#c9ffdc', dark: '#2f8a5e', deep: '#0d3324' },

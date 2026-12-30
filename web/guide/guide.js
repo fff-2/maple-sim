@@ -49,9 +49,9 @@ export async function openGuide(make) {
   let Sim;
   let Renderer;
   try {
-    const wasm = await import('./pkg/wasm_viewer.js');
+    const wasm = await import('../pkg/wasm_viewer.js');
     await wasm.default();
-    ({ Renderer } = await import('./renderer.js'));
+    ({ Renderer } = await import('../draw/renderer.js'));
     Sim = wasm.Sim;
     start(Sim, Renderer, make);
   } catch (e) {

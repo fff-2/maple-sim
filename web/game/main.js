@@ -57,14 +57,14 @@ async function load() {
   // 빌드 결과가 없을 때도 화면에 이유를 보여주려고 동적으로 불러온다.
   let wasm;
   try {
-    wasm = await import('./pkg/wasm_viewer.js');
+    wasm = await import('../pkg/wasm_viewer.js');
     await wasm.default();
   } catch (e) {
     fatal('시뮬레이터(WASM)를 불러오지 못했습니다. scripts/build_web.sh를 실행했는지 확인하세요.', e);
     return;
   }
   try {
-    const { Renderer } = await import('./renderer.js');
+    const { Renderer } = await import('../draw/renderer.js');
     start(wasm.Sim, Renderer);
   } catch (e) {
     fatal('화면을 준비하지 못했습니다.', e);

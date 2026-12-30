@@ -1,6 +1,6 @@
 // 보스 도감. 시뮬레이터에 패턴 하나만 쓰는 보스를 만들어 되풀이해 보여준다. 내용과 장면은 patterns-data.js에 있다.
 import { $, element, factList, listGroup, openGuide, statList } from './guide.js';
-import { motes } from './motes.js';
+import { motes } from '../draw/motes.js';
 import { describe, GROUPS, newIn, PATTERNS, phasesOf, sec } from './patterns-data.js';
 
 const hashOf = (entry) => entry.id;

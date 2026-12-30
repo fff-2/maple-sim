@@ -2,8 +2,8 @@
 // 마우스를 올리거나, 멈춘 동안 Tab으로 고르거나 손가락으로 누르면 나온다. 닫혀 있을 때는 아무 일도 하지 않는다.
 
 import { keyLabel } from './input.js';
-import { cooldownOf, factsOf } from './skill-facts.js';
-import { SKILL_TEXT, textOf } from './skill-text.js';
+import { cooldownOf, factsOf } from '../guide/skill-facts.js';
+import { SKILL_TEXT, textOf } from '../guide/skill-text.js';
 
 const FIGHT_DELAY_MS = 350;
 const PAUSED_DELAY_MS = 120;

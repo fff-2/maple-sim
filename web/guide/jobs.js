@@ -1,10 +1,10 @@
 // 직업 도감. 스킬 하나만 쓰는 장면을 시뮬레이터로 되풀이해 보여준다.
 // 장면과 소개 글은 jobs-data.js, 스킬 설명은 skill-text.js, 수치는 skill-facts.js에 있다.
-import { iconOf, isClosed, layoutFor } from './classes.js';
+import { iconOf, isClosed, layoutFor } from '../game/classes.js';
 import { $, element, factList, listGroup, openGuide, statList } from './guide.js';
-import { keyLabel } from './input.js';
+import { keyLabel } from '../game/input.js';
 import { JOBS } from './jobs-data.js';
-import { motes } from './motes.js';
+import { motes } from '../draw/motes.js';
 import { cooldownOf, factsOf, seconds } from './skill-facts.js';
 import { textOf } from './skill-text.js';
 

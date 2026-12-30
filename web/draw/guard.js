@@ -1,8 +1,8 @@
 // 무적기: 빛의 방패가 몸을 감싸고, 공격을 막으면 막은 쪽에 문장이 펼쳐지며 GUARD가 뜬다.
 // 부활 무적: 반투명한 넋이 은빛 막에 싸이고, 공격은 몸을 그대로 지나가며 MISS가 뜬다.
-import { clamp, easeOut, FLOOR, hash, makeCanvas, mix, TAU } from './draw-kit.js';
-import { playerFigure } from './draw-player.js';
-import { floorSigil, PALETTES, shards, sprite, stamp } from './draw-skills.js';
+import { clamp, easeOut, FLOOR, hash, makeCanvas, mix, TAU } from './kit.js';
+import { playerFigure } from './player.js';
+import { floorSigil, PALETTES, shards, sprite, stamp } from './skills.js';
 
 /** GUARD 표시가 떠 있는 프레임과, 이어지는 공격을 하나로 보는 간격 */
 export const GUARD_LIFE = 46;

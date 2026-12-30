@@ -1,5 +1,5 @@
 // 도감 첫 화면의 그림 위로 천천히 떠오르는 불티.
-import { hash, TAU } from './draw-kit.js';
+import { hash, TAU } from './kit.js';
 
 const COUNT = 34;
 

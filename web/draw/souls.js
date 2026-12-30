@@ -1,8 +1,8 @@
 // 영혼베기에 베일 빨간 해골: 위쪽 표시에서 빠져나와 낫이 지나갈 자리로 내려오고, 베이면 재가 되고 빛줄기가 낫의 눈으로 빨려 든다.
 // 실과 헷갈리는 붉은 끈, 투사체와 헷갈리는 해골 모양의 넋, 영혼 조각과 헷갈리는 떨어지는 파편은 쓰지 않는다.
-import { clamp, easeOut, hash, makeCanvas, mix, smooth, sy, TAU } from './draw-kit.js';
-import { END, GATHER, poseAt, put } from './draw-reaper.js';
-import { shards } from './draw-skills.js';
+import { clamp, easeOut, hash, makeCanvas, mix, smooth, sy, TAU } from './kit.js';
+import { END, GATHER, poseAt, put } from './reaper.js';
+import { shards } from './skills.js';
 
 const W = 160;
 const H = 190;

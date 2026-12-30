@@ -1,6 +1,6 @@
 // 진 힐라의 몸과 낫. 발이 원점이고 오른쪽을 보며, 키는 관까지 약 230이다.
-import { clamp, elbow, mix, rad, ribbon, smooth, still, taper, TAU } from './draw-kit.js';
-import { cloak, greatScythe, hood } from './draw-reaper.js';
+import { clamp, elbow, mix, rad, ribbon, smooth, still, taper, TAU } from './kit.js';
+import { cloak, greatScythe, hood } from './reaper.js';
 
 /** 평소에 드는 낫의 크기. 영혼베기 때는 같은 낫이 커진다 */
 const SCYTHE_SCALE = 0.55;

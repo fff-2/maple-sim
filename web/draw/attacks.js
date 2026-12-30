@@ -1,7 +1,7 @@
-// 적의 공격. 범위를 알리는 상자는 draw-hazards.js가 그리고, 여기서는 그 안을 채우는 공격 자체를 그린다.
+// 적의 공격. 범위를 알리는 상자는 hazards.js가 그리고, 여기서는 그 안을 채우는 공격 자체를 그린다.
 // 모든 그림은 판정 범위의 크기에 맞춰 늘이므로, 보이는 만큼만 아프다.
-import { clamp, easeOut, FLOOR, hash, mix, ribbon, sy, TAU } from './draw-kit.js';
-import { floorSigil, PALETTES, shards, sprite, stamp } from './draw-skills.js';
+import { clamp, easeOut, FLOOR, hash, mix, ribbon, sy, TAU } from './kit.js';
+import { floorSigil, PALETTES, shards, sprite, stamp } from './skills.js';
 
 /** 베기 그림을 타원 궤도에 얹는다. 밝은 결은 한 번 더 겹쳐 빛나게 한다. */
 function orbit({ ctx }, color, cx, cy, rx, ry, rot, alpha, { flip = 1, shine = 0.5 } = {}) {
@@ -136,7 +136,7 @@ const ATTACKS = {
   spinning_slash(r, o) {
     const { t, a, L, H, color } = o;
     const g = easeOut(clamp((t + 3) / 5));
-    // 낫날을 뒤따라 도는 칼바람. draw-boss.js의 spinTurn과 같은 각도다
+    // 낫날을 뒤따라 도는 칼바람. boss.js의 spinTurn과 같은 각도다
     const blade = ((160 + t * 30) * Math.PI) / 180;
     for (const [k, [y, w, h]] of [[0.24, 1, 0.21], [0.62, 0.97, 0.3]].entries()) {
       const turn = blade - 1.4 - k * 0.15;

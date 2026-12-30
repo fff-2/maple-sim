@@ -1,8 +1,8 @@
 // 소환수: 탐욕의 잔영, 그리고 무덤에서 되살아난 스우와 데미안.
-import { clamp, easeOut, FLOOR, hash, mix, smooth, sy, TAU } from './draw-kit.js';
-import { asOne } from './draw-reaper.js';
-import { sprite } from './draw-skills.js';
-import { emerged, GRAVE_END, graveBack, graveFront, RISEN, SINK } from './draw-grave.js';
+import { clamp, easeOut, FLOOR, hash, mix, smooth, sy, TAU } from './kit.js';
+import { asOne } from './reaper.js';
+import { sprite } from './skills.js';
+import { emerged, GRAVE_END, graveBack, graveFront, RISEN, SINK } from './grave.js';
 
 /** 강하: 예고 동안 떠 있는 높이와, 떨어지기 시작하는 때(판정까지 남은 프레임) */
 const DIVE_HIGH = 350;

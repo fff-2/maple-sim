@@ -6,12 +6,12 @@ cd "$(dirname "$0")/.."
 site=$1
 version=$2
 mkdir "$site"
-cp -r web/*.html web/*.js web/*.css web/pkg web/ai web/art "$site/"
+cp -r web/*.html web/{game,draw,guide,css,pkg,ai,art} "$site/"
 rm -f "$site/pkg/.gitignore"
 stamp() { # stamp <확장자들> <파일>...
   local kinds=$1
   shift
-  sed -i -E "s#(['\"])((\./)?[A-Za-z0-9_/-]+\.($kinds))\1#\1\2?v=$version\1#g" "$@"
+  sed -i -E "s#(['\"])((\.{1,2}/)?[A-Za-z0-9_/-]+\.($kinds))\1#\1\2?v=$version\1#g" "$@"
 }
-stamp 'js|css|bin|webp' "$site"/*.html "$site"/*.js
+stamp 'js|css|bin|webp' "$site"/*.html "$site"/{game,draw,guide}/*.js
 stamp 'wasm' "$site"/pkg/*.js # 이 안의 .js 이름은 주소가 아니라 WASM이 찾는 모듈 이름이다

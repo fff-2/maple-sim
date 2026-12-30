@@ -390,7 +390,7 @@ async function skillKeys() {
   // 저장된 키가 새로 생긴 스킬의 기본 키와 겹쳐도 저장된 키가 남는다
   await page.evaluate(() => localStorage.setItem('boss-sim.keys.2', JSON.stringify({ divide: 'KeyG', jump: 'Space' })));
   const bound = await page.evaluate(async () => {
-    const { Input } = await import('./input.js');
+    const { Input } = await import('./game/input.js');
     const input = new Input(() => {});
     input.setClass(classDef, {});
     return input.keys;
@@ -779,7 +779,7 @@ async function watchAi() {
   // 화면의 횟수는 실제로 나간 공격과 같다
   await fresh();
   const [cast, shown] = await page.evaluate(async () => {
-    const { ActionHistory } = await import('./history.js');
+    const { ActionHistory } = await import('./game/history.js');
     const { sim, state } = __viewer;
     const log = new ActionHistory(document.createElement('ol'), JSON.parse(sim.actions_json()), JSON.parse(sim.class_json()).skills);
     let [cast, shown, row, times] = [0, 0, null, 0];

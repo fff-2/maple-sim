@@ -1,7 +1,7 @@
 // 묶이는 연출. 실에 맞으면 핏빛 실에 꼭두각시처럼 매달리고, 속박에 맞으면 원혼의 사슬이 땅에서 튀어나와 붙잡는다.
-import { boneHand } from './draw-grave.js';
-import { clamp, easeOut, FLOOR, hash, makeCanvas, mix, ribbon, sy, TAU } from './draw-kit.js';
-import { floorSigil, PALETTES, shards, sprite, stamp } from './draw-skills.js';
+import { boneHand } from './grave.js';
+import { clamp, easeOut, FLOOR, hash, makeCanvas, mix, ribbon, sy, TAU } from './kit.js';
+import { floorSigil, PALETTES, shards, sprite, stamp } from './skills.js';
 
 const chains = new Map();
 const CHAIN_LEN = 512;

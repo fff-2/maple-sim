@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>메이플 보스 시뮬레이터</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
   <svg width="0" height="0" aria-hidden="true" style="position:absolute">
@@ -173,6 +173,6 @@
       showFatal('파일을 직접 열면 동작하지 않습니다.\npython3 scripts/serve_web.py 를 실행한 뒤 표시되는 주소로 접속하세요.');
     }
   </script>
-  <script type="module" src="main.js" onerror="showFatal('main.js를 불러오지 못했습니다.')"></script>
+  <script type="module" src="game/main.js" onerror="showFatal('main.js를 불러오지 못했습니다.')"></script>
 </body>
 </html>
