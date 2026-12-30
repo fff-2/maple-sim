@@ -26,6 +26,8 @@ const CUT_KEY = 'cooldown-cut';
 const CUT_PRESETS = [[0, 0], [5, 2], [6, 5]];
 const DEFAULT_CUT = [6, 5];
 const FACING_KEY = 'facing';
+/** 휴대전화를 눕히고 작은 칸이 없을 때 바닥선 아래에 두는 높이(px). AI에게 맡기는 버튼이나 HP가 놓인다. */
+const UNDER = 52;
 const MODE_NAMES = { manual: '직접 플레이', ai: '학습된 AI', bot: '규칙 기반 봇' };
 /** 학습된 AI의 신경망 가중치 */
 const AI_FILE = './ai/basic.bin';
@@ -171,6 +173,7 @@ function start(Sim, Renderer) {
     input.setClass(classDef, Object.fromEntries(data.actions.map((a) => [a.key, a.id])));
     view = { id: classDef.id, data, renderer: new Renderer($('game'), data), hud: new Hud(data, input, state.touch, canPress) };
     view.renderer.skullRow = $('skulls');
+    makeRoom();
     keyEditor.show();
     $('cut-setting').hidden = !classDef.skills.some((s) => s.cooldown > 0 && !s.no_cooldown_cut);
   }
@@ -180,6 +183,7 @@ function start(Sim, Renderer) {
     state.touch = on;
     document.body.classList.toggle('touch', on);
     (on ? document.body : $('frame')).append($('result'), $('settings'));
+    (on ? document.body : $('frame')).prepend($('game'), $('danger')); // 손가락 조작에서는 전투가 화면을 채우고 버튼이 그 위에 놓인다
     $('fullscreen').hidden = !on || !document.fullscreenEnabled;
     input.clear();
     tip.close();
@@ -196,11 +200,28 @@ function start(Sim, Renderer) {
     const { classList } = document.body;
     if (classList.contains('turned') !== turned) input.clear();
     classList.toggle('turned', turned);
-    const side = state.touch && w / h >= 1.5;
+    const side = state.touch && w / h >= 1.2;
     if (classList.contains('side') !== side) {
       classList.toggle('side', side);
       view?.hud.turnPage?.(0); // 한 쪽에 보이는 칸 수가 다르다
     }
+    makeRoom();
+    dirty = true;
+  }
+
+  /** 전투 위에 얹힌 버튼의 자리를 재서, 캐릭터와 바닥이 버튼에 가리지 않게 그리도록 넘긴다. */
+  function makeRoom() {
+    if (!view) return;
+    const { body } = document;
+    const box = (query) => {
+      const el = document.querySelector(query);
+      return el?.offsetWidth ? { left: el.offsetLeft, right: el.offsetLeft + el.offsetWidth, top: el.offsetTop } : null;
+    };
+    const [pad, buttons, slots] = [box('.pad'), box('.actions-pad'), box('.slots')];
+    const height = body.clientHeight;
+    view.renderer.room = !state.touch ? null : body.classList.contains('side')
+      ? { left: pad ? pad.right + 12 : 0, right: buttons ? body.clientWidth - buttons.left + 12 : 0, top: 0, bottom: slots ? height - slots.top + 4 : UNDER }
+      : { left: 0, right: 0, top: $('frame').offsetTop, bottom: height - box('.vitals').top + 8 };
     dirty = true;
   }
 
@@ -391,6 +412,7 @@ function start(Sim, Renderer) {
     input.clear();
     document.body.classList.toggle('watching', mode !== 'manual');
     syncTools();
+    makeRoom();
     view?.hud.history.clear();
     for (const id of Object.keys(MODE_NAMES)) $(`mode-${id}`).setAttribute('aria-pressed', id === mode);
     syncHandover();
@@ -460,6 +482,9 @@ function start(Sim, Renderer) {
     syncInput();
     view.hud.reset(state.snap, sim.full_cooldowns());
     win.sync(!isOver());
+    $('level').textContent = LEVELS.find(([value]) => value === extreme)[1];
+    $('level').classList.toggle('extreme', extreme);
+    $('battle-mult').textContent = `${Number(sim.damage_mult().toFixed(2))}배`;
   }
 
   /** 설정을 바꾸면 전투를 처음부터 다시 준비한다. */
@@ -667,7 +692,7 @@ function start(Sim, Renderer) {
   setCut(...(Array.isArray(savedCut) ? savedCut : DEFAULT_CUT));
   setMult(Number(saved(MULT_KEY) ?? 1));
 
-  window.__viewer = { sim, state, input, step, reset };
+  window.__viewer = { sim, state, input, step, reset, get renderer() { return view.renderer; } };
   openSettings();
   requestAnimationFrame(frame);
 }

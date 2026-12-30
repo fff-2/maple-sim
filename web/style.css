@@ -140,6 +140,10 @@ body:not(.touch) .glyph[data-key]::after { content: attr(data-key); color: var(-
 }
 .boss-title { display: flex; align-items: baseline; gap: 10px; line-height: 24px; }
 #boss-name { font-size: 18px; letter-spacing: .04em; }
+/* 보스 이름 앞의 난이도 */
+#level { flex: none; align-self: center; padding: 0 6px; border-radius: 3px; background: #ffffff1f; color: #d8cfe6; font-size: 12px; font-weight: 700; line-height: 18px; }
+#level.extreme { background: #c22a46; color: #fff; }
+#battle-mult { flex: none; color: #d8cfe6; font-size: 13px; font-weight: 700; }
 #boss-state { color: var(--dim); font-size: 13px; }
 .boss-hp { margin-left: auto; font-size: 16px; font-weight: 700; }
 .win { margin-left: auto; white-space: nowrap; color: var(--dim); font-size: 13px; pointer-events: auto; }
@@ -483,7 +487,7 @@ details > * + * { margin-top: 10px !important; }
 }
 
 /* ── 손가락 조작 ──
-   엄지가 캐릭터를 가리지 않게 버튼은 전투 화면 밖에 둔다. 전투 화면은 남은 자리의 비율에 맞춰 폭이 바뀐다. */
+   전투가 화면을 가득 채우고 표시와 버튼은 그 위에 놓인다. 버튼이 캐릭터와 바닥을 가리지 않게 카메라가 비켜 준다 (renderer.js의 room). */
 .pad, .actions-pad, .turn { display: none; }
 .touch .glyph::before { width: 20px; height: 20px; }
 
@@ -504,8 +508,10 @@ details > * + * { margin-top: 10px !important; }
   overscroll-behavior: none;
   gap: 6px;
   padding: max(4px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
-  /* 세로 화면과 태블릿: 전투를 위에 붙이고 버튼을 아래에. 전투 화면의 비율은 900:768보다 좁아지지 않는다 */
-  grid-template: "modes commands" auto "stage stage" minmax(0, calc((var(--width) - 16px) * .853)) "vitals vitals" 44px "bottom bottom" auto "pad actions" 1fr / auto auto;
+  position: relative;
+  isolation: isolate;
+  /* 세로 화면과 태블릿: 버튼을 바닥 아래의 땅에. 표시가 놓이는 자리는 바닥선까지다 (보이는 폭 780, 바닥선 690) */
+  grid-template: "modes commands" auto "stage stage" minmax(0, calc(var(--width) * .885 + 14px)) "vitals vitals" 44px "bottom bottom" auto "pad actions" 1fr / auto auto;
   justify-content: stretch;
 }
 /* 시계 방향으로 90도 돌린 상태. 노치 여백도 함께 돈다 */
@@ -533,16 +539,18 @@ details > * + * { margin-top: 10px !important; }
 .touch .commands .glyph { width: 44px; height: 44px; padding: 0; }
 .touch .stage { grid-area: stage; }
 .touch .frame {
-  /* 비율은 900:768 ~ 1792:768 (renderer.js) */
-  width: min(100cqw, 233.3cqh);
-  height: min(100cqh, 85.3cqw);
-  border-radius: 6px;
+  width: 100%;
+  height: 100%;
+  background: none;
   --top: 88px;
 }
 
 .touch .boss-hud { top: 6px; width: calc(100% - 20px); }
 .touch .boss-title { line-height: 18px; }
 .touch #boss-name { font-size: 14px; }
+.touch .boss-title { gap: 6px; }
+.touch #battle-mult { font-size: 12px; }
+.touch #level { padding: 0 5px; font-size: 11px; line-height: 15px; }
 .touch #boss-state { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; }
 .touch :is(#boss-name, .boss-hp) { flex: none; }
 .touch :is(.boss-hp, .win b) { font-size: 14px; }
@@ -567,12 +575,17 @@ details > * + * { margin-top: 10px !important; }
 .touch #cast { top: auto; bottom: 3px; font-size: 12px; }
 .touch.side.watching #cast { top: 76px; bottom: auto; }
 .touch #paused-badge { --band: 60px; font-size: 20px; }
+.touch #debug-panel[hidden] ~ #paused-badge { background: linear-gradient(90deg, #08050f00, #08050fe6 30% 70%, #08050f00) center / 100% var(--band) no-repeat; }
+.touch:has(#debug-panel[hidden] ~ #paused-badge:not([hidden])) #game { opacity: .55; }
 .touch.watching #paused-badge { --band: 44px; }
 .touch:not(.watching):has(#buffs span:nth-child(3)) #paused-badge { padding-left: 124px; }
 .touch #notice { padding: 5px 12px; font-size: 13px; width: max-content; max-width: 88%; white-space: normal; word-break: keep-all; text-align: center; }
 /* 전투 화면 바로 아래, HP의 오른쪽 */
 .touch .frame { overflow: visible; }
-.touch #game { border-radius: inherit; }
+.touch :is(#game, #danger) { position: absolute; inset: 0; z-index: -1; }
+.touch .frame::before { content: none; }
+.touch::after { content: ''; position: absolute; inset: 0 0 auto; z-index: -1; height: 120px; background: linear-gradient(#08050fd9, #08050f99 60%, #08050f00); pointer-events: none; }
+.touch:not(.side)::after { height: 160px; }
 .touch #handover { right: 0; bottom: auto; top: calc(100% + 6px); height: 44px; padding: 0 14px; font-size: 13px; }
 
 .touch .vitals { grid-area: vitals; align-self: center; width: min(50%, 360px); min-width: 0; padding: 0; gap: 2px; }
@@ -609,8 +622,8 @@ details > * + * { margin-top: 10px !important; }
   width: var(--pad);
   height: var(--pad);
   border-radius: 50%;
-  background: var(--field);
-  box-shadow: inset 0 0 0 1px var(--hair);
+  background: #1d173080;
+  box-shadow: inset 0 0 0 1px #ffffff2e;
   touch-action: none;
 }
 /* 엄지가 원을 조금 벗어나도 받는다. 방향은 그대로 원의 가운데에서 잰다 */
@@ -629,8 +642,8 @@ details > * + * { margin-top: 10px !important; }
 .touch .actions-pad { touch-action: none; grid-area: actions; justify-self: end; align-self: end; display: block; position: relative; width: var(--box); height: var(--box); }
 .actions-pad .slot { border-radius: 50%; position: absolute; width: calc(var(--box) * .385); height: calc(var(--box) * .385); translate: -50% -50%; }
 .actions-pad .slot:is(.usable, .casting) .name { color: var(--ink); }
-.actions-pad .face { border-radius: 50%; background: #1d1730 !important; box-shadow: inset 0 0 0 1px var(--hair); }
-.actions-pad .slot.usable .face { background: #2e2544 !important; }
+.actions-pad .face { border-radius: 50%; background: #1d1730b8 !important; box-shadow: inset 0 0 0 1px #ffffff2e; }
+.actions-pad .slot.usable .face { background: #2e2544b8 !important; }
 .actions-pad .slot:is(:active, .held) .face { background: #5a4a7c !important; }
 .actions-pad .slot .name { padding-bottom: 19%; font-size: 13px; }
 .actions-pad .icon { width: 38%; height: 38%; margin: -34% 0 0; }
@@ -642,7 +655,7 @@ details > * + * { margin-top: 10px !important; }
 .actions-pad .slot:nth-child(5) { left: -10.5%; top: 18%; }
 .touch.side .actions-pad .slot:nth-child(5) { left: 19.25%; top: -5.25%; }
 .actions-pad .slot:nth-child(1) .name { font-size: 14px; font-weight: 700; padding-bottom: 24%; }
-.actions-pad .slot:nth-child(1):is(.usable, .casting) .face { background: #4a3b6e !important; }
+.actions-pad .slot:nth-child(1):is(.usable, .casting) .face { background: #4a3b6ec4 !important; }
 .actions-pad .slot:nth-child(1):is(:active, .held) .face { background: #6d5b95 !important; }
 
 /* 제단은 잠깐만 나타나므로 눈에 띄게 한다 */
@@ -660,7 +673,7 @@ details > * + * { margin-top: 10px !important; }
 .touch.watching .pad, .touch.watching .actions-pad, .touch.watching .slots { display: none; }
 
 /* 세로 화면으로 관전하면 전투를 가운데로 내리고, 전투 아래에 자리가 있으면 효과를 그리로 옮긴다 */
-.touch.watching:not(.side) { grid-template: "modes commands" auto ". ." 1fr "stage stage" minmax(0, calc((var(--width) - 16px) * .853)) "vitals vitals" 44px ". ." 2fr / auto auto; }
+.touch.watching:not(.side) { grid-template: "modes commands" auto ". ." 1fr "stage stage" minmax(0, calc(var(--width) * .885 + 14px)) "vitals vitals" 44px ". ." 2fr / auto auto; }
 @container (max-aspect-ratio: 6 / 5) {
   .touch.watching:not(.side) .buffs { left: 0; top: calc(100% + 68px); width: 100%; grid-template-columns: 1fr 1fr; gap: 0 20px; font-size: 13px; line-height: 24px; }
   .touch.watching:not(.side) .buffs span { padding: 0; background: none; }
@@ -688,7 +701,7 @@ details > * + * { margin-top: 10px !important; }
 
 /* 휴대전화를 눕혔을 때: 버튼을 양옆에 */
 .touch.side {
-  /* 전투 화면을 높이의 1.28배(보이는 폭 약 980)로 두고 남는 폭을 버튼에 쓴다 */
+  /* 가운데에 높이의 1.28배를 남기고 남는 폭을 버튼에 쓴다 */
   --spare: calc(var(--width) - var(--sides) - 12px - (var(--height) - 12px) * 1.28);
   --pad: clamp(132px, var(--spare) * .44, 180px);
   --box: clamp(176px, var(--spare) * .56, 220px);
@@ -706,6 +719,7 @@ details > * + * { margin-top: 10px !important; }
 @container (max-width: 270px) {
   .touch .scythe span { display: none; }
   .touch .scythe b { font-size: 14px; }
+  .touch #boss-name { display: none; }
 }
 .touch.side.watching #modes { flex-direction: column; }
 /* HP는 방향 패드 위의 빈자리에. 관전할 때는 패드가 없으므로 전투 화면의 바닥 아래에 겹쳐 둔다 */

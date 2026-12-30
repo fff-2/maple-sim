@@ -807,6 +807,31 @@ async function watchAi() {
 }
 
 /** 손가락 조작: 크기마다 배치를 보고, 여러 손가락으로 움직이며 때려 본다. */
+/** 맵의 왼쪽 끝, 가운데, 오른쪽 끝에 선 캐릭터를 가리는 버튼과 표시. 페이지에 `hides`로 넣는다. */
+const HIDES = `window.hides = () => {
+  const { renderer: r, state } = __viewer;
+  const at = (e) => { let [x, y] = [0, 0]; for (let p = e; p; p = p.offsetParent) [x, y] = [x + p.offsetLeft, y + p.offsetTop]; return [x, y, x + e.offsetWidth, y + e.offsetHeight]; };
+  const things = [...document.querySelectorAll('.pad, .actions-pad .slot, .slots .slot, .vitals, #handover')].filter((e) => e.offsetWidth && !e.classList.contains('away'));
+  const px = r.canvas.width / r.canvas.clientWidth;
+  const out = [];
+  for (const x of [21, 896, 1771]) {
+    r.moveCamera({ ...state.snap.player, x, y: 0 }, null);
+    const [left, right] = [x - 21, x + 21].map((v) => (r.ox + (v - r.cam.x) * r.k) / px);
+    const [top, bottom] = [690 - 80, 690].map((v) => (r.oy + v * r.k) / px);
+    if (left < 0 || right > r.canvas.clientWidth || top < 0 || bottom > r.canvas.clientHeight) out.push(x + ' 화면 밖');
+    for (const e of things) {
+      const [a, b, c, d] = at(e);
+      const round = e.closest('.pad, .actions-pad'); // 둥근 버튼은 모서리가 비어 있다
+      const cx = (a + c) / 2, cy = (b + d) / 2;
+      const hit = round ? Math.hypot(Math.max(left - cx, 0, cx - right), Math.max(top - cy, 0, cy - bottom)) < (c - a) / 2 - 1
+        : left < c - 1 && right > a + 1 && top < d - 1 && bottom > b + 1;
+      if (hit) out.push(x + ' ' + (e.dataset.id ?? e.id ?? '') + e.className);
+    }
+  }
+  r.moveCamera(state.snap.player, null);
+  return out;
+};`;
+
 async function mobile() {
   const sizes = { 가로: [844, 390], '가로 (주소창)': [780, 330], '작은 가로': [667, 375], 세로: [390, 844], '세로 (주소창)': [360, 640], 태블릿: [1024, 768] };
   for (const [name, [width, height]] of Object.entries(sizes)) {
@@ -814,6 +839,7 @@ async function mobile() {
     const phone = await context.newPage();
     phone.on('pageerror', (e) => errors.push(e.message));
     phone.on('console', (m) => ['error', 'warning'].includes(m.type()) && errors.push(m.text()));
+    await phone.addInitScript(HIDES);
     await phone.goto(`${url}?seed=7`);
     await phone.waitForFunction('window.__viewer');
     const inside = (selector) => phone.evaluate((s) => {
@@ -829,15 +855,14 @@ async function mobile() {
       const layout = await phone.evaluate(() => {
         const box = (e) => e.getBoundingClientRect();
         const game = box(document.getElementById('game'));
-        const controls = [...document.querySelectorAll('.pad, .actions-pad .slot, .slots .slot')].map(box);
-        const covers = controls.some((r) => r.left < game.right - 1 && r.right > game.left + 1 && r.top < game.bottom - 1 && r.bottom > game.top + 1);
+        const fills = game.width === innerWidth && game.height === innerHeight;
+        const covers = hides();
         const main = [...document.querySelectorAll('.actions-pad .slot')].map((e) => box(e).width);
         const small = [...document.querySelectorAll('.slots .slot')].map((e) => box(e).width).filter((w) => w);
-        return { covers, smallest: Math.min(...main), small: Math.min(60, ...small), width: game.width, height: game.height };
+        return { fills, covers, smallest: Math.min(...main), small: Math.min(60, ...small), width: game.width, height: game.height };
       });
       const fits = await inside('.pad, .slot, .bar, #game, #modes button, .commands button');
-      const ratio = layout.width / layout.height;
-      check(`${name} ${job}: 버튼이 화면 안에 있고 전투를 가리지 않는다`, fits && !layout.covers && layout.smallest >= 64 && layout.small >= 50 && ratio > 1.16 && ratio < 2.34, layout);
+      check(`${name} ${job}: 전투가 화면을 채우고 버튼이 캐릭터를 가리지 않는다`, fits && layout.fills && !layout.covers.length && layout.smallest >= 64 && layout.small >= 50, layout);
       if (shots) await phone.screenshot({ path: join(shots, `mobile_${width}x${height}_${job}.png`) });
       if (job === 'adele') {
         const seen = new Set();
@@ -900,18 +925,14 @@ async function turning(phone, context, name, inside) {
   const { width, height } = phone.viewportSize();
   const look = () => phone.evaluate(() => {
     const game = document.getElementById('game');
-    const box = (e) => e.getBoundingClientRect();
-    const g = box(game);
-    const covers = [...document.querySelectorAll('.pad, .actions-pad .slot, .slots .slot')].map(box)
-      .some((r) => r.left < g.right - 1 && r.right > g.left + 1 && r.top < g.bottom - 1 && r.bottom > g.top + 1);
     const { classList: c, clientWidth: w, clientHeight: h } = document.body;
-    return { turned: c.contains('turned'), wide: w > h, covers, game: [game.clientWidth, game.clientHeight] };
+    return { turned: c.contains('turned'), wide: w > h, covers: hides(), fills: game.clientWidth === w && game.clientHeight === h };
   });
   const parts = '.pad, .slot, .bar, #game, #modes button, .commands button';
   await phone.tap('.commands .turn');
   await wait(80);
   let now = await look();
-  check(`${name}: 회전하면 가로와 세로가 바뀐다`, now.turned && now.wide === (width < height) && !now.covers && await inside(parts), now);
+  check(`${name}: 회전하면 가로와 세로가 바뀐다`, now.turned && now.wide === (width < height) && now.fills && !now.covers.length && await inside(parts), now);
   if (shots) await phone.screenshot({ path: join(shots, `mobile_${width}x${height}_turned.png`) });
   await phone.tap('#open-settings');
   check(`${name}: 회전한 채 설정이 다 보인다`, await inside('#settings .card, #start, #settings .turn'));

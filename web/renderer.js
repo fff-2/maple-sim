@@ -15,7 +15,7 @@ import {
   activeBuffs, auraBlades, autoLife, drawAct, drawBlink, drawBuffsBack, drawBuffsFront, drawEmblem, drawFeathers, drawFields, drawSkill, drawSwords,
   floorSigil, hasEmblem, EMBLEM_LIFE, prepareSkills,
 } from './draw-skills.js';
-import { drawAir, LAYERS, paintVignette } from './draw-stage.js';
+import { drawAir, GROUND, LAYERS, paintVignette } from './draw-stage.js';
 import { drawSouls, soulSkull, takenSouls, trackSouls } from './draw-souls.js';
 import { asOne, drawReaper, drawReturn, drawVeil, reaperTime, rising, shroud } from './draw-reaper.js';
 
@@ -23,6 +23,10 @@ import { asOne, drawReaper, drawReturn, drawVeil, reaperTime, rising, shroud } f
 const VIEW_W = 1366;
 /** 이보다 좁으면 공격과 실이 화면 밖에서 온다 */
 const MIN_VIEW_W = 900;
+/** 버튼이 전투 위에 얹힌 화면에서 바닥 위로 적어도 보이는 높이 */
+const SKY = 540;
+/** 그때 보이는 폭의 최솟값: 버튼이 양옆에 있을 때와 아래에 있을 때 */
+const ROOM_VIEW_W = { side: 1100, below: 780 };
 /** 손가락으로 쓰는 기기는 화소가 촘촘해 그대로 그리면 느리다 */
 const TOUCH_PIXEL_RATIO = 2;
 const FONT = `Pretendard, "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif`;
@@ -73,6 +77,11 @@ export class Renderer {
     this.look = LOOKS[this.cls.id] ?? LOOKS.basic;
     this.arenaW = this.boss.arena_width;
     this.viewW = VIEW_W;
+    /** 전투 위에 얹힌 버튼이 차지한 폭과 높이(CSS px). 없으면 null */
+    this.room = null;
+    /** 위쪽에서 잘려 보이지 않는 높이, 카메라가 맵 밖으로 나갈 수 있는 거리 [왼쪽, 오른쪽] */
+    this.crop = 0;
+    this.beyond = [0, 0];
     this.cam = { x: 0, y: 0 };
     // 데미지 종류 → 그 데미지를 내는 스킬 id (그림을 고르는 데 쓴다)
     this.srcSkill = this.sources.map(
@@ -151,11 +160,19 @@ export class Renderer {
   get takenSouls() { return takenSouls(this); }
   get left() { return this.cam.x; }
   get right() { return this.cam.x + this.viewW; }
+  /** 화면 맨 위의 월드 y */
+  get top() { return this.crop - this.cam.y; }
+
+  /** 이 자리를 보여 줄 카메라의 x. 버튼이 있으면 그 사이의 가운데에 두고, 맵 끝에서는 버튼에 가리지 않게 더 나간다. */
+  #lookAt(x) {
+    const [l, r] = this.beyond;
+    return clamp(x - (this.viewW + l - r) / 2, -l, Math.max(-l, this.arenaW - this.viewW + r));
+  }
 
   /** 플레이어를 부드럽게 따라간다. 지난 프레임 수로만 계산해 배속과 무관하게 같은 화면이 나온다. */
   moveCamera(p, frames) {
-    const x = clamp(p.x - this.viewW / 2, 0, Math.max(0, this.arenaW - this.viewW));
-    const y = Math.max(0, p.y + 150 - FLOOR); // 위로 벗어날 때만 올라간다
+    const x = this.#lookAt(p.x);
+    const y = Math.max(0, p.y + 150 - FLOOR + this.crop); // 위로 벗어날 때만 올라간다
     const t = frames === null || Math.abs(x - this.cam.x) > 600 ? 1 : 1 - 0.86 ** frames;
     this.cam.x = mix(this.cam.x, x, t);
     this.cam.y = mix(this.cam.y, y, t);
@@ -167,7 +184,8 @@ export class Renderer {
     const dpr = Math.min(window.devicePixelRatio || 1, limit);
     const w = Math.max(1, Math.round((c.clientWidth || VIEW_W) * dpr));
     const h = Math.max(1, Math.round((c.clientHeight || VIEW_H) * dpr));
-    const key = `${w}x${h}`;
+    const { room } = this;
+    const key = `${w}x${h} ${room ? Object.values(room) : ''}`;
     if (key === this.size) return;
     this.size = key;
     dropStills(this);
@@ -178,23 +196,36 @@ export class Renderer {
     // 반올림 때문에 1~2px 다른 것은 기본 비율로 본다
     const viewW = Math.abs(fit - VIEW_W) < 4 ? VIEW_W : clamp(fit, MIN_VIEW_W, Math.max(MIN_VIEW_W, this.arenaW));
     // 멈춰 있을 때 화면을 돌려도 보던 곳이 가운데에 남게 한다
-    this.cam.x = clamp(this.cam.x + (this.viewW - viewW) / 2, 0, Math.max(0, this.arenaW - viewW));
-    this.viewW = viewW;
-    this.k = Math.min(w / viewW, h / VIEW_H);
-    this.ox = (w - viewW * this.k) / 2;
-    this.oy = (h - VIEW_H * this.k) / 2;
+    const center = this.cam.x + (this.viewW + this.beyond[0] - this.beyond[1]) / 2;
+    if (room) {
+      const bottom = room.bottom * dpr;
+      this.k = Math.min((h - bottom) / SKY, w / ROOM_VIEW_W[room.left ? 'side' : 'below']);
+      this.viewW = w / this.k;
+      this.ox = 0;
+      this.oy = Math.min(h - bottom, room.top * dpr + FLOOR * this.k) - FLOOR * this.k;
+      this.beyond = [room.left, room.right].map((v) => (v * dpr) / this.k);
+    } else {
+      this.viewW = viewW;
+      this.k = Math.min(w / viewW, h / VIEW_H);
+      this.ox = (w - viewW * this.k) / 2;
+      this.oy = (h - VIEW_H * this.k) / 2;
+      this.beyond = [0, 0];
+    }
+    this.crop = room ? Math.max(0, -this.oy / this.k) : 0;
+    this.cam.x = this.#lookAt(center);
+    const [before, after] = this.beyond;
     this.layers = LAYERS.map(({ paint, speed, vertical }) => {
-      const width = viewW + Math.max(0, this.arenaW - viewW) * speed;
+      const width = this.viewW + Math.max(0, this.arenaW + before + after - this.viewW) * speed;
       const img = makeCanvas(width * this.k, VIEW_H * this.k);
       const b = img.getContext('2d');
       b.scale(this.k, this.k);
-      paint(b, width);
+      paint(b, width, before, after);
       return { img, speed, vertical };
     });
-    this.vignette = makeCanvas(viewW * this.k, VIEW_H * this.k);
+    this.vignette = makeCanvas(this.viewW * this.k, VIEW_H * this.k);
     const v = this.vignette.getContext('2d');
     v.scale(this.k, this.k);
-    paintVignette(v, viewW);
+    paintVignette(v, this.viewW);
   }
 
   draw(snap, { debug = false, boxes = null, events = null } = {}) {
@@ -214,14 +245,19 @@ export class Renderer {
     const ox = Math.round(this.ox);
     const oy = Math.round(this.oy);
     ctx.beginPath();
-    ctx.rect(ox, oy, Math.ceil(this.viewW * this.k), Math.ceil(VIEW_H * this.k));
+    const top = Math.max(0, oy);
+    ctx.rect(ox, top, Math.ceil(this.viewW * this.k), this.room ? this.canvas.height - top : Math.ceil(VIEW_H * this.k));
     ctx.clip();
     // 정수 픽셀로만 움직여 배경이 흐려지거나 떨리지 않게 한다
     const shift = (v) => Math.round(v * this.k);
     for (const l of this.layers) {
-      ctx.drawImage(l.img, ox - shift(this.cam.x * l.speed), oy + shift(this.cam.y * l.vertical));
+      ctx.drawImage(l.img, ox - shift((this.cam.x + this.beyond[0]) * l.speed), oy + shift(this.cam.y * l.vertical));
     }
-    ctx.drawImage(this.vignette, ox, oy);
+    if (this.room) { // 바닥 그림의 아래는 버튼이 놓이는 어두운 땅이다
+      ctx.fillStyle = GROUND;
+      ctx.fillRect(0, oy + shift(VIEW_H + this.cam.y) - 1, this.canvas.width, this.canvas.height);
+    }
+    ctx.drawImage(this.vignette, ox, top);
     this.worldX = ox - shift(this.cam.x);
     this.worldY = oy + shift(this.cam.y);
     this.toWorld();
@@ -955,7 +991,7 @@ export class Renderer {
   drawPillar({ x, glow, color, w }, t) {
     const { ctx } = this;
     const a = Math.sin(Math.min(1, t * 3) * Math.PI * 0.5) * (1 - t);
-    const top = -this.cam.y;
+    const { top } = this;
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = 0.7 * a;
     ctx.drawImage(this.glow[glow], 0, 40, 128, 48, x - w, top, w * 2, FLOOR - top);
@@ -1057,7 +1093,7 @@ export class Renderer {
       ctx.globalAlpha = clamp((1 - t) * 2.5);
       // 큰 수도 옆 열과 겹치지 않게 가운데에서 바깥으로 쓴다
       const align = q.size ? 'center' : col < 0 ? 'right' : 'left';
-      this.text(q.text, clamp(x, this.left + 40, this.right - 40), Math.max(110 - this.cam.y, y), Math.round(size * pop), q.color, align, 900);
+      this.text(q.text, clamp(x, this.left + 40, this.right - 40), Math.max(this.top + 110, y), Math.round(size * pop), q.color, align, 900);
     }
     ctx.globalAlpha = 1;
   }

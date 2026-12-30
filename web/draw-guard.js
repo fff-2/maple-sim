@@ -139,7 +139,7 @@ const missWord = () => word('MISS', ['#10142c', '#e8eeff', '#4a5688'], ['#ffffff
 function drawWord(r, img, color, x, y, age, size = 1) {
   const t = clamp(age / GUARD_LIFE);
   const w = 176 * size * (age < 6 ? mix(1.9, 0.92, easeOut(age / 6)) : mix(0.92, 1, clamp((age - 6) / 5)));
-  const ty = Math.max(130 - r.cam.y, y - 108 - easeOut(t) * 24);
+  const ty = Math.max(r.top + 130, y - 108 - easeOut(t) * 24);
   const tx = clamp(x, r.left + 110, r.right - 110);
   stamp(r, img, tx, ty, w, (w * 130) / 440, 0, clamp((age + 3) / 4) * clamp((1 - t) * 3.2));
   if (age < 18) {

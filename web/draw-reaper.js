@@ -1,7 +1,7 @@
 // 영혼베기 연출: 보스가 어둠을 두르고 떠올라 큰 낫으로 맵을 벤다.
 // 모든 그림을 낫까지 남은 프레임으로만 계산해, 배속과 일시정지, 되감기에서도 같은 모습이 나온다.
 import { crown } from './draw-boss.js';
-import { clamp, easeOut, FLOOR, hash, makeCanvas, mix, rad, ribbon, smooth, still, sy, TAU, track, VIEW_H } from './draw-kit.js';
+import { clamp, easeOut, FLOOR, hash, makeCanvas, mix, rad, ribbon, smooth, still, sy, TAU, track } from './draw-kit.js';
 
 /** 준비를 시작하는 때, 떠오르는 때, 흩어지기 시작하는 때, 끝나는 때. 0이 해골이 사라지는 프레임이다. */
 export const GATHER = -90;
@@ -49,7 +49,7 @@ export function drawVeil(r, t) {
   const { ctx } = r;
   ctx.globalAlpha = 0.72 * a;
   ctx.fillStyle = '#07030c';
-  ctx.fillRect(r.left, -r.cam.y, r.viewW, VIEW_H);
+  ctx.fillRect(r.left, r.top, r.viewW, r.canvas.height / r.k);
   ctx.globalAlpha = 1;
 }
 
@@ -96,15 +96,17 @@ export function poseAt(r, t, actor) {
   const dir = actor.facing < 0 ? -1 : 1;
   const go = smooth(clamp((t - RISE) / 26));
   const x = mix(actor.x, r.left + r.viewW / 2 - dir * 30, go);
-  const y = FLOOR - track(LIFT, t) - Math.sin(t * 0.05) * 3;
-  const body = track(BODY, t);
+  // 하늘이 잘린 화면에서는 얼굴이 위쪽 표시에 가리지 않게 작고 낮게 뜬다
+  const low = mix(1, 1 - (r.crop * 1.4) / FLOOR, go);
+  const y = FLOOR - (track(LIFT, t) + Math.sin(t * 0.05) * 3) * low;
+  const body = track(BODY, t) * low;
   const lean = rad(track(LEAN, t));
   const [hx, hy] = [track(HAND_X, t), track(HAND_Y, t)];
   const [c, s] = [Math.cos(lean), Math.sin(lean)];
   const hand = [x + dir * body * (hx * c - hy * s), y + body * (hx * s + hy * c)];
   // 좌우 뒤집기 · 면의 기울기 · 눕히기 · 자루의 각도 순서로 곱한다
   // 보이는 폭이 좁으면 낫도 줄여 화면 안에서 휘두른다
-  const size = track(SIZE, t) * mix(1, clamp(r.viewW / 1366, 0.72, 1.25), go);
+  const size = track(SIZE, t) * low * mix(1, clamp(r.viewW / 1366, 0.72, 1.25), go);
   const flat = track(FLAT, t);
   const [ta, a] = [rad(track(TILT, t)), rad(track(ANGLE, t))];
   const spin = (ux, uy) => [dir * size * (ux * Math.cos(ta) - uy * flat * Math.sin(ta)), size * (ux * Math.sin(ta) + uy * flat * Math.cos(ta))];

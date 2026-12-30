@@ -4,6 +4,8 @@ import { clamp, FLOOR, hash, makeCanvas, mix, TAU, VIEW_H } from './draw-kit.js'
 const MOON = { u: 0.39, y: 205, r: 40 }; // 맨 뒤 그림 안의 자리
 const RIM = '150,156,214'; // 달빛이 닿는 가장자리
 const FOG = '92,112,168';
+/** 바닥 그림 맨 아래의 색 */
+export const GROUND = '#090711';
 const DEEP = VIEW_H + 60; // 먼 층의 아래 끝. 높이 뛰어 앞 층이 내려가도 잘린 곳이 보이지 않게 한다
 
 // ── 함께 쓰는 붓 ──
@@ -630,7 +632,7 @@ function paintEnd(ctx, x, dir) {
 }
 
 function paintGround(ctx, w) {
-  ctx.fillStyle = linear(ctx, 0, FLOOR, 0, VIEW_H, [0, '#38385a'], [0.16, '#262440'], [0.5, '#17142a'], [1, '#090711']);
+  ctx.fillStyle = linear(ctx, 0, FLOOR, 0, VIEW_H, [0, '#38385a'], [0.16, '#262440'], [0.5, '#17142a'], [1, GROUND]);
   ctx.fillRect(0, FLOOR, w, VIEW_H - FLOOR);
   // 앞으로 올수록 넓어지는 판석
   const rows = [FLOOR + 2, FLOOR + 17, FLOOR + 41, VIEW_H];
@@ -661,11 +663,35 @@ function paintGround(ctx, w) {
   ctx.fillRect(0, FLOOR, w, 2);
 }
 
-function paintNear(ctx, w) {
-  paintAltar(ctx, w / 2);
-  paintHourglass(ctx, w / 2, FLOOR - 184);
-  paintEnd(ctx, 0, 1);
-  paintEnd(ctx, w, -1);
+/** 맵 밖: 버튼이 놓이는 어두운 벽. dir은 맵에서 바깥을 보는 방향 */
+function paintOutside(ctx, x, size, dir) {
+  if (!size) return;
+  ctx.save();
+  ctx.translate(x, 0);
+  ctx.scale(dir, 1);
+  ctx.fillStyle = '#110d1e';
+  poly(ctx, [[0, 210], [60, 196], [68, 150], [130, 140], [138, 84], [210, 76], [218, 0], [size, 0], [size, FLOOR], [0, FLOOR]]);
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = 'rgba(4,2,10,.55)';
+  for (let row = 0, y = 26; y < FLOOR; row++, y += 38) {
+    ctx.fillRect(0, y, size, 2);
+    for (let bx = (row % 2) * 34; bx < size; bx += 68) ctx.fillRect(bx + hash(row * 7 + bx) * 10, y, 2, 38);
+  }
+  ctx.restore();
+  ctx.restore();
+}
+
+/** w는 그림의 폭, before와 after는 그 가운데 맵 밖인 폭 */
+function paintNear(ctx, w, before = 0, after = 0) {
+  const [x0, x1] = [before, w - after];
+  paintAltar(ctx, (x0 + x1) / 2);
+  paintHourglass(ctx, (x0 + x1) / 2, FLOOR - 184);
+  paintOutside(ctx, x0, before, -1);
+  paintOutside(ctx, x1, after, 1);
+  paintEnd(ctx, x0, 1);
+  paintEnd(ctx, x1, -1);
   // 바닥 가까이는 푸른 안개로 밝혀 인물의 윤곽을 살린다
   ctx.fillStyle = linear(ctx, 0, FLOOR - 190, 0, FLOOR, [0, `rgba(${FOG},0)`], [1, `rgba(${FOG},.16)`]);
   ctx.fillRect(0, FLOOR - 190, w, 190);

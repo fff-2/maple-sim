@@ -1314,7 +1314,7 @@ export function drawFields(r, snap) {
         const drop = firing ? 1 : easeOut(clamp(1 - fd.timer / 71));
         if (firing) {
           ctx.globalAlpha = 0.45;
-          ctx.drawImage(sprite('beam'), x - 170, -r.cam.y, 340, FLOOR + r.cam.y);
+          ctx.drawImage(sprite('beam'), x - 170, r.top, 340, FLOOR - r.top);
           stamp(r, sprite('flare'), x, FLOOR - 4, 420, 170, 0, 0.5);
           floorSigil(r, 'ether', x, FLOOR + 2, 330, f * 0.02, 0.6, 0.1);
           r.ellipse(x, FLOOR, 200 + (fd.count % 6) * 40, 22, ETHER, 4, 0.4);
