@@ -933,6 +933,28 @@ async function placing() {
 
     await ready();
     await phone.tap('#jobs button[value="basic"]');
+    // 처음 시작할 때 한 번만 버튼을 옮길 수 있다고 알린다
+    const told = async () => {
+      await phone.tap('#start');
+      const on = await phone.isVisible('#notice') && (await phone.textContent('#notice')).includes('버튼');
+      await ready();
+      return on;
+    };
+    const first = await told();
+    check(`${name}: 버튼을 옮길 수 있다고 처음 한 번만 알린다`, first && !await told());
+    // 아래로 더 있을 때만 화살표가 보인다
+    const more = () => phone.evaluate(async () => {
+      const el = document.querySelector('.sheet');
+      const shown = () => new Promise((done) => { setTimeout(() => done(Number(getComputedStyle(el, '::after').opacity) > 0.9), 260); });
+      const left = el.scrollHeight - el.clientHeight;
+      const top = await shown();
+      el.scrollTop = left;
+      const end = await shown();
+      el.scrollTop = 0;
+      return { left, top, end };
+    });
+    const hint = await more();
+    check(`${name}: 설정에 아래로 더 있으면 표시하고 끝까지 내리면 없앤다`, hint.top === hint.left > 16 && !hint.end, hint);
     if (turned) await phone.tap('#settings .turn');
     const home = [await at(jump), await at(pad)];
     const room = () => phone.evaluate(() => __viewer.renderer.room);

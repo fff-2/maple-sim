@@ -687,6 +687,22 @@ details > * + * { margin-top: 10px !important; }
 .touch #settings .card { width: min(640px, 100%); margin: 0 auto; padding: 0; background: none; }
 .touch .sheet { padding: max(16px, env(safe-area-inset-top)) 20px 12px; gap: 16px; }
 .touch .sheet h2 { font-size: 32px; }
+/* 아래로 더 있으면 화살표를 보여주고, 끝까지 내리면 없앤다 (more.js) */
+.touch :is(.sheet, #result .card)::after {
+  content: '';
+  position: sticky;
+  bottom: -12px;
+  z-index: 2;
+  height: 52px;
+  margin: -52px -20px -12px;
+  justify-self: stretch;
+  background: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%23f0e9f7" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l7 7 7-7"/></svg>') center 65% / 22px no-repeat, linear-gradient(#0b071400, #0b0714f2 75%);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .15s;
+}
+.touch #result .card::after { bottom: -16px; margin: -52px 0 -16px; }
+.touch :is(.sheet, #result .card)[data-more]::after { opacity: 1; }
 .touch .actions { padding: 12px 20px max(16px, env(safe-area-inset-bottom)); }
 .touch :is(.card button, .card a.button) { min-height: 44px; }
 .touch .actions .turn { grid-column: 1 / -1; }

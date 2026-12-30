@@ -1,5 +1,6 @@
 // 보스 도감과 직업 도감이 함께 쓰는 재생기: 첫 화면의 그림, 장면 재생, 단계 막대, 키보드, 주소(#).
 // 무엇을 보여 줄지는 각 도감(patterns.js, jobs.js)이 정한다.
+import { watchMore } from '../game/more.js';
 import { findStart, LEAD, Player } from './scene-kit.js';
 
 const TICK = 1 / 60;
@@ -54,6 +55,7 @@ export async function openGuide(make) {
     ({ Renderer } = await import('../draw/renderer.js'));
     Sim = wasm.Sim;
     start(Sim, Renderer, make);
+    watchMore(document.body, document.scrollingElement);
   } catch (e) {
     fatal('도감을 불러오지 못했습니다. 새로고침해 보세요.', e);
   }

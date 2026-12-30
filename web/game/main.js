@@ -2,6 +2,7 @@
 import { PORTRAITS, isClosed } from './classes.js';
 import { Hud, KeyEditor } from './hud.js';
 import { Input, keyLabel } from './input.js';
+import { watchMore } from './more.js';
 import { Placement } from './placement.js';
 import { SkillTip } from './skill-tip.js';
 import { Buttons, Pad } from './touch.js';
@@ -11,6 +12,7 @@ const TICK = 1 / 60;
 const MAX_TICKS_PER_DRAW = 5;
 const RESTART_CONFIRM_MS = 2000;
 const NOTICE_MS = 2500;
+const PLACE_TOLD_MS = 4500;
 const MULT_KEY = 'damage-mult';
 const MULT_PRESETS = [1, 1.2, 1.5, 2, 3];
 /** 처음 온 사람의 데미지 배율 */
@@ -29,6 +31,7 @@ const CUT_KEY = 'cooldown-cut';
 const CUT_PRESETS = [[0, 0], [5, 2], [6, 5]];
 const DEFAULT_CUT = [6, 5];
 const FACING_KEY = 'facing';
+const PLACE_TOLD_KEY = 'place-told';
 /** 휴대전화를 눕히고 작은 칸이 없을 때 바닥선 아래에 두는 높이(px). AI에게 맡기는 버튼이나 HP가 놓인다. */
 const UNDER = 52;
 /** 버튼이 가리지 않게 비워 두는 캐릭터의 키(px) */
@@ -351,9 +354,17 @@ function start(Sim, Renderer) {
   function begin() {
     state.started = true;
     closeSettings();
+    tellPlacing();
     // 싸우다가 바로 맡길 수 있게 미리 불러온다. 실패하면 맡길 때 다시 시도한다
     loadAi().then(syncHandover, () => {});
     loadWin().catch(() => {}); // 없어도 전투에는 지장이 없다. 칸이 보이지 않을 뿐이다
+  }
+
+  /** 버튼을 옮길 수 있다고 처음 한 번만 알린다. */
+  function tellPlacing() {
+    if (!state.touch || state.mode !== 'manual' || saved(PLACE_TOLD_KEY)) return;
+    save(PLACE_TOLD_KEY, 'true');
+    notice('버튼의 위치와 크기는 설정에서 바꿀 수 있습니다', PLACE_TOLD_MS);
   }
 
   function openSettings() {
@@ -420,11 +431,11 @@ function start(Sim, Renderer) {
 
   const hardForAi = () => `데미지 ${chosenMult}배에서는 AI가 자주 집니다`;
 
-  function notice(text) {
+  function notice(text, ms = NOTICE_MS) {
     clearTimeout(noticeTimer);
     $('notice').textContent = text;
     $('notice').hidden = false;
-    noticeTimer = setTimeout(() => { $('notice').hidden = true; }, NOTICE_MS);
+    noticeTimer = setTimeout(() => { $('notice').hidden = true; }, ms);
   }
 
   function setPaused(paused) {
@@ -735,6 +746,7 @@ function start(Sim, Renderer) {
   $('mult-presets').append(...multButtons);
   $('cut-presets').append(...cutButtons);
 
+  for (const el of document.querySelectorAll('.sheet, #result .card')) watchMore(el);
   new Pad($('pad'), input);
   new Buttons($('actions-pad'), input, canPress);
   setTouch(state.touch);
