@@ -58,6 +58,7 @@ export class SkillTip {
     document.addEventListener('pointerdown', (e) => this.#press(e), true);
     window.addEventListener('keydown', (e) => {
       if (e.code !== 'Escape' || !this.slot) return;
+      e.preventDefault(); // 설정까지 열리지 않게 한다 (main.js)
       if (root.contains(document.activeElement)) this.slot.focus();
       this.close();
     });

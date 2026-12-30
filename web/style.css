@@ -84,18 +84,20 @@ button.primary:hover:not(:disabled) { background: #f3d9a8; }
 #step:not(:disabled) { color: var(--ink); }
 
 /* 글자 대신 그림을 보여주는 버튼. 글자는 읽어 주기용으로 남는다 */
-.glyph { width: 38px; height: 34px; padding: 0; font-size: 0; background: none; }
+.glyph { display: flex; align-items: center; justify-content: center; gap: 5px; height: 40px; padding: 0 8px; font-size: 0; background: none; }
 .toolbar .glyph:hover { background: var(--field-lit); }
 .glyph::before {
   content: '';
-  display: block;
-  width: 20px;
-  height: 20px;
-  margin: auto;
+  flex: none;
+  width: 26px;
+  height: 26px;
   background: currentColor;
   mask: var(--glyph) center / contain no-repeat;
   filter: drop-shadow(0 1px 2px #000);
 }
+/* 그림 옆에 단축키를 작게 적는다 (main.js의 showCommandKeys) */
+body:not(.touch) .glyph[data-key]::after { content: attr(data-key); color: var(--dim); font-size: 12px; font-weight: 700; white-space: nowrap; }
+
 #pause { --glyph: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M6 4.5h4v15H6zM14 4.5h4v15h-4z"/></svg>'); }
 #pause[aria-pressed="true"] { --glyph: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg>'); }
 #restart { --glyph: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12a7.5 7.5 0 1 0 2.3-5.4M4.5 3.5v4h4"/></svg>'); }
@@ -465,11 +467,11 @@ details > * + * { margin-top: 10px !important; }
   .sheet { gap: 11px; }
 }
 /* 좁은 창에서는 보스 정보를 버튼 아래로 내린다 */
-@media (max-width: 1200px) {
-  body:not(.touch) .boss-hud { top: 44px; width: calc(100% - 32px); }
-  body:not(.touch) .boss-hud ~ :is(.buffs, #debug-panel) { top: 122px; }
-  body:not(.touch) #history { top: 122px; }
-  body:not(.touch) #cast { top: 148px; }
+@media (max-width: 1240px) {
+  body:not(.touch) .boss-hud { top: 50px; width: calc(100% - 32px); }
+  body:not(.touch) .boss-hud ~ :is(.buffs, #debug-panel) { top: 128px; }
+  body:not(.touch) #history { top: 128px; }
+  body:not(.touch) #cast { top: 154px; }
 }
 @media (max-width: 820px) {
   body:not(.touch) .bottom { flex-wrap: wrap; }
@@ -481,6 +483,7 @@ details > * + * { margin-top: 10px !important; }
 /* ── 손가락 조작 ──
    엄지가 캐릭터를 가리지 않게 버튼은 전투 화면 밖에 둔다. 전투 화면은 남은 자리의 비율에 맞춰 폭이 바뀐다. */
 .pad, .actions-pad, .turn { display: none; }
+.touch .glyph::before { width: 20px; height: 20px; }
 
 .touch {
   /* 페이지를 돌리면 폭과 높이가 바뀌므로 화면 단위를 직접 쓰지 않는다 */
@@ -517,7 +520,7 @@ details > * + * { margin-top: 10px !important; }
   transform: translateX(100vw) rotate(90deg);
   padding: max(4px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-top));
 }
-.touch .turn { display: block; }
+.touch .turn { display: flex; }
 .touch .toolbar, .touch .bottom { display: contents; }
 .touch .spacer, .touch .wide, .touch #keys, .touch .slot kbd, .touch #handover kbd { display: none; }
 /* 새로 시작하기는 설정 화면에 있다 */
@@ -525,7 +528,7 @@ details > * + * { margin-top: 10px !important; }
 .touch #modes { grid-area: modes; justify-self: start; align-self: start; gap: 0; }
 .touch .commands { grid-area: commands; justify-self: end; align-self: start; width: auto; gap: 0; }
 .touch :is(#modes, #speeds) button, .touch #step { min-width: 44px; height: 44px; font-size: 14px; }
-.touch .commands .glyph { width: 44px; height: 44px; }
+.touch .commands .glyph { width: 44px; height: 44px; padding: 0; }
 .touch .stage { grid-area: stage; }
 .touch .frame {
   /* 비율은 900:768 ~ 1792:768 (renderer.js) */

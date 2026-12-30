@@ -590,7 +590,13 @@ function start(Sim, Renderer) {
   $('speeds').append(...speedButtons);
   setSpeed(state.speed);
 
-  const keyEditor = new KeyEditor($('keys'), input, () => { view.hud.showKeys(); syncHandover(); });
+  const keyEditor = new KeyEditor($('keys'), input, () => { view.hud.showKeys(); syncHandover(); showCommandKeys(); });
+
+  /** 오른쪽 위 버튼의 단축키. 설정은 바꿀 수 없는 Esc로 여닫는다. */
+  function showCommandKeys() {
+    for (const id of ['pause', 'restart']) $(id).dataset.key = keyLabel(input.keys[id]);
+    $('open-settings').dataset.key = 'Esc';
+  }
 
   $('handover').addEventListener('click', handOver);
   $('mode-manual').addEventListener('click', () => setMode('manual'));
@@ -616,6 +622,11 @@ function start(Sim, Renderer) {
   });
   window.addEventListener('keydown', (e) => {
     if (state.touch && e.code && input.enabled) setTouch(false);
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.code !== 'Escape' || e.repeat || e.defaultPrevented || !input.enabled) return;
+    if (!state.settingsOpen) openSettings();
+    else if (canResume()) closeSettings();
   });
   coarse.addEventListener('change', () => setTouch(coarse.matches));
 

@@ -1124,7 +1124,14 @@ async function skillTips() {
   await wait(450);
   check('칸 설명: 멈춘 동안에는 설명으로 옮겨 갈 수 있다', await tip.isVisible());
   await key.press('Escape');
-  const escaped = !await tip.isVisible();
+  const escaped = !await tip.isVisible() && !await page.isVisible('#settings');
+  await key.press('Escape');
+  const opened = await page.isVisible('#settings');
+  await key.press('Escape');
+  check('Esc로 설정을 열고 닫는다', opened && !await page.isVisible('#settings'));
+  const labels = await page.$$eval('.commands [data-key]', (all) => all.filter((e) => e.offsetWidth).map((e) => `${e.id} ${e.dataset.key}`));
+  check('오른쪽 위 버튼에 단축키를 적는다', String(labels) === 'pause P,restart Enter,open-settings Esc', labels);
+  await pause(true);
   await slot('ruin').hover();
   await tip.waitFor();
   await pause(false);
