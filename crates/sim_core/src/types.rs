@@ -323,6 +323,10 @@ pub enum Effect {
         speed: f32,
         frames: u32,
     },
+    /// 보는 방향으로 `distance`만큼 순간이동한다. 음수면 뒤로 간다. 지나친 자리의 공격에는 닿지 않는다
+    Teleport {
+        distance: f32,
+    },
     /// 지상에서는 맵의 무작위 위치로 순간이동하고, 공중에서는 키를 누르는 동안 최대 `float`프레임 떠 있는다
     Blink {
         float: u32,

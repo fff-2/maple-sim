@@ -395,7 +395,7 @@
       "cost": 30,
       "cancels": ["divide"],
       "cancelable_by": ["guard"],
-      "effects": [{"type": "dash", "speed": -1400, "frames": 18}]
+      "effects": [{"type": "teleport", "distance": -420}]
     },
     {
       "id": "nobility",

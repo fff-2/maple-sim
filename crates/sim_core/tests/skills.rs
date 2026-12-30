@@ -991,10 +991,28 @@ fn feather_cancels_divide_backwards() {
     cast(&mut e, "feather");
     assert_eq!(current(&e), Some("feather"));
     assert_eq!(e.world.player.resource, 20.0);
-    wait(&mut e, 20);
     let back = (x - e.world.player.x) * facing;
-    assert!((410.0..430.0).contains(&back), "{back}");
+    assert!(
+        (419.0..421.0).contains(&back),
+        "누른 프레임에 바로 옮겨 간다: {back}"
+    );
+    wait(&mut e, 16);
+    assert_eq!(current(&e), Some("feather"), "동작은 0.3초 이어진다");
+    wait(&mut e, 3);
+    let back = (x - e.world.player.x) * facing;
+    assert!((419.0..421.0).contains(&back), "{back}");
     assert_eq!(e.world.player.facing, facing);
+}
+
+#[test]
+fn feather_stops_at_the_wall() {
+    let mut e = dummy();
+    let hw = e.config().class.body.width * 0.5;
+    e.world.player.x = 100.0;
+    e.world.player.facing = 1.0;
+    e.world.player.resource = 50.0;
+    cast(&mut e, "feather");
+    assert_eq!(e.world.player.x, hw);
 }
 
 #[test]

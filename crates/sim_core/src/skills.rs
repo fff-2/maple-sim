@@ -600,14 +600,15 @@ fn apply(cfg: &Config, w: &mut World, i: u8, e: &Effect, hit: bool) {
                 }
             }
         }
+        Effect::Teleport { distance } => {
+            let hw = cfg.class.body.width * 0.5;
+            let p = &mut w.player;
+            p.x = (p.x + move_dir_of(p) * distance).clamp(hw, cfg.boss.arena_width - hw);
+            (p.vx, p.vy) = (0.0, 0.0);
+        }
         Effect::Dash { speed, frames } => {
             let p = &mut w.player;
-            // 시전 중이라 몸을 돌리지 못해도 누른 방향으로 나간다
-            let dir = if p.steer == 0 {
-                p.facing
-            } else {
-                p.steer as f32
-            };
+            let dir = move_dir_of(p);
             if p.act.is_none() {
                 p.facing = dir;
             }
@@ -674,6 +675,15 @@ fn apply(cfg: &Config, w: &mut World, i: u8, e: &Effect, hit: bool) {
                 crate::boss::try_bind(cfg, w, *frames);
             }
         }
+    }
+}
+
+/// 시전 중이라 몸을 돌리지 못해도 누른 방향으로 나간다.
+fn move_dir_of(p: &PlayerState) -> f32 {
+    if p.steer == 0 {
+        p.facing
+    } else {
+        p.steer as f32
     }
 }
 

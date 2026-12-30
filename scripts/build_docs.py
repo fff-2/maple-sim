@@ -55,6 +55,8 @@ def perk(e):
             return f"상태 이상 해제와 면역 {sec(e['frames'])}"
         case "dash":
             return f"{'뒤로' if e['speed'] < 0 else '앞으로'} {abs(e['speed']) * e['frames'] / FPS:.0f}px 이동"
+        case "teleport":
+            return f"{'뒤로' if e['distance'] < 0 else '앞으로'} {abs(e['distance']):.0f}px 순간이동"
         case "blink":
             return f"순간이동, 공중에서 최대 {sec(e['float'])} 체공"
         case "summon_swords":

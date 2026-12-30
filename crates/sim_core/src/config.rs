@@ -327,6 +327,7 @@ fn for_each_dmg(e: &mut Effect, f: &mut dyn FnMut(&mut Dmg)) {
         | Effect::Buff { .. }
         | Effect::Mark { .. }
         | Effect::Blink { .. }
+        | Effect::Teleport { .. }
         | Effect::Stance { .. }
         | Effect::Cleanse { .. }
         | Effect::Barrier { .. }
@@ -457,6 +458,9 @@ fn validate_effect(id: &str, s: &SkillDef, e: &Effect) -> Result<(), ConfigError
         }
         Effect::Blink { float, float_speed } => ensure(*float > 0 && *float_speed >= 0.0, || {
             format!("{id}: float는 1 이상, float_speed는 0 이상")
+        }),
+        Effect::Teleport { distance } => ensure(distance.is_finite() && *distance != 0.0, || {
+            format!("{id}: distance는 0이 아닌 수")
         }),
         Effect::Plunge { speed } => ensure(*speed > 0.0, || format!("{id}: speed는 양수")),
     }
