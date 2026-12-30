@@ -77,8 +77,8 @@ fn initial_mask() {
     assert_eq!(
         on,
         [
-            Idle, MoveLeft, MoveRight, Jump, MainAttack, Dash, Guard, Burst, SemiBurst, Marker,
-            Crouch, SubAttack
+            Idle, MoveLeft, MoveRight, Jump, MainAttack, Dash, Guard, Burst, SemiBurst, Crouch,
+            SubAttack
         ]
     );
 }
@@ -124,7 +124,9 @@ fn mask_agrees_with_behavior() {
             && a.move_dir() == 0
             && act.world.player.respawn == 0
             && act.world.player.stun <= e.world.player.stun
+            && act.world.player.grounded == e.world.player.grounded
         {
+            // 내려찍다가 이 틱에 착지하면 윗점프를 눌러도 표시가 나지 않는다.
             // 이동은 공중이거나 넉백되면 아무것도 바꾸지 않을 수 있고, 사망하거나 경직된 틱은 입력이 지워진다.
             assert!(idle != act, "허용된 {a:?}가 아무 일도 안 함 (n={n})");
         }
@@ -136,7 +138,7 @@ fn mask_agrees_with_behavior() {
     }
     for a in ActionId::ALL
         .into_iter()
-        .filter(|a| *a != ActionId::Interact)
+        .filter(|a| ![ActionId::Interact, ActionId::Marker].contains(a))
     {
         assert!(seen[a as usize][1] > 0, "{a:?}가 한 번도 허용되지 않음");
     }

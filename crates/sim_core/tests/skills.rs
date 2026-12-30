@@ -802,13 +802,21 @@ fn marker_hits_more_when_centered() {
     let hit = |offset: f32| {
         let mut e = dummy();
         e.world.player.x = e.world.boss.actor.x + offset;
-        press(&mut e, ActionId::Marker);
+        cast(&mut e, "marker");
         wait(&mut e, 80);
         (dealt(&e, "마커 VI") / 3.0723).round() as u32
     };
     assert!(hit(0.0) > hit(200.0));
     assert!(hit(200.0) > 0);
     assert_eq!(hit(400.0), 0);
+}
+
+/// 마커는 극딜과 준극딜에 묶여 나가므로 AI가 따로 고르는 행동에는 없다.
+#[test]
+fn marker_is_not_a_separate_action() {
+    let e = dummy();
+    assert!(!can(&e, ActionId::Marker));
+    assert!(can(&e, ActionId::Burst) && can(&e, ActionId::SemiBurst));
 }
 
 /// 직접 플레이는 시퀀스에 묶인 스킬도 하나씩 쓸 수 있고, 규칙은 액션으로 쓸 때와 같다.
