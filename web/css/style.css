@@ -406,7 +406,7 @@ details > * + * { margin-top: 10px !important; }
 
 .actions { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; padding: 14px 24px 20px; box-shadow: 0 -1px var(--hair); }
 .actions > * { grid-column: span 2; padding: 9px 4px; }
-#watch-ai { white-space: normal; word-break: keep-all; }
+.actions > :is(button, a) { white-space: normal; word-break: keep-all; }
 #start, #resume { grid-column: 1 / -1; padding: 12px; font-size: 17px; font-weight: 700; }
 #resume:not([hidden]), #resume:not([hidden]) + #start { grid-column: span 3; }
 
@@ -712,6 +712,16 @@ details > * + * { margin-top: 10px !important; }
 .touch .sheet > label { min-height: 32px; }
 .touch .setting h3 { line-height: 44px; }
 .touch .setting .group button { min-width: 44px; }
+/* 배율 버튼 여섯 개가 제목 옆에 들어가지 않는 폭에서는 적는 칸을 제목 옆에 두고 버튼은 아래 한 줄로 편다 */
+.touch .sheet { container-type: inline-size; }
+@container (max-width: 400px) {
+  .touch .setting .group { flex-wrap: wrap; }
+  .touch #mult-setting { padding-left: 0; }
+  .touch #mult-setting h3 { position: static; flex: 1; }
+  .touch #mult-setting .group { order: 1; flex: 1 1 100%; flex-wrap: nowrap; }
+  .touch #mult-setting .group button { flex: 1; padding-inline: 2px; }
+  .touch #mult-setting .muted { order: 2; }
+}
 .touch input[type="number"] { font-size: 16px; min-height: 44px; } /* 이보다 작으면 iOS가 화면을 확대한다 */
 .touch #result .card { --top: 16px; max-height: var(--height); overflow: auto; padding: 16px; background: none; }
 /* 띠 대신 화면 전체를 덮고, 위쪽 버튼은 그 위에 남긴다 */

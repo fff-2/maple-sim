@@ -954,6 +954,12 @@ async function placing() {
       return { left, top, end };
     });
     const hint = await more();
+    const rows = await phone.evaluate(() => {
+      const sheet = document.querySelector('.sheet');
+      const tops = [...document.querySelectorAll('#mult-presets button')].map((el) => el.offsetTop);
+      return { rows: new Set(tops).size, over: sheet.scrollWidth - sheet.clientWidth };
+    });
+    check(`${name}: 배율 버튼이 한 줄이고 옆으로 넘치지 않는다`, rows.rows === 1 && rows.over === 0, rows);
     const long = hint.left > 24;
     check(`${name}: 설정에 위나 아래로 더 있으면 그쪽에만 표시한다`, String([hint.top, hint.end]) === String([false, long, long, false]), hint);
     if (turned) await phone.tap('#settings .turn');
