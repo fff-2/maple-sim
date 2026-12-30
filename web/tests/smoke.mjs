@@ -486,6 +486,7 @@ async function settings() {
 
 /** 직업을 바꾸면 화면과 키가 그 직업의 것으로 바뀐다. */
 async function basicClass() {
+  await loading();
   const look = () => page.evaluate(() => ({
     job: JSON.parse(__viewer.sim.class_json()).id,
     slots: [...document.querySelectorAll('.slot:not(.away) .name')].map((e) => e.textContent).join(),
