@@ -423,6 +423,11 @@ impl Slot {
                 time_left: hp,
                 scythe_left: 1.0,
             });
+            // 해골 수와 보스 HP는 고른 칸을 따르고, 제단 연습은 그 위에 겹친다
+            if let Some(a) = starts.altar.pick(seed) {
+                self.altar_missing = Some(a.missing);
+                self.env.start_near_altar(AltarStart { skulls, ..a });
+            }
         } else {
             // 목숨 연습은 남은 시간과 같은 비율의 보스 HP에서 시작한다
             let few = starts.few.pick(seed);

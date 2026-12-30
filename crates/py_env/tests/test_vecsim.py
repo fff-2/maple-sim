@@ -319,6 +319,21 @@ def test_start_cells_decide_where_battles_begin():
             sim.set_start_cells(bad)
 
 
+def test_altar_practice_keeps_the_chosen_start_cell():
+    at = {name: start for name, start, _ in maple_sim.obs_layout()}
+    sim = maple_sim.VecSim(2000, altar_start=(0.4, 0))
+    weights = np.zeros(40)
+    weights[4], weights[34] = 1.0, 1.0  # 해골 2개와 5개, 보스 HP 40~50%
+    sim.set_start_cells(weights.tolist())
+    obs = sim.reset_batch(0)[0]
+    green, red = (np.rint(obs[:, at[k]] * 5) for k in ("green_skulls", "red_skulls"))
+    near = obs[:, at["candle_ratio"]] == 1.0
+    assert 0.35 < near.mean() < 0.45 and (red[~near] == 0).all()
+    assert set(zip(green[near], red[near], strict=True)) == {(1, 1), (2, 3)}
+    assert (obs[near, at["hp_ratio"]] <= 0.7).all() and (obs[~near, at["hp_ratio"]] == 1.0).all()
+    assert (obs[:, at["boss_hp_ratio"]] > 0.4).all() and (obs[:, at["boss_hp_ratio"]] <= 0.5).all()
+
+
 def test_reset_with_a_seed_forgets_earlier_deaths():
     sim = maple_sim.VecSim(8, retry_share=0.5)
     a, _ = play(sim, 1500)
