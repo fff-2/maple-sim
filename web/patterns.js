@@ -11,15 +11,13 @@ openGuide((defs) => {
   $('list').append(...GROUPS.map((g) => listGroup(g, PATTERNS.filter((p) => p.group === g.id), nameOf, hashOf)));
   writeOverview(boss, nameOf);
 
-  /** 이 항목이 나오는 페이즈를 막대로 */
-  function writePhases(entry) {
+  /** 이 항목이 나오는 페이즈 */
+  function whenOf(entry) {
     const [from, to] = phasesOf(entry, boss);
-    $('phases').replaceChildren(...phaseNames(boss).map(([name, range], i) => {
-      const box = element('span', i >= from && i <= to ? 'on' : '');
-      box.append(element('b', '', name), element('small', '', range));
-      box.title = i >= from && i <= to ? '나온다' : '나오지 않는다';
-      return box;
-    }));
+    const last = boss.phase_thresholds.length;
+    if (from === 0 && to === last) return '모든 페이즈';
+    if (from === to) return `${from + 1}페이즈`;
+    return to === last ? `${from + 1}페이즈부터` : `${from + 1}~${to + 1}페이즈`;
   }
 
   return {
@@ -40,12 +38,12 @@ openGuide((defs) => {
       $('summary').textContent = entry.summary;
       $('detail').textContent = entry.detail;
       $('how').textContent = entry.how ?? '피하는 법';
-      $('tip').textContent = entry.tip;
+      $('tip').textContent = entry.tip ?? '';
+      $('tip').hidden = !entry.tip;
       $('note').textContent = entry.note ?? '';
       $('dodge').replaceChildren(...entry.dodge.map((line) => element('li', '', line)));
-      $('facts').replaceChildren(...factList(facts));
+      $('facts').replaceChildren(...factList([['등장', whenOf(entry)], ...facts]));
       $('game').setAttribute('aria-label', `${name}: ${entry.summary}`);
-      writePhases(entry);
     },
 
     status({ snap: { player: p, gimmick: g }, state, stage, renderer }) {
@@ -95,6 +93,18 @@ function writeOverview(boss, nameOf) {
     ['해골', `${g.skulls}개`],
     ['영혼베기', `${sec(g.scythe[0].frames)}마다`],
   ]));
+  // 전투 화면과 같은 해골과 촛불로 네 순간을 보여 준다
+  const need = Math.ceil(g.skulls * g.candle_fraction);
+  const icons = (id, kind, n) => `<svg class="${kind}"><use href="#${id}"/></svg>`.repeat(n);
+  const skulls = (green, red, lost) => `<span>${icons('skull', 'green', green)}${icons('skull-red', 'red', red)}${icons('skull', 'lost', lost)}</span>`;
+  const candles = (lit) => `<span class="candles">${icons('flame', 'lit', lit)}${icons('flame', 'unlit', need - lit)}</span>`;
+  const states = {
+    hit: skulls(g.skulls - 1, 1, 0) + candles(1),
+    lit: skulls(g.skulls - need, need, 0) + candles(need),
+    clean: skulls(g.skulls, 0, 0),
+    cut: skulls(g.skulls - need, 0, need),
+  };
+  for (const el of document.querySelectorAll('.flow .state')) el.innerHTML = states[el.dataset.state];
   $('new-patterns').replaceChildren(...phaseNames(boss).map(([name, range], i) => {
     const box = element('div');
     const { added, gone } = newIn(i, boss);
@@ -107,7 +117,7 @@ function writeOverview(boss, nameOf) {
       return item;
     }));
     box.append(element('b', '', name), element('small', '', `HP ${range}`), list);
-    if (gone.length) box.append(element('p', 'muted', `더는 쓰지 않음: ${gone.map(nameOf).join(', ')}`));
+    if (gone.length) box.append(element('p', 'muted', `이 페이즈부터 안 씀: ${gone.map(nameOf).join(', ')}`));
     return box;
   }));
 }

@@ -56,7 +56,7 @@ function perkRows(e, classDef) {
       return [['효과', `데미지 ${e.damage_mult}배, ${seconds(e.frames)}`], ...(more.length ? [['추가 효과', more.join(', ')]] : [])];
     }
     case 'mark': return [['효과', `보스가 받는 데미지 ${e.damage_mult}배`]];
-    case 'bind': return [['효과', `보스를 ${seconds(e.frames)} 묶음${e.ignore_resist ? ', 저항 무시' : ''}`]];
+    case 'bind': return [['바인드', `${seconds(e.frames)}${e.ignore_resist ? ', 저항 무시' : ''}`]];
     case 'iframe': return [['무적', seconds(e.frames)]];
     case 'damage_reduction': return [['받는 피해', `${percent(1 - e.mult)} 감소`]];
     case 'barrier': return [['보호막', `받은 피해의 ${percent(e.ratio)}, ${seconds(e.frames)} 동안`]];

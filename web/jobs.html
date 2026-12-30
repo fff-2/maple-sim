@@ -27,18 +27,16 @@
         <div class="art"><img id="picture" alt="" fetchpriority="high"><canvas id="art" aria-hidden="true"></canvas></div>
         <div class="hero-text">
           <h2 id="job-name"></h2>
-          <p class="job-title" id="job-title"></p>
           <p class="lead" id="job-intro"></p>
           <dl class="stats" id="job-facts"></dl>
         </div>
       </div>
       <section>
-        <h3>주요 메커니즘</h3>
+        <h3>기본 운영</h3>
         <div class="traits" id="traits"></div>
       </section>
       <section>
         <h3>스킬</h3>
-        <p class="muted">스킬을 누르면 쓰는 모습과 설명이 나옵니다.</p>
         <div class="skill-groups" id="skill-groups"></div>
       </section>
       <p class="muted">그림은 생성형 AI로 만들었습니다.</p>
@@ -72,7 +70,6 @@
         <div id="stages" role="group" aria-label="진행 단계. 누르면 그 순간부터 본다"></div>
         <i id="cursor"></i>
       </div>
-      <p class="hint">막대를 누르면 해당 시점부터 재생됩니다.</p>
     </main>
 
     <aside>
@@ -82,7 +79,7 @@
       </section>
       <section id="how">
         <h3>쓰는 법</h3>
-        <ol id="dodge"></ol>
+        <ul id="dodge"></ul>
       </section>
       <section>
         <h3>수치</h3>
@@ -93,7 +90,7 @@
         <button id="prev"></button>
         <button id="next"></button>
       </div>
-      <p class="muted">시뮬레이터에서 재생한 장면입니다. 쿨타임은 감소를 적용하기 전의 값입니다.</p>
+      <p class="muted">쿨타임은 감소를 적용하기 전의 값입니다.</p>
     </aside>
   </div>
   <div id="fatal" hidden></div>

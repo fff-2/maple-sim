@@ -41,9 +41,9 @@ function patternFacts(p) {
   const hit = [p.damage, ...(p.shots?.length ? [p.shots[0].damage] : [])].filter(Boolean);
   return [
     ['피해', hit.length > 1 ? `낫 ${pct(hit[0])}, 해골 ${pct(hit[1])}` : hit.length ? `HP ${pct(hit[0])}` : '없음'],
-    ['피할 시간', sec(p.telegraph)],
-    ...(p.stun ? [[p.stun >= 120 ? '묶이는 시간' : '굳는 시간', sec(p.stun)]] : []),
-    ...(p.cooldown ? [['다시 쓰기까지', `${sec(p.cooldown)} 이상`]] : []),
+    ['예고', sec(p.telegraph)],
+    ...(p.stun ? [['경직 시간', sec(p.stun)]] : []),
+    ...(p.cooldown ? [['쿨타임', `${sec(p.cooldown)} 이상`]] : []),
   ];
 }
 
@@ -68,7 +68,12 @@ export function newIn(phase, boss) {
 /** 화면에 보여 줄 이름과 수치 */
 export function describe(entry, boss) {
   const p = [...boss.patterns, ...boss.minions.flatMap((m) => m.patterns)].find((x) => x.id === entry.source);
-  return { name: entry.name ?? p.name, facts: entry.facts ? entry.facts(boss, p) : patternFacts(p) };
+  const summoned = boss.minions.find((m) => m.patterns.includes(p));
+  const extra = [
+    ...(summoned?.revives ? [['되살아나는 횟수', `${summoned.revives}번`]] : []),
+    ...(summoned?.lifetime ? [['머무는 시간', sec(summoned.lifetime)]] : []),
+  ];
+  return { name: entry.name ?? p.name, facts: entry.facts ? entry.facts(boss, p) : [...patternFacts(p), ...extra] };
 }
 
 export const GROUPS = [
@@ -81,10 +86,10 @@ export const GROUPS = [
 export const PATTERNS = [
   {
     id: 'forward_slash', group: 'attack', source: 'forward_slash',
-    summary: '낫을 뒤로 뺐다가 앞쪽을 길게 베는 공격입니다.',
+    summary: '낫을 뒤로 뺐다가 앞을 길게 벱니다.',
     detail: '앞쪽 범위가 넓지만 뒤쪽에는 닿지 않습니다. 데미지는 작은 편이고, 맞으면 뒤로 밀려납니다.',
     dodge: ['보스가 낫을 뒤로 빼면 보스를 지나 등 뒤로 이동합니다.', '거리가 있으면 대시를 같이 씁니다.'],
-    tip: '뒤로 물러나는 것보다 등 뒤로 가는 쪽이 가깝고, 공격도 이어 갈 수 있습니다.',
+    tip: '뒤로 물러나는 것보다 등 뒤로 넘어가는 쪽이 가깝고 공격도 끊기지 않습니다.',
     hit: '등 뒤로 가지 않았을 때',
     stages: bossStages('forward_slash', '등 뒤로 이동'),
     scene: (b) => onlyBoss(b, 'forward_slash', 760, 900), starts: bossStarts('forward_slash'),
@@ -92,10 +97,9 @@ export const PATTERNS = [
   },
   {
     id: 'downward_slash', group: 'attack', source: 'downward_slash',
-    summary: '낫을 머리 위로 들었다가 내려찍는 공격입니다.',
+    summary: '낫을 머리 위로 들었다가 내려찍습니다.',
     detail: '범위가 높아서 일반 점프로는 넘기 어렵고, 보스 바로 뒤까지 닿습니다. 예고도 짧은 편입니다.',
     dodge: ['낫을 머리 위로 들면 바로 대시해서 등 뒤로 넘어갑니다. 걸어서는 늦습니다.', '보스 바로 뒤도 맞으니 조금 더 떨어집니다.'],
-    tip: '전방 베기를 피할 때보다 더 뒤로 가야 합니다.',
     hit: '등 뒤로 가지 않았을 때',
     stages: bossStages('downward_slash', '등 뒤로 대시'),
     scene: (b) => onlyBoss(b, 'downward_slash', 760, 830), starts: bossStarts('downward_slash'),
@@ -103,13 +107,13 @@ export const PATTERNS = [
   },
   {
     id: 'bind', group: 'attack', source: 'bind_volley', name: '속박과 낫 휘두르기',
-    summary: '앞쪽에 속박을 건 다음 낫을 크게 휘두르는 연속 공격입니다.',
+    summary: '앞에 속박을 걸고, 이어서 낫을 크게 휘두릅니다.',
     detail: '속박에 맞으면 움직일 수 없어서 이어지는 낫까지 맞고 멀리 밀려납니다. 묶여 있는 동안 붉은 실이나 독 안개가 겹치면 피해가 더 커집니다.',
     dodge: ['보스가 낫을 세우면 대시로 등 뒤에 갑니다. 걸어서는 늦기 쉽습니다.', '거리가 멀면 속박이 나오기 직전에 점프하고, 공중에서 윗점프(기본 ↑+Space)로 넘습니다.', '낫 휘두르기가 끝날 때까지 등 뒤에서 기다립니다.'],
-    tip: '늦었다면 무적기를 쓰세요. 묶인 다음에는 쓸 수 없습니다.',
+    tip: '늦었으면 무적기를 씁니다. 묶인 다음에는 쓸 수 없습니다.',
     facts: (b, p) => [
       ['피해', `HP ${pct(p.damage)} + ${pct(b.patterns.find((x) => x.id === 'bind_swing').damage)}`],
-      ['피할 시간', sec(p.telegraph)], ['묶이는 시간', sec(p.stun)], ['다시 쓰기까지', `${sec(p.cooldown)} 이상`],
+      ['예고', sec(p.telegraph)], ['묶이는 시간', sec(p.stun)], ['쿨타임', `${sec(p.cooldown)} 이상`],
     ],
     hit: '속박에 맞았을 때',
     stages: (b) => {
@@ -124,8 +128,8 @@ export const PATTERNS = [
   },
   {
     id: 'green_wave', group: 'attack', source: 'green_wave',
-    summary: '보스 앞자리를 뺀 양옆으로 초록색 뼈가 솟는 공격입니다. 멀수록 높습니다.',
-    detail: '보스 바로 앞에만 뼈가 솟지 않는 자리가 있고, 뒤쪽은 붙어 있어도 맞습니다. 멀리 도망가면 뼈가 높아서 넘을 수 없습니다. 한 번에 HP가 절반 깎입니다.',
+    summary: '양옆으로 초록색 뼈가 솟습니다. 보스에게서 멀수록 높습니다.',
+    detail: '보스 바로 앞에만 뼈가 솟지 않는 자리가 있고, 뒤쪽은 붙어 있어도 맞습니다. 멀리 도망가면 뼈가 높아서 넘을 수 없습니다.',
     dodge: ['초록색 범위가 보이면 보스 바로 앞으로 붙습니다.', '뼈가 사라질 때까지 그 자리에서 공격합니다.'],
     tip: '초록색은 보스 앞, 보라색은 보스 뒤가 안전합니다.',
     hit: '보스와 떨어져 있었을 때',
@@ -135,10 +139,10 @@ export const PATTERNS = [
   },
   {
     id: 'purple_wave', group: 'attack', source: 'purple_wave',
-    summary: '보스 양옆으로 보라색 뼈가 솟는 공격입니다. 가까울수록 높습니다.',
-    detail: '초록 뼈 파동과 반대로 보스 앞쪽이 가장 높습니다. 보스 바로 뒤에만 뼈가 솟지 않는 자리가 있습니다.',
+    summary: '양옆으로 보라색 뼈가 솟습니다. 보스에게 가까울수록 높습니다.',
+    detail: '초록 뼈 파동과 반대로 보스 바로 뒤에만 뼈가 솟지 않는 자리가 있습니다.',
     dodge: ['보라색 범위가 보이면 보스를 지나 등 뒤로 갑니다.', '보스 바로 뒤에 붙어 있습니다. 너무 멀어지면 뒤쪽 뼈에 맞습니다.'],
-    tip: '안전한 자리가 좁아서 보스와 조금 겹치게 서는 것이 좋습니다.',
+    tip: '안전한 자리가 좁으니 보스와 조금 겹쳐 섭니다.',
     hit: '보스 앞에 있었을 때',
     stages: bossStages('purple_wave', '보스 바로 뒤로 이동'),
     scene: (b) => onlyBoss(b, 'purple_wave', 800, 940), starts: bossStarts('purple_wave'),
@@ -146,10 +150,10 @@ export const PATTERNS = [
   },
   {
     id: 'spinning_slash', group: 'attack', source: 'spinning_slash',
-    summary: '낫을 돌려 양옆을 벤 다음, 양쪽으로 해골을 날리는 공격입니다.',
-    detail: '해골은 머리 높이로 날아오고, 낫보다 데미지가 큽니다.',
+    summary: '낫을 돌려 양옆을 벤 다음 해골을 양쪽으로 날립니다.',
+    detail: '해골은 머리 높이로 날아옵니다.',
     dodge: ['낫이 닿지 않는 거리까지 물러납니다. 가까이 있었다면 대시를 씁니다.', '해골이 날아오면 엎드렸다가 지나간 뒤 일어납니다.', '물러나지 않고 피하려면 낫이 돌기 직전에 점프하고, 공중에서 윗점프(기본 ↑+Space)로 낫과 해골을 함께 넘습니다.'],
-    tip: '낫은 맞더라도 해골은 피하는 것이 좋습니다.',
+    tip: '낫보다 해골이 더 아픕니다. 하나만 피할 수 있으면 해골을 피합니다.',
     hit: '가까이 서 있었을 때',
     stages: (b) => {
       const [telegraph, active] = bossStages('spinning_slash', '멀리 떨어지기')(b);
@@ -163,8 +167,8 @@ export const PATTERNS = [
     summary: '플레이어가 있는 자리로 순간이동합니다.',
     detail: '데미지는 없지만 이동한 뒤 바로 다음 공격을 할 수 있습니다. 공격이 닿지 않는 거리에 있을 때 자주 씁니다.',
     dodge: ['보스는 다음 공격을 시작하기 전까지 플레이어 쪽을 봅니다. 미리 뒤로 가도 소용이 없습니다.', '다음 공격의 예고를 보고 앞에 있을지 뒤로 갈지 정합니다.'],
-    tip: '보스가 제단에 닿으면 제단이 사라집니다. 제단 위에 있을 때 순간이동 예고가 보이면 제단에서 떨어지세요.',
-    facts: (b, p) => [['피해', '없음'], ['예고', sec(p.telegraph)], ['다시 쓰기까지', `${sec(p.cooldown)} 이상`]],
+    tip: '보스가 제단에 닿으면 제단이 사라집니다. 제단 위에 있을 때 순간이동 예고가 보이면 제단에서 떨어집니다.',
+    facts: (b, p) => [['피해', '없음'], ['예고', sec(p.telegraph)], ['쿨타임', `${sec(p.cooldown)} 이상`]],
     stages: (b) => {
       const p = b.patterns.find((x) => x.id === 'teleport');
       return [
@@ -179,11 +183,11 @@ export const PATTERNS = [
   {
     id: 'threads', group: 'gimmick', name: '붉은 실',
     summary: '천장에서 내려오는 실에 맞으면 초록 해골 하나가 빨간 해골로 바뀝니다.',
-    detail: '초록색 선이 먼저 표시되고, 1초쯤 뒤 붉게 변할 때 닿으면 맞습니다. HP는 깎이지 않지만 잠시 묶이고, 촛불이 하나 켜집니다. 초록 해골이 모두 없어지면 바로 패배합니다. HP가 0이 됐을 때도 초록 해골 하나를 잃고 부활합니다.',
+    detail: '초록색 선이 먼저 나오고, 붉게 변할 때 닿으면 맞습니다. HP는 깎이지 않지만 잠시 경직되고 촛불이 하나 켜집니다.',
     dodge: ['초록색 선 사이의 빈 곳으로 이동합니다.', '실이 모두 사라질 때까지 움직이지 않습니다.'],
     tip: '실이 비스듬하면 바닥 위치가 아니라 캐릭터 높이에서 닿는지를 봐야 합니다. 피할 곳이 없으면 무적기를 씁니다.',
     facts: ({ gimmick: { threads: t } }) => [
-      ['피해', '초록 해골 1개'], ['피할 시간', sec(t.telegraph)], ['묶이는 시간', sec(t.stun)],
+      ['피해', '초록 해골 1개'], ['예고', sec(t.telegraph)], ['경직 시간', sec(t.stun)],
       ['나오는 간격', `${sec(t.volley_cooldown)} 이상`],
     ],
     hit: '초록색 선 위에 있었을 때',
@@ -205,8 +209,8 @@ export const PATTERNS = [
   },
   {
     id: 'fragments', group: 'gimmick', name: '영혼 조각',
-    summary: '실에 맞고 4초쯤 뒤, 머리 위에서 영혼 조각 3개가 떨어집니다.',
-    detail: '맞은 시점이 아니라 조각이 나올 때 서 있는 위치로 떨어집니다. 떨어지는 속도는 느리지만 하나만 맞아도 데미지가 큽니다.',
+    summary: '실에 맞고 조금 뒤 머리 위에서 영혼 조각이 떨어집니다.',
+    detail: '맞은 자리가 아니라 조각이 나올 때 서 있는 자리로 떨어집니다. 느리지만 하나만 맞아도 아픕니다.',
     dodge: ['조각이 보이면 옆으로 걸어서 피합니다.'],
     tip: '제단을 쓰려고 일부러 실에 맞았을 때도 조각은 떨어집니다.',
     facts: ({ gimmick: { threads: { fragments: f } } }) => [
@@ -217,7 +221,7 @@ export const PATTERNS = [
       const { threads: t } = b.gimmick;
       return [
         { kind: 'telegraph', name: '실', frames: FIRST_HIT, say: '실에 맞음' },
-        { kind: 'stun', name: '묶임', frames: t.stun },
+        { kind: 'stun', name: '경직', frames: t.stun },
         { kind: 'telegraph', name: '대기', frames: t.fragments.delay - t.stun, say: '잠시 후 조각 낙하' },
         { kind: 'active', name: '조각', frames: 230, say: '옆으로 피하기' },
       ];
@@ -233,10 +237,10 @@ export const PATTERNS = [
   },
   {
     id: 'altar', how: '사용법', group: 'gimmick', name: '제단',
-    summary: 'HP를 모두 회복하고 빨간 해골을 초록 해골로 되돌립니다.',
-    detail: '실에 맞아 촛불이 필요한 만큼 켜지면 맵의 임의의 위치에 나타납니다. 해제하면 잠시 HP가 깎이지 않고 데미지도 올라갑니다.',
-    dodge: ['제단이 나타나면 그 위로 이동합니다.', '제단 키(기본 N)를 연타합니다. 스킬을 쓰는 중이나 경직 중에도 누를 수 있지만, 공중에서는 안 됩니다.', '해제하기 전에 제단이 사라지면 잠시 뒤 다른 위치에 다시 나타납니다. 누른 횟수는 초기화됩니다.'],
-    tip: 'HP가 넉넉할 때 촛불을 하나만 남기고 켜 두었다가, HP가 낮아지면 실에 한 번 더 맞아 제단을 부르는 방법도 있습니다. 영혼베기가 오면 촛불이 초기화되니 그 전에 써야 합니다.',
+    summary: '빨간 해골을 모두 초록으로 되돌리고 HP를 가득 채웁니다.',
+    detail: '실에 맞아 촛불이 다 켜지면 맵 아무 곳에나 나타납니다. 해제하면 잠시 HP가 깎이지 않고 데미지도 올라갑니다.',
+    dodge: ['제단 위로 갑니다.', '제단 키(기본 N)를 연타합니다. 스킬을 쓰는 중이나 경직 중에도 되지만 공중에서는 안 됩니다.', '해제하기 전에 제단이 사라지면 잠시 뒤 다른 자리에 다시 나옵니다. 처음부터 다시 눌러야 합니다.'],
+    tip: 'HP가 넉넉하면 촛불을 하나만 남겨 둡니다. HP가 낮아졌을 때 실에 한 번 맞으면 제단이 나옵니다. 영혼베기가 오면 촛불이 꺼지니 그 전에 씁니다.',
     note: '이 장면은 해골 2개로 시작해서 촛불 1개만으로 제단이 나타납니다.',
     facts: ({ gimmick: { altar: a, skulls, candle_fraction: half } }) => [
       ['필요한 촛불', Array.from({ length: skulls - 1 }, (_, i) => skulls - i)
@@ -249,7 +253,7 @@ export const PATTERNS = [
       const { threads: t } = b.gimmick;
       return [
         { kind: 'telegraph', name: '실에 맞음', frames: FIRST_HIT, say: '실에 맞으면 촛불 1개 점등' },
-        { kind: 'stun', name: '묶임', frames: t.stun, say: '제단 등장' },
+        { kind: 'stun', name: '경직', frames: t.stun, say: '제단 등장' },
         { kind: 'recovery', name: '이동', frames: 50, say: '제단으로 이동' },
         { kind: 'safe', name: '해제', frames: 77, say: '제단 키 연타' },
         { kind: 'safe', name: '회복', frames: 110, say: 'HP와 해골 회복' },
@@ -269,10 +273,9 @@ export const PATTERNS = [
   },
   {
     id: 'scythe', how: '대처법', group: 'gimmick', name: '영혼베기',
-    summary: '일정 시간마다 맵 전체를 베어 빨간 해골을 없앱니다.',
-    detail: '피할 수 없는 공격입니다. HP와 초록 해골에는 영향이 없지만 빨간 해골은 모두 사라지고, 촛불과 제단도 초기화됩니다. 보스는 잠시 사라졌다가 돌아오며, 돌아온 직후에는 데미지를 받지 않습니다.',
-    dodge: ['화면 위쪽에 표시되는 남은 시간을 확인합니다.', '빨간 해골이 있으면 시간이 다 되기 전에 제단으로 되돌립니다.'],
-    tip: '남은 시간이 얼마 없을 때는 실에 맞지 않도록 주의하세요.',
+    summary: '일정 시간마다 맵 전체를 베고 빨간 해골을 모두 없앱니다.',
+    detail: '피할 수 없습니다. HP와 초록 해골은 그대로지만 촛불과 제단은 사라집니다. 보스는 잠시 사라졌다가 돌아오고, 돌아온 직후에는 데미지를 받지 않습니다.',
+    dodge: ['빨간 해골이 있으면 시간이 다 되기 전에 제단을 해제합니다. 남은 시간은 화면 위쪽에 나옵니다.'],
     facts: ({ gimmick: { scythe, scythe_away: away, scythe_guard: guard } }) => [
       ['피해', '빨간 해골 전부'],
       ...scythe.map((s, i) => [scythe.length === 1 ? '간격' : i === 0 ? '처음 간격' : `보스 HP ${pct(scythe[i - 1].hp_above)} 이하`, sec(s.frames)]),
@@ -295,9 +298,8 @@ export const PATTERNS = [
   {
     id: 'mist', group: 'gimmick', name: '독 안개',
     summary: '안개 안에 있으면 HP가 계속 깎입니다.',
-    detail: '일정한 간격으로 맵의 임의의 위치에 생기고, 플레이어가 있는 자리에 생기기도 합니다. 공중에 생길 때도 있습니다.',
-    dodge: ['안개가 생기면 밖으로 나옵니다.', '안개가 없어질 때까지 다른 자리에서 싸웁니다.'],
-    tip: '오래 머물면 큰 공격에 맞은 것보다 HP를 더 잃을 수 있습니다.',
+    detail: '일정한 간격으로 아무 데나 생기고, 가끔 내 자리에 바로 생깁니다. 공중에 생길 때도 있습니다.',
+    dodge: ['보이면 바로 나옵니다. 오래 남아 있으니 안에서 버티지 않습니다.'],
     facts: ({ mist: m }) => [
       ['피해', `1초마다 HP ${pct(m.damage_per_second)}`], ['나오는 간격', sec(m.interval)], ['머무는 시간', sec(m.duration)],
     ],
@@ -319,8 +321,8 @@ export const PATTERNS = [
   {
     id: 'echo_attack', group: 'minion', source: 'echo_attack', name: '탐욕의 잔영',
     summary: '보스가 소환하는 잔영입니다. 가까이 오면 양옆을 공격합니다.',
-    detail: '플레이어를 따라다닙니다. 처치할 수 있지만 두 번까지 되살아납니다.',
-    dodge: ['공격 범위가 보이면 옆으로 벗어납니다.', '두 마리가 함께 붙으면 먼저 처치하는 것도 방법입니다.'],
+    detail: '플레이어를 따라다닙니다. 처치할 수 있지만 몇 번 되살아납니다.',
+    dodge: ['공격 범위가 보이면 옆으로 벗어납니다.', '두 마리가 함께 붙으면 먼저 처치합니다.'],
     tip: '쓰러져 있는 잔영에 닿아도 데미지를 받습니다.',
     note: '장면에는 한 마리만 나오지만 실제로는 두 마리를 소환합니다.',
     hit: '옆으로 피하지 않았을 때',
@@ -331,9 +333,9 @@ export const PATTERNS = [
   {
     id: 'super_knockback', group: 'minion', source: 'super_knockback', name: '스우: 슈퍼 넉백',
     summary: '스우 주변에 있으면 데미지를 받고 멀리 밀려납니다.',
-    detail: '밀려난 곳에 붉은 실이나 뼈 파동이 있으면 이어서 맞을 수 있습니다. 스우는 처치할 수 없고 20초쯤 뒤 사라집니다.',
+    detail: '밀려난 자리에 붉은 실이나 뼈 파동이 있으면 이어서 맞습니다.',
     dodge: ['공격 범위가 보이면 바깥으로 나갑니다.'],
-    tip: '예고가 길어서 바로 움직이면 걸어서도 피할 수 있습니다.',
+    tip: '예고가 길어서 걸어서도 피할 수 있습니다.',
     hit: '범위 안에 있었을 때',
     stages: minionStages('super_knockback', '범위 밖으로 이동'),
     scene: (b) => onlyMinion(b, 'summon_lotus', 'super_knockback', 450, 850), starts: minionStarts('super_knockback'),
@@ -342,7 +344,7 @@ export const PATTERNS = [
   {
     id: 'lotus_beam', group: 'minion', source: 'lotus_beam', name: '스우: 광선',
     summary: '스우가 바라보는 방향으로 광선을 쏩니다.',
-    detail: '예고가 짧아 뒤로 물러나기는 어렵지만, 높이가 낮아서 뛰어넘을 수 있습니다. 스우는 처치할 수 없고 20초쯤 뒤 사라집니다.',
+    detail: '예고가 짧아 뒤로 물러나기는 어렵지만, 높이가 낮아서 뛰어넘을 수 있습니다.',
     dodge: ['광선이 나오기 직전에 점프하고, 공중에서 윗점프(기본 ↑+Space)로 넘습니다.'],
     tip: '스우 뒤쪽에 있으면 맞지 않습니다.',
     hit: '뛰어넘지 않았을 때',
@@ -353,7 +355,7 @@ export const PATTERNS = [
   {
     id: 'charge', group: 'minion', source: 'charge', name: '데미안: 돌진',
     summary: '데미안이 앞으로 빠르게 돌진합니다.',
-    detail: '지나가는 길 전체에 데미지가 있고 거리가 길어서, 뒤로 물러나 피하기는 어렵습니다. 데미안은 처치할 수 없고 20초쯤 뒤 사라집니다.',
+    detail: '지나가는 길 전체에 데미지가 있고 거리가 길어서, 뒤로 물러나 피하기는 어렵습니다.',
     dodge: ['돌진하기 직전에 점프하고, 공중에서 윗점프(기본 ↑+Space)로 넘습니다.'],
     tip: '화살표는 돌진이 닿는 거리입니다.',
     lane: true, hit: '뛰어넘지 않았을 때',
@@ -364,9 +366,8 @@ export const PATTERNS = [
   {
     id: 'dive', group: 'minion', source: 'dive', name: '데미안: 낙하 공격',
     summary: '플레이어가 있는 자리로 순간이동해 칼을 내리꽂습니다.',
-    detail: '나타난 뒤에는 따라오지 않으므로 옆으로 조금만 움직이면 피할 수 있습니다. 데미안은 처치할 수 없고 20초쯤 뒤 사라집니다.',
+    detail: '나타난 뒤에는 따라오지 않아서 옆으로 조금만 움직이면 됩니다.',
     dodge: ['데미안이 겹쳐서 나타나면 바로 옆으로 피합니다.'],
-    tip: '한자리에서 계속 공격하고 있으면 맞기 쉽습니다.',
     hit: '제자리에 있었을 때',
     stages: minionStages('dive', '옆으로 피하기'),
     scene: (b) => onlyMinion(b, 'summon_damien', 'dive', 450, 950), starts: minionStarts('dive'),

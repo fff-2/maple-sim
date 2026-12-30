@@ -63,7 +63,7 @@ nav button[aria-current] { background: var(--field-lit); box-shadow: inset 2px 0
 
 /* ── 첫 화면: 큰 그림 위에 이름과 소개, 그 아래에 규칙 ── */
 .overview :is(main, aside) { display: none; }
-#overview { grid-column: 2 / -1; display: grid; gap: 40px; min-width: 0; }
+#overview { grid-column: 2 / -1; display: grid; gap: 32px; min-width: 0; }
 .hero { display: grid; align-content: end; min-height: min(56vh, 460px); }
 /* 그림은 목록과 머리글 뒤까지 화면 폭을 채우고 가장자리에서 배경으로 사라진다 */
 .art {
@@ -78,50 +78,50 @@ nav button[aria-current] { background: var(--field-lit); box-shadow: inset 2px 0
 #picture:not([src]) { visibility: hidden; }
 @keyframes breathe { to { transform: scale(1.025); } }
 .hero-text { max-width: 430px; text-shadow: 0 1px 12px var(--bg), 0 0 3px var(--bg); }
-.hero h2 { font-size: 52px; line-height: 1.15; letter-spacing: -.01em; }
+.hero h2 { font-size: 44px; line-height: 1.15; letter-spacing: -.01em; }
 .lead { margin-top: 10px; font-size: 17px; line-height: 1.6; }
-.stats { display: flex; flex-wrap: wrap; gap: 6px 28px; margin-top: 18px; }
-.stats dt { color: var(--dim); font-size: 13px; }
-.stats dd { font-size: 19px; font-weight: 700; }
-.stats > div { display: grid; }
-#overview h3 { margin-bottom: 14px; font-size: 19px; letter-spacing: -.01em; }
-#overview p { color: var(--dim); }
-#overview .lead { color: var(--ink); }
-.link { padding: 0; background: none; color: inherit; text-align: left; text-decoration: underline; text-decoration-color: #ffffff40; text-underline-offset: 4px; }
-.link:hover { background: none; color: var(--gold); text-decoration-color: currentColor; }
+.stats { display: grid; gap: 2px; margin-top: 14px; }
+.stats > div { display: grid; grid-template-columns: 128px auto; justify-content: start; }
+.stats dt { color: var(--dim); }
+.stats dd { font-weight: 700; }
+#overview h3 { margin-bottom: 10px; font-size: 17px; letter-spacing: -.01em; }
+.link { padding: 0; background: none; color: inherit; text-align: left; }
+.link:hover { background: none; color: var(--gold); }
 
-/* 실 → 해골과 촛불 → 두 갈래 */
-.flow { list-style: none; display: grid; grid-template-columns: 1fr 1fr 1.25fr; grid-template-rows: auto auto; gap: 22px 56px; }
-.flow li { position: relative; display: grid; grid-template-columns: 52px 1fr; column-gap: 14px; align-content: start; }
-.flow li:not(.split) { grid-row: span 2; align-content: center; }
-.flow svg { grid-row: span 2; width: 52px; height: 52px; }
-.flow .green { color: var(--green); }
-.flow .red { color: #ff5a6a; }
-.flow :is(b, .link) { font-size: 17px; font-weight: 700; justify-self: start; }
-.flow .good .link { color: var(--green); }
-.flow .bad .link { color: #ff8d7a; }
-/* 다음 단계로 잇는 선. 갈라지는 곳은 위아래로 나뉜다 */
-.flow li:not(:first-child)::before { content: ''; position: absolute; right: calc(100% + 12px); top: 50%; width: 32px; height: 1px; background: linear-gradient(90deg, #ffffff14, #ffffff70); }
-.flow .split::before { top: 26px; }
-.flow .bad::after { content: ''; position: absolute; right: calc(100% + 43px); bottom: calc(100% - 26px); width: 1px; height: calc(100% + 22px); background: #ffffff40; }
+/* 해골과 촛불이 바뀌는 네 순간. 그림은 전투 화면과 같다 */
+.flow { list-style: none; display: grid; gap: 14px; max-width: 860px; }
+.flow li { display: grid; grid-template-columns: 160px 1fr; gap: 20px; align-items: center; }
+.flow .link { display: inline; font-weight: 700; text-decoration: underline; text-decoration-color: #ffffff40; text-underline-offset: 4px; }
+.state { display: grid; gap: 3px; }
+.state span { display: flex; gap: 4px; }
+.state svg { width: 26px; height: 26px; }
+.state .green { color: var(--green); }
+.state .red { color: #ff5a6a; }
+.state .lost { color: #6a5e7c; opacity: .45; }
+.state .candles svg { width: 14px; height: 14px; }
+.state .lit { color: #ffcf7d; }
+.state .unlit { color: #000; stroke: #a89dba; stroke-width: 2.5; }
+
+/* 페이즈마다 한 줄 */
+.stages-of-boss { display: grid; max-width: 860px; }
+.stages-of-boss > div { display: grid; grid-template-columns: 64px 108px 1fr; align-items: baseline; padding: 7px 0; }
+.stages-of-boss > div + div { box-shadow: inset 0 1px var(--hair); }
+.stages-of-boss small { color: var(--dim); font-size: 13px; }
+.stages-of-boss ul { display: flex; flex-wrap: wrap; gap: 0 18px; }
+.stages-of-boss p { grid-column: 3; }
+.stages-of-boss .link { padding: 3px 0; }
 
 /* 직업 도감의 첫 화면 */
-.job-title { margin-top: 6px; font-size: 19px; font-weight: 700; }
-#overview .job-title { color: var(--gold); }
-.traits { display: grid; grid-template-columns: 1fr 1fr; gap: 26px 48px; }
-.traits b { display: block; margin-bottom: 4px; font-size: 17px; }
-.traits .icons { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 10px; }
-.traits .icons button { display: flex; align-items: center; gap: 7px; padding: 3px 0; background: none; color: var(--ink); }
-.traits .icons button:hover { color: var(--gold); }
+.traits { display: grid; gap: 10px; max-width: 860px; }
+.traits > div { display: grid; grid-template-columns: 140px 1fr; gap: 20px; }
 .icon { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.traits .icon { width: 22px; height: 22px; color: var(--ether); }
-.skill-groups { margin-top: 8px; }
-.skill-groups > div { display: grid; grid-template-columns: 92px 1fr; padding: 16px 0; }
-.skill-groups > div + div { box-shadow: inset 0 1px var(--hair); }
-.skill-groups h4 { margin: 0; padding-top: 14px; font-size: 14px; font-weight: 400; color: var(--dim); }
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, 80px); gap: 14px 4px; }
-.tiles button { display: grid; justify-items: center; align-content: start; gap: 6px; padding: 0; background: none; font-size: 13px; line-height: 1.3; text-align: center; color: var(--dim); }
-.tiles span { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 4px; background: #1d1730; color: var(--ink); transition: background-color .12s, color .12s; }
+.skill-groups { display: flex; flex-wrap: wrap; gap: 22px 40px; }
+.skill-groups h4 { margin: 0 0 8px; font-size: 14px; font-weight: 400; color: var(--dim); }
+/* 전투 화면의 칸처럼 왼쪽 위에 키를 적는다 */
+.tiles { display: flex; flex-wrap: wrap; gap: 10px 4px; margin-left: -12px; }
+.tiles button { display: grid; justify-items: center; align-content: start; gap: 6px; width: 72px; padding: 0; background: none; font-size: 12px; line-height: 1.3; text-align: center; color: var(--dim); }
+.tiles span { position: relative; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 4px; background: #2e2544; color: var(--ink); transition: background-color .12s, color .12s; }
+.tiles kbd { position: absolute; left: 4px; top: 2px; font-family: inherit; font-size: 10.5px; font-weight: 700; line-height: 13px; color: var(--dim); }
 .tiles button:hover { color: var(--ink); }
 .tiles button:hover span { background: #3a3050; color: var(--gold); }
 
@@ -139,15 +139,6 @@ nav button[aria-current] { background: var(--field-lit); box-shadow: inset 2px 0
 nav .group button { padding: 6px 10px; text-align: center; white-space: nowrap; border-radius: 4px 4px 0 0; }
 #jump { display: none; font: inherit; color: var(--ink); background: #1d1730; border: 0; border-radius: 4px; padding: 8px 10px; }
 
-.lose { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 40px; color: var(--dim); }
-.lose b { display: block; color: var(--ink); font-size: 16px; }
-
-.stages-of-boss { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 20px 24px; }
-.stages-of-boss > div { padding-top: 12px; box-shadow: inset 0 2px var(--gold); }
-.stages-of-boss > div > b { margin-right: 8px; font-size: 16px; }
-.stages-of-boss small { color: var(--dim); font-size: 13px; }
-.stages-of-boss ul { display: flex; flex-wrap: wrap; gap: 2px 16px; margin: 6px 0; }
-.stages-of-boss .link { padding: 3px 0; }
 h2 { font-size: 30px; line-height: 1.25; letter-spacing: .01em; }
 #summary { color: var(--dim); }
 
@@ -194,20 +185,11 @@ main:has(#big-play[hidden]) #pause { --icon: polygon(10% 5%, 38% 5%, 38% 95%, 62
 #stages :is(.recovery, .safe) { --kind: var(--opening); }
 #stages .now { opacity: 1; color: var(--ink); font-weight: 700; }
 #cursor { position: absolute; top: -4px; height: 14px; width: 3px; margin-left: -1px; border-radius: 2px; background: #fff; pointer-events: none; }
-.hint { margin-top: 4px; color: var(--dim); font-size: 12px; }
 
 aside { display: grid; gap: 24px; padding-top: 4px; }
 aside h3 { margin-bottom: 6px; font-size: 13px; font-weight: 400; color: var(--dim); }
-#dodge { list-style: none; counter-reset: step; display: grid; gap: 10px; font-size: 17px; line-height: 1.5; }
-#dodge li { counter-increment: step; display: grid; grid-template-columns: 22px 1fr; }
-#dodge li::before { content: counter(step); color: var(--green); font-weight: 700; }
+#dodge { display: grid; gap: 10px; font-size: 16px; }
 .tip { margin-top: 8px; color: var(--dim); }
-#phases { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; margin: 6px 0 14px; }
-#phases span { padding-top: 7px; box-shadow: inset 0 3px var(--field-lit); color: #938aa3; line-height: 1.35; }
-#phases .on { box-shadow: inset 0 3px var(--gold); color: var(--ink); }
-#phases b, #phases small { display: block; font-size: 13px; }
-#phases small { font-size: 12px; }
-#phases span:not(.on) b { font-weight: 400; }
 #facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; }
 #facts dt { color: var(--dim); }
 #facts dd { font-weight: 700; text-align: right; }
@@ -227,9 +209,9 @@ aside h3 { margin-bottom: 6px; font-size: 13px; font-weight: 400; color: var(--d
   .hero { min-height: var(--tall); }
   .art { height: calc(var(--tall) + 120px); }
   .hero-text { max-width: 540px; }
-  .hero h2 { font-size: 68px; }
+  .hero h2 { font-size: 54px; }
   .lead { font-size: 19px; }
-  #dodge { font-size: 19px; }
+  #dodge { font-size: 18px; }
 }
 /* 그림보다 넓은 창에서는 오른쪽 끝도 배경으로 사라지게 한다 */
 @media (min-width: 1921px) {
@@ -240,11 +222,6 @@ aside h3 { margin-bottom: 6px; font-size: 13px; font-weight: 400; color: var(--d
   .page { grid-template-columns: 176px minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 24px; }
   nav { grid-row: span 2; }
   aside { grid-column: 2; }
-  .flow { gap: 22px 44px; grid-template-columns: 1fr 1fr 1.15fr; }
-  .flow li { grid-template-columns: 1fr; }
-  .flow svg { grid-row: auto; margin-bottom: 6px; }
-  .flow .bad::after, .flow li::before { display: none; }
-  .stages-of-boss { grid-template-columns: 1fr 1fr; }
 }
 /* 휴대전화: 목록은 옆으로 미는 한 줄로 바꾼다 */
 @media (max-width: 720px), (max-height: 480px) {
@@ -266,24 +243,17 @@ aside h3 { margin-bottom: 6px; font-size: 13px; font-weight: 400; color: var(--d
   nav.with-jump :is(#list, .intro), nav.with-jump::after { display: none; }
   nav.with-jump button { padding: 8px 10px; }
   #jump { display: block; flex: 1; min-width: 0; min-height: 44px; }
-  .traits { grid-template-columns: 1fr; gap: 22px; }
-  .skill-groups > div { grid-template-columns: 1fr; gap: 10px; }
-  .skill-groups h4 { padding: 0; }
-  .tiles { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }
-  .traits .icons button { min-height: 36px; }
+  .tiles { margin-left: -9px; }
+  .tiles button { width: 66px; }
   h2 { font-size: 26px; }
   .intro { flex: none; align-self: end; }
-  #overview { gap: 34px; }
+  #overview { gap: 28px; }
   .hero { min-height: 400px; margin-top: -14px; position: relative; }
   .art { inset: 0 -16px auto; width: auto; height: 100%; --side: linear-gradient(#000, #000); mask-image: linear-gradient(#000 38%, #0005 78%, #0000), var(--side); }
   #picture { object-position: 92% 0; }
-  .hero h2 { font-size: 38px; }
+  .hero h2 { font-size: 36px; }
   .lead { font-size: 16px; }
-  /* 흐름은 위에서 아래로 */
-  .flow, .lose, .stages-of-boss { grid-template-columns: 1fr; gap: 20px; }
-  .flow li, .flow li:not(.split) { grid-template-columns: 44px 1fr; grid-row: auto; }
-  .flow svg { grid-row: span 2; width: 44px; height: 44px; margin: 0; }
-  .link { min-height: 32px; }
+  .stages-of-boss .link { min-height: 32px; }
   .screen { aspect-ratio: 4 / 3; max-height: none; width: auto; margin: 0 -16px; border-radius: 0; }
   .controls { gap: 5px; }
   .controls button { min-height: 44px; padding: 9px 11px; }
@@ -291,6 +261,13 @@ aside h3 { margin-bottom: 6px; font-size: 13px; font-weight: 400; color: var(--d
   #stages button { min-height: 44px; font-size: 12px; }
   aside { margin-top: 24px; }
   .move button { min-height: 44px; }
+}
+/* 폭이 좁으면 이름과 설명을 위아래로 놓는다 */
+@media (max-width: 720px) {
+  .flow li { grid-template-columns: 1fr; gap: 4px; }
+  .traits > div { grid-template-columns: 1fr; gap: 2px; }
+  .stages-of-boss > div { grid-template-columns: 64px 1fr; }
+  .stages-of-boss :is(ul, p) { grid-column: 1 / -1; }
 }
 /* 눕힌 휴대전화: 장면을 왼쪽에 두고 버튼을 옆에 놓아 한 화면에 담는다 */
 @media (max-height: 480px) and (min-width: 560px) {
@@ -303,16 +280,13 @@ aside h3 { margin-bottom: 6px; font-size: 13px; font-weight: 400; color: var(--d
   #overview { grid-column: 1 / -1; }
   .hero { min-height: calc(100dvh - 60px); }
   .hero-text { max-width: 46%; }
-  .flow, .lose { grid-template-columns: 1fr 1fr; }
   .screen { grid-area: 2 / 1 / span 5; margin: 0; aspect-ratio: auto; height: calc(100dvh - 92px); border-radius: 6px; }
   .title { grid-column: 2; margin-bottom: 4px; }
   h2 { font-size: 21px; }
   #summary { font-size: 14px; }
   .controls { grid-column: 2; margin-top: 4px; }
   .controls .spacer, .controls > button::before { display: none; }
-  .timeline, .hint { grid-column: 2; }
-  .timeline { margin-top: 8px; }
-  .hint { margin: 0; }
+  .timeline { grid-column: 2; margin-top: 8px; }
   aside > * { grid-column: 1 / -1; margin-top: 20px; }
   aside > :first-child { grid-area: 6 / 2; margin-top: 8px; }
   aside h3 { margin-bottom: 2px; }

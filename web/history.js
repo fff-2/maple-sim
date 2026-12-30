@@ -7,7 +7,7 @@ const SHORT_WAIT = 12;
 /** 누르고 있는 행동은 시간을, 나머지는 횟수를 적는다 */
 const HELD = {
   move_left: ['←', '이동'], move_right: ['→', '이동'], crouch: ['↓', '엎드리기'], idle: ['·', '대기'],
-  stun: ['×', '맞아서 굳음'], respawn: ['×', '쓰러짐'],
+  stun: ['×', '경직'], respawn: ['×', '쓰러짐'],
 };
 const PRESSED = { jump: ['↑', '점프'], air_jump: ['↗', '공중 점프'], up_jump: ['⇑', '윗점프'], interact: ['◆', '제단 누르기'] };
 

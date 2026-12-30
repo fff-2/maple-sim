@@ -28,13 +28,15 @@ openGuide((defs) => {
   }));
   $('jump').addEventListener('change', () => { location.hash = $('jump').value; });
 
-  /** 스킬 그림과 이름이 있는 단추 */
-  function skillButton(entry, tile) {
+  /** 스킬 그림과 처음 정해진 키, 이름이 있는 단추 */
+  function skillButton(entry) {
     const button = element('button');
     button.dataset.hash = hashOf(entry);
     const icon = element('span');
     icon.innerHTML = iconOf(entry.skill ?? entry.id);
-    button.append(tile ? icon : icon.firstChild, nameOf(entry));
+    const key = keyOf(entry);
+    if (key) icon.append(element('kbd', '', key));
+    button.append(icon, nameOf(entry));
     return button;
   }
 
@@ -54,26 +56,22 @@ openGuide((defs) => {
     }));
 
     $('job-name').textContent = classDef.name;
-    $('job-title').textContent = job.title;
     $('job-intro').textContent = job.intro;
     const { resource, action_slots: slots } = classDef;
     const guard = classDef.skills.find((s) => s.id === slots.guard);
     $('job-facts').replaceChildren(...statList([
-      ['스킬', `${job.entries.filter((e) => e.skill).length}개`],
       ...(resource.max > 0 ? [[resource.name, `최대 ${resource.max}`]] : []),
-      [`무적기 (${guard.name})`, `${cooldownOf(guard)}마다`],
+      [guard.name === '무적' ? '무적기' : `무적기 (${guard.name})`, `${cooldownOf(guard)}마다`],
     ]));
     $('traits').replaceChildren(...job.traits.map((trait) => {
       const box = element('div');
-      const icons = element('div', 'icons');
-      icons.append(...trait.skills.map((id) => skillButton(job.entries.find((e) => e.id === id), false)));
-      box.append(element('b', '', trait.name), element('p', '', trait.text), icons);
+      box.append(element('b', '', trait.name), element('p', '', trait.text));
       return box;
     }));
     $('skill-groups').replaceChildren(...job.groups.map((g) => {
       const box = element('div');
       const tiles = element('div', 'tiles');
-      tiles.append(...of(g).map((e) => skillButton(e, true)));
+      tiles.append(...of(g).map((e) => skillButton(e)));
       box.append(element('h4', '', g.name), tiles);
       return box;
     }));
@@ -82,8 +80,8 @@ openGuide((defs) => {
   /** 직접 누르는 스킬이면 처음 정해진 키 */
   function keyOf(entry) {
     const { bindings } = layoutFor(classDef);
-    const code = bindings.find((b) => b.type === 'skill' && b.id === entry.skill)?.code;
-    return code ? [['기본 키', keyLabel(code)]] : [];
+    const code = entry.skill && bindings.find((b) => b.type === 'skill' && b.id === entry.skill)?.code;
+    return code ? keyLabel(code) : '';
   }
 
   return {
@@ -113,12 +111,13 @@ openGuide((defs) => {
       const def = skillOf(entry);
       const { line, more } = def ? textOf(job.id, entry.skill) : entry;
       const cooldown = def ? cooldownOf(def) : '';
+      const key = keyOf(entry);
       document.title = `${name} - ${classDef.name}`;
       $('name').textContent = name;
       $('summary').textContent = line;
       $('detail').textContent = more;
       $('dodge').replaceChildren(...entry.how.map((text) => element('li', '', text)));
-      const facts = def ? [...keyOf(entry), ...(cooldown ? [['쿨타임', cooldown]] : []), ...factsOf(def, classDef)] : entry.facts?.(classDef) ?? [];
+      const facts = def ? [...(key ? [['기본 키', key]] : []), ...(cooldown ? [['쿨타임', cooldown]] : []), ...factsOf(def, classDef)] : entry.facts?.(classDef) ?? [];
       $('facts').replaceChildren(...factList(facts));
       $('facts').parentElement.hidden = facts.length === 0 && !entry.note;
       $('note').textContent = entry.note ?? '';
