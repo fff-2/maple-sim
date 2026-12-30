@@ -685,24 +685,27 @@ details > * + * { margin-top: 10px !important; }
 .touch:not(.side) #settings:has(#resume[hidden]) { background: linear-gradient(#0d091799, var(--panel) 240px); }
 .touch:has(#settings:not([hidden])) #modes { visibility: hidden; }
 .touch #settings .card { width: min(640px, 100%); margin: 0 auto; padding: 0; background: none; }
-.touch .sheet { padding: max(16px, env(safe-area-inset-top)) 20px 12px; gap: 16px; }
+.touch .sheet { --top: max(16px, env(safe-area-inset-top)); padding: var(--top) 20px 12px; gap: 16px; }
 .touch .sheet h2 { font-size: 32px; }
-/* 아래로 더 있으면 화살표를 보여주고, 끝까지 내리면 없앤다 (more.js) */
-.touch :is(.sheet, #result .card)::after {
+/* 위나 아래로 더 있으면 그쪽에 화살표를 보여주고, 끝에 닿으면 없앤다 (more.js) */
+.touch :is(.sheet, #result .card)::before, .touch :is(.sheet, #result .card)::after {
   content: '';
   position: sticky;
-  bottom: -12px;
   z-index: 2;
   height: 52px;
-  margin: -52px -20px -12px;
   justify-self: stretch;
   background: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%23f0e9f7" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l7 7 7-7"/></svg>') center 65% / 22px no-repeat, linear-gradient(#0b071400, #0b0714f2 75%);
   pointer-events: none;
   opacity: 0;
   transition: opacity .15s;
 }
+.touch .sheet::after { bottom: -12px; margin: -52px -20px -12px; }
 .touch #result .card::after { bottom: -16px; margin: -52px 0 -16px; }
-.touch :is(.sheet, #result .card)[data-more]::after { opacity: 1; }
+/* 위쪽 화살표는 첫 줄에 겹쳐 놓아 자리를 차지하지 않는다 */
+.touch :is(.sheet, #result .card) > :first-child { grid-area: 1 / 1; }
+.touch :is(.sheet, #result .card)::before { grid-area: 1 / 1; align-self: start; top: calc(-1 * var(--top)); margin: calc(-1 * var(--top)) -20px calc(var(--top) - 52px); transform: scaleY(-1); }
+.touch #result .card::before { margin-inline: 0; }
+.touch :is(.sheet, #result .card)[data-above]::before, .touch :is(.sheet, #result .card)[data-below]::after { opacity: 1; }
 .touch .actions { padding: 12px 20px max(16px, env(safe-area-inset-bottom)); }
 .touch :is(.card button, .card a.button) { min-height: 44px; }
 .touch .actions .turn { grid-column: 1 / -1; }
@@ -710,7 +713,7 @@ details > * + * { margin-top: 10px !important; }
 .touch .setting h3 { line-height: 44px; }
 .touch .setting .group button { min-width: 44px; }
 .touch input[type="number"] { font-size: 16px; min-height: 44px; } /* 이보다 작으면 iOS가 화면을 확대한다 */
-.touch #result .card { max-height: var(--height); overflow: auto; padding: 16px; background: none; }
+.touch #result .card { --top: 16px; max-height: var(--height); overflow: auto; padding: 16px; background: none; }
 /* 띠 대신 화면 전체를 덮고, 위쪽 버튼은 그 위에 남긴다 */
 .touch #result { background: #0a0612f0; }
 .touch:has(#result:not([hidden])) :is(#modes, .commands) { z-index: 6; }

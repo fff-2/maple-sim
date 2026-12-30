@@ -945,16 +945,17 @@ async function placing() {
     // 아래로 더 있을 때만 화살표가 보인다
     const more = () => phone.evaluate(async () => {
       const el = document.querySelector('.sheet');
-      const shown = () => new Promise((done) => { setTimeout(() => done(Number(getComputedStyle(el, '::after').opacity) > 0.9), 260); });
+      const shown = (part) => new Promise((done) => { setTimeout(() => done(Number(getComputedStyle(el, part).opacity) > 0.9), 260); });
       const left = el.scrollHeight - el.clientHeight;
-      const top = await shown();
+      const top = [await shown('::before'), await shown('::after')];
       el.scrollTop = left;
-      const end = await shown();
+      const end = [await shown('::before'), await shown('::after')];
       el.scrollTop = 0;
       return { left, top, end };
     });
     const hint = await more();
-    check(`${name}: 설정에 아래로 더 있으면 표시하고 끝까지 내리면 없앤다`, hint.top === hint.left > 16 && !hint.end, hint);
+    const long = hint.left > 24;
+    check(`${name}: 설정에 위나 아래로 더 있으면 그쪽에만 표시한다`, String([hint.top, hint.end]) === String([false, long, long, false]), hint);
     if (turned) await phone.tap('#settings .turn');
     const home = [await at(jump), await at(pad)];
     const room = () => phone.evaluate(() => __viewer.renderer.room);
@@ -1750,6 +1751,16 @@ async function jobGuide() {
     });
   };
   check('직업 도감: 고른 스킬이 목록에서 보인다', await strip());
+  // 주소창이 접히면 innerHeight만 늘고 clientHeight는 그대로다
+  const ends = await guide(async () => {
+    const root = document.scrollingElement;
+    Object.defineProperty(root, 'clientHeight', { configurable: true, get: () => innerHeight - 56 });
+    const at = async (y) => { scrollTo(0, y); await new Promise((done) => { setTimeout(done, 60); }); return ['above', 'below'].map((k) => document.body.hasAttribute(`data-${k}`)); };
+    const seen = [await at(0), await at(root.scrollHeight)];
+    delete root.clientHeight;
+    return seen;
+  });
+  check('도감: 주소창이 접혀도 끝까지 내리면 아래 표시가 없어진다', String(ends) === 'false,true,true,false', ends);
   await page.setViewportSize({ width: 844, height: 390 });
   await page.click('#jobs [data-job="basic"]');
   await wait(100);
