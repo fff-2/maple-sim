@@ -1022,6 +1022,12 @@ async function skillTips() {
   await wait(100);
   check('칸을 고른 채 계속해도 Space로 뛴다', !(await snap()).player.grounded && await tabs() === '-1');
   await pause(true);
+  const taken = await page.evaluate(() => ['#skill-tip a', '#open-jobs', '#open-guide'].filter((at) => {
+    const e = new KeyboardEvent('keydown', { code: 'Enter', key: 'Enter', bubbles: true, cancelable: true });
+    document.querySelector(at).dispatchEvent(e);
+    return e.defaultPrevented;
+  }));
+  check('링크에서 누른 Enter는 게임이 가로채지 않는다', taken.length === 0, taken);
 }
 
 /** 싸우던 상황을 그대로 AI와 주고받는다. */
@@ -1340,7 +1346,20 @@ async function jobGuide() {
   await page.goto(new URL('jobs.html#adele/bloom', url).href);
   await wait(100);
   await page.click('#plays button:nth-child(2)');
+  await page.focus('#plays button:nth-child(2)');
+  const kept = await guide(() => {
+    const before = __guide.state.paused;
+    const e = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+    document.getElementById('jump').dispatchEvent(e);
+    return !e.defaultPrevented && before === __guide.state.paused;
+  });
+  check('직업 도감: 고르기 상자의 키를 가로채지 않는다', kept);
   check('직업 도감: 비교 장면', await guide(() => __guide.state.play) === 'plain');
+  await page.goto('about:blank');
+  await page.goto(`${new URL('jobs.html', url).href}#adele/%E0`);
+  await page.waitForFunction('window.__guide', null, { timeout: 10000 });
+  check('직업 도감: 깨진 주소는 첫 화면을 연다', await page.isVisible('#overview') && !await page.textContent('#fatal'));
+  await page.click('#jobs [data-job="adele"]');
   await page.setViewportSize({ width: 390, height: 844 });
   await wait(100);
   check('직업 도감: 휴대전화에서 옆으로 넘치지 않는다', await guide(() => document.documentElement.scrollWidth) <= 390);
