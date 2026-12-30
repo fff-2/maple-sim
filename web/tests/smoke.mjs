@@ -460,6 +460,36 @@ async function hudStates() {
   await page.click('#mode-manual');
 }
 
+/** 아주 큰 창에서는 글자와 스킬 칸이 커진다. 그래도 서로 겹치거나 화면을 벗어나지 않는다. */
+async function bigScreen() {
+  await Promise.all([[1920, 1080], [2200, 1100], [2560, 1300]].flatMap(([width, height]) => ['basic', 'adele'].map(async (job) => {
+    const wide = await browser.newPage({ viewport: { width, height } });
+    wide.on('pageerror', (e) => errors.push(e.message));
+    await wide.goto(`${url}?seed=7`);
+    await wide.waitForFunction('window.__viewer');
+    await wide.click(`#jobs button[value="${job}"]`);
+    await wide.click('#start');
+    await wide.keyboard.press('p');
+    await wide.click('#mode-bot');
+    await wide.evaluate(() => { for (let i = 0; i < 8; i++) __viewer.step(100); });
+    await wide.hover('.slot-row:first-child .slot');
+    await wide.waitForSelector('#skill-tip');
+    const now = await wide.evaluate(() => {
+      const parts = ['#modes', '.commands', '.boss-hud', '#buffs', '#history', '.bottom .vitals', '.slot-row:first-child', '.slot-row + .slot-row', '#handover', '#skill-tip'];
+      const boxes = parts.map((q) => [q, document.querySelector(q)?.getBoundingClientRect()]).filter(([, r]) => r?.width && r.height);
+      const bad = boxes.filter(([, r]) => r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight).map(([q]) => q);
+      boxes.forEach(([a, x], i) => boxes.slice(i + 1).forEach(([b, y]) => {
+        if (Math.min(x.right, y.right) - Math.max(x.left, y.left) > 1 && Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 1) bad.push(`${a} × ${b}`);
+      }));
+      const cut = [...document.querySelectorAll('.slot kbd')].filter((k) => k.getBoundingClientRect().right > k.closest('.slot').getBoundingClientRect().right - 1);
+      return { bad, cut: cut.map((k) => k.textContent), tile: document.querySelector('.slot-row:first-child .face').offsetWidth };
+    });
+    check(`${width}x${height} ${job}: 칸과 글자가 화면에 맞고 겹치지 않는다`, !now.bad.length && !now.cut.length && (width < 2200 ? now.tile === 62 : now.tile >= 70), now);
+    if (shots) await wide.screenshot({ path: join(shots, `big_${width}_${job}.png`) });
+    await wide.close();
+  })));
+}
+
 async function settings() {
   await fresh();
   await key.press('p'); // 재개
@@ -1800,7 +1830,7 @@ async function jobGuide() {
 }
 
 try {
-  const parts = [readyKeys, realTime, movementKeys, skillKeys, skillTips, attackHeld, hudStates, settings, altarKey, modesAndButtons, situations, drawTime, extremeMode, damageMult, result, winChance, closedJob, basicClass, handover, mobile, firstLook, placing, watchAi, patternGuide, jobGuide];
+  const parts = [readyKeys, realTime, movementKeys, skillKeys, skillTips, attackHeld, hudStates, bigScreen, settings, altarKey, modesAndButtons, situations, drawTime, extremeMode, damageMult, result, winChance, closedJob, basicClass, handover, mobile, firstLook, placing, watchAi, patternGuide, jobGuide];
   await loading();
   if (only && !only.includes('realTime')) {
     // 뒤쪽 점검은 전투가 시작되어 멈춰 있는 상태를 전제로 한다

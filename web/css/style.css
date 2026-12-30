@@ -468,6 +468,63 @@ details > * + * { margin-top: 10px !important; }
   .actions { padding-inline: 32px; }
   #modes { margin-left: 8px; }
 }
+/* 아주 큰 화면(2560x1440 등)에서는 글자와 칸을 1.25배로 키운다 */
+@media (min-width: 2200px) and (min-height: 1100px) {
+  :root { font-size: 18px; }
+  #settings .card, #result .card { zoom: 1.25; font-size: 15px; }
+  .toolbar { padding: 14px 20px; }
+  .commands { width: 300px; }
+  #modes button { height: 42px; padding: 0 11px; font-size: 19px; }
+  #speeds button, #step { height: 36px; padding: 0 11px; font-size: 16px; }
+  .glyph { gap: 6px; height: 50px; padding: 0 10px; }
+  .glyph::before { width: 32px; height: 32px; }
+  body:not(.touch) .glyph[data-key]::after { font-size: 15px; }
+
+  .frame { --top: 165px; }
+  .boss-hud { width: min(60%, 1125px); }
+  .boss-title { gap: 12px; line-height: 30px; }
+  #boss-name { font-size: 26px; }
+  #level { padding: 0 8px; font-size: 15px; line-height: 23px; }
+  #battle-mult, #boss-state, .win, .scythe span { font-size: 16px; }
+  .boss-hp, .win b, .time { font-size: 22px; }
+  .boss-bar { height: 13px; }
+  .fight { gap: 30px; margin-top: 9px; line-height: 36px; }
+  .skulls { gap: 6px; }
+  .skulls svg { width: 40px; height: 40px; }
+  .scythe b { font-size: 30px; }
+  .candles, .altar { margin-top: -20px; }
+  .candles svg { width: 18px; height: 18px; }
+  .altar { font-size: 19px; }
+
+  #cast { top: 150px; font-size: 19px; }
+  #restart-badge, #notice { font-size: 19px; }
+  #paused-badge { --band: 96px; font-size: 32px; }
+  #paused-badge small { font-size: 16px; }
+  #handover { height: 42px; padding: 0 18px; }
+  .buffs, #history { width: 236px; font-size: 17px; line-height: 28px; }
+  .buffs { top: 68px; }
+  #history { top: 108px; }
+  #history li { grid-template-columns: 26px 1fr auto; line-height: 28px; }
+  #history li:first-child { font-size: 18px; line-height: 33px; }
+  #debug-panel { top: 66px; font-size: 15px; }
+  #debug-panel:not([hidden]) ~ .buffs { top: 296px; }
+
+  .bottom { --tile: clamp(62px, 6.4vh, 78px); }
+  .vitals { flex-basis: 400px; }
+  .bar { font-size: 16px; line-height: 18px; }
+  .hp b { font-size: 32px; line-height: 34px; }
+  .hp .track { height: 17px; }
+  .resource .track { height: 6px; }
+  .slot-row + .slot-row { --small: calc((var(--tile) + 17px) / 2); }
+  .slot kbd { left: 5px; font-size: 15px; line-height: 17px; }
+  .slot .left { font-size: 15px; line-height: 17px; }
+  .slot .name { font-size: 15px; line-height: 18px; }
+  body:not(.touch) .slot-row + .slot-row kbd,
+  body:not(.touch) .slot-row + .slot-row .slot:not(.cooling) .left { font-size: 12px; line-height: 14px; }
+  #skill-tip { font-size: 17px; line-height: 27px; }
+  #skill-tip.card-tip { width: 430px; padding: 18px 20px; }
+  #skill-tip .tip-name { font-size: 22px; }
+}
 /* 낮은 창에서도 직업 그림 아래의 항목이 한 화면에 들어오게 한다 */
 @media (max-height: 800px) {
   .jobs { --face: 72px; }
