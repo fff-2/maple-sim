@@ -113,6 +113,8 @@ impl VerusHillaState {
         self.candles = self.candles_needed - missing;
         self.red = self.candles.min(skulls - 1);
         self.green = skulls - self.red;
+        // 모자란 촛불만큼 실에 맞아도 지지 않을 초록 해골은 남긴다
+        self.green -= s.deaths.min(self.green - missing - 1);
         if missing == 0 {
             self.altar_delay = d.altar.spawn_delay.max(1);
         }

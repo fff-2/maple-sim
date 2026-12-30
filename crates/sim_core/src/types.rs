@@ -1304,6 +1304,8 @@ pub struct AltarStart {
     pub skulls: u32,
     /// 아직 켜지지 않은 촛불 수. 0이면 곧 제단이 생긴다.
     pub missing: u32,
+    /// 촛불을 켜는 동안 죽어서 잃은 초록 해골 수. 필요한 촛불 수는 그대로다
+    pub deaths: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

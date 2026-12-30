@@ -655,3 +655,16 @@ def test_hit_damage_makes_attacks_hurt_more():
     assert lost(hit_damage=1.5) > lost() * 1.1
     with pytest.raises(ValueError):
         maple_sim.VecSim(1, hit_damage=-1.0)
+
+
+def test_battles_start_on_the_brink_of_the_altar():
+    layout = {n: i for n, i, _ in maple_sim.obs_layout()}
+    sim = maple_sim.VecSim(400, seed=7, brink=1.0)
+    obs, _ = sim.reset_batch(7)
+    green, red = (np.rint(obs[:, layout[n]] * 5).astype(int) for n in ("green_skulls", "red_skulls"))
+    hp = obs[:, layout["hp_ratio"]]
+    assert ((hp >= 0.1 - 1e-6) & (hp <= 0.4 + 1e-6)).all()
+    assert (red >= 1).all() and (green >= 1).all() and (green + red <= 5).all()
+    assert ((green == 2) & (red == 2)).mean() > 0.15  # 5개로 시작해 한 번 죽고 두 번 맞은 상태
+    with pytest.raises(ValueError):
+        maple_sim.VecSim(1, brink=1.5)
