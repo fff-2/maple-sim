@@ -156,7 +156,8 @@ export function prepareGuard() {
   crest();
   guardWord();
   missWord();
-  for (const name of ['sigil', 'cut', 'flare']) sprite(name, 'spirit');
+  for (const name of ['sigil', 'cut', 'flare', 'feather', 'wing']) sprite(name, 'spirit');
+  steelPlate();
 }
 
 /** 몸을 도는 방패 조각. side가 1이면 앞을 지나는 것만 그린다. */
@@ -324,4 +325,183 @@ export function drawPassed(r, e, age) {
 
 export function drawMissed(r, { x, y }, age) {
   drawWord(r, missWord(), 'spirit', x, y, age, 0.8);
+}
+
+// ── 노빌리티, 바디 오브 스틸, 의지 ──
+
+/** 몸 옆에 세우는 휘어진 강철판. 80x220, 바깥이 오른쪽 */
+const steelPlate = () => once('plate', 80, 220, (x) => {
+  const [dark, mid, light] = PALETTES.steel;
+  const edge = () => {
+    x.beginPath();
+    x.moveTo(18, 6);
+    x.quadraticCurveTo(92, 110, 18, 214);
+    x.lineTo(6, 190);
+    x.quadraticCurveTo(52, 110, 6, 30);
+    x.closePath();
+  };
+  const g = x.createLinearGradient(6, 0, 62, 0);
+  for (const [o, c] of [[0, dark], [0.45, mid], [0.75, light], [1, mid]]) g.addColorStop(o, c);
+  edge();
+  x.fillStyle = g;
+  x.fill();
+  x.lineWidth = 3;
+  x.lineJoin = 'round';
+  x.strokeStyle = '#ffffff';
+  x.stroke();
+  x.strokeStyle = dark; // 판을 나누는 이음매
+  x.beginPath();
+  for (const [y, a, b] of [[70, 28, 48], [110, 30, 54], [150, 28, 48]]) {
+    x.moveTo(a, y);
+    x.lineTo(b, y);
+  }
+  x.stroke();
+});
+
+const middle = (p) => (p.crouching ? 20 : 37);
+
+/** 노빌리티: 몸을 감싼 얇은 수정. 보호막이 있을 때만 또렷하다. */
+export function drawBarrier(r, p, y) {
+  const { ctx, f } = r;
+  const a = p.barrier_left < 60 ? 0.6 + 0.4 * Math.sin(f * 0.35) : 1;
+  const born = clamp((f - r.barrierFrom) / 14);
+  const gain = clamp(1 - (f - r.shieldAt) / 18);
+  const s = mix(1.5, 1, easeOut(born)) + Math.sin(gain * Math.PI) * 0.14;
+  const [w, h] = [74 * s, (p.crouching ? 66 : 100) * s];
+  const cy = y - middle(p);
+  ctx.save();
+  if (p.shield > 0) r.drawGlow('ether', p.x, cy, 64, 0.3 * a);
+  stamp(r, sprite('crystal'), p.x, cy, w, h, 0, (p.shield > 0 ? 0.85 : (p.stance_left > 0 ? 0.16 : 0.3) + 0.5 * (1 - born)) * a); // 강철판과 겹치면 더 옅게
+  ctx.globalCompositeOperation = 'lighter';
+  if (gain > 0) {
+    stamp(r, sprite('crystal'), p.x, cy, w * (2 - gain), h * (2 - gain), 0, gain * 0.9);
+    stamp(r, sprite('flare'), p.x, cy, 170 * (1.4 - gain), 170 * (1.4 - gain), 0.2, gain * 0.7);
+  } else if (p.shield > 0) {
+    // 면을 따라 천천히 지나가는 빛
+    const u = (f % 90) / 90;
+    r.streak(p.x - 16, cy + mix(38, -38, u) + 8, p.x + 16, cy + mix(38, -38, u) - 8, 2.4, 0.8 * Math.sin(u * Math.PI) * a, '#ffffff');
+  }
+  ctx.restore();
+}
+
+/** 보호막이 다 깎여 깨지는 조각 */
+export function drawBarrierBreak(r, { x, y }, age) {
+  const t = clamp(age / 24);
+  const go = easeOut(t);
+  for (let k = 0; k < 10; k++) {
+    const q = (k / 10) * TAU + 0.3;
+    const d = 30 + (50 + 40 * hash(k)) * go;
+    stamp(r, sprite('gem'), x + Math.cos(q) * d, y + Math.sin(q) * d * 1.1 + 40 * t * t, 14, 28, q + age * 0.12, 1 - t);
+  }
+}
+
+/** 바디 오브 스틸: 양옆에 붙는 강철판. 맞으면 번쩍이고 버틴다. */
+export function drawSteel(r, p, y) {
+  const { ctx, f } = r;
+  const a = p.stance_left < 60 ? 0.6 + 0.4 * Math.sin(f * 0.35) : 1;
+  const shut = easeOut(clamp((f - r.stanceFrom) / 9));
+  const ring = clamp(1 - (f - r.stanceFrom - 7) / 14);
+  const hit = clamp(1 - (f - r.steelHit) / 16);
+  const cy = y - middle(p);
+  const h = p.crouching ? 46 : 74;
+  for (const side of [-1, 1]) {
+    const x = p.x + side * (mix(86, 27, shut) + Math.sin(hit * Math.PI) * 5);
+    ctx.save();
+    ctx.translate(x, cy);
+    ctx.scale(side, 1);
+    ctx.globalAlpha = clamp((0.6 + hit * 0.4 + (1 - shut)) * a * shut);
+    ctx.drawImage(steelPlate(), -13, -h / 2, 26, h);
+    ctx.restore();
+  }
+  const flash = Math.max(hit, shut >= 1 ? clamp(ring) : 0);
+  if (flash > 0) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    r.ellipse(p.x, cy, 34 + 34 * (1 - flash), 44 + 30 * (1 - flash), PALETTES.steel[2], 4 * flash + 0.5, flash);
+    for (const side of [-1, 1]) shards(r, 6, p.x + side * 34, cy, side > 0 ? -1 : Math.PI - 1, side > 0 ? 1 : Math.PI + 1, 80, 1 - flash, flash, PALETTES.steel[2], 7 + side);
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** 등에서 펼친 한 쌍의 날개 */
+function wings(r, x, y, h, open, alpha) {
+  const { ctx } = r;
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.translate(x + side * 5, y);
+    ctx.scale(side * mix(0.3, 1, open), 1);
+    ctx.rotate(mix(0.7, 0, open));
+    ctx.globalAlpha = clamp(alpha);
+    ctx.drawImage(sprite('wing', 'spirit'), -h * 0.025, -h * 0.66, h * 0.625, h);
+    ctx.restore();
+  }
+}
+
+/** 상태 이상에 걸리지 않는 동안: 에르다의 의지는 몸을 도는 수정, 레프 용사의 의지는 등의 작은 날개 */
+export function drawImmune(r, p, y) {
+  const { ctx, f } = r;
+  const a = p.cleanse_left < 30 ? p.cleanse_left / 30 : 1;
+  const age = f - r.cleansed.f;
+  const cy = y - middle(p);
+  if (r.cleansed.id === 'lef_will') {
+    wings(r, p.x, cy - 4, 74, easeOut(clamp((age - 14) / 10)) * (0.92 + 0.08 * Math.sin(f * 0.15)), 0.75 * a * clamp((age - 12) / 8));
+    return;
+  }
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  r.ellipse(p.x, cy, 38, 11, PALETTES.ether[2], 1.5, 0.45 * a);
+  for (let k = 0; k < 6; k++) {
+    const q = f * 0.05 + (k / 6) * TAU;
+    stamp(r, sprite('gem'), p.x + Math.cos(q) * 38, cy + Math.sin(q) * 11, 9, 19, 0, a * (0.65 + 0.35 * Math.sin(q)));
+  }
+  ctx.restore();
+}
+
+/** 의지를 쓴 순간: 사슬 고리가 끊어져 튀고, 스킬마다 다른 빛이 터진다. */
+export const FREED_LIFE = 46;
+export function drawFreed(r, { x, y, skill, tied }, age) {
+  const { ctx } = r;
+  const t = clamp(age / FREED_LIFE);
+  const go = easeOut(clamp((age + 1) / 16));
+  const a = 1 - t;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  stamp(r, sprite('flare'), x, y, 250 * go, 250 * go, 0.2, clamp(1 - age / 14));
+  if (skill === 'lef_will') {
+    // 큰 날개가 펴지며 솟는다
+    ctx.globalAlpha = 0.55 * a * a;
+    ctx.drawImage(sprite('beam', 'spirit'), x - 34, y - 230, 68, 266);
+    wings(r, x, y - 6 - 16 * go, 190, easeOut(clamp(age / 12)), clamp(a * 1.5));
+    for (let k = 0; k < 7; k++) {
+      const sway = Math.sin(age * 0.12 + k);
+      stamp(r, sprite('feather', 'spirit'), x + (hash(k) - 0.5) * 220 * go + sway * 8, y - 70 + hash(k + 4) * 50 + age * 1.3, 36, 11, sway * 0.6, a);
+    }
+  } else {
+    // 여섯 모난 고리가 겹으로 퍼지고 수정이 날아간다
+    for (const [k, far] of [150, 104].entries()) {
+      const d = far * easeOut(clamp((age - k * 4) / 18));
+      if (d <= 0) continue;
+      ctx.beginPath();
+      for (let n = 0; n <= 6; n++) ctx.lineTo(x + Math.cos((n / 6) * TAU + k * 0.52 + age * 0.01) * d, y + Math.sin((n / 6) * TAU + k * 0.52 + age * 0.01) * d * 0.8);
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = PALETTES.ether[2 - k];
+      ctx.lineWidth = 6 * a + 1;
+      ctx.stroke();
+    }
+    for (let k = 0; k < 6; k++) {
+      const q = (k / 6) * TAU + 0.52;
+      const d = mix(20, 130, go) * mix(1, 0.3, clamp((age - 18) / 24)); // 퍼졌다가 몸으로 돌아온다
+      stamp(r, sprite('gem'), x + Math.cos(q) * d, y + Math.sin(q) * d * 0.8, 20, 44, q + Math.PI / 2, a * 1.4);
+    }
+  }
+  ctx.restore();
+  if (!tied) return;
+  for (let k = 0; k < 16; k++) {
+    const q = (k / 16) * TAU + hash(k) * 0.4;
+    const d = (60 + 110 * hash(k + 3)) * go;
+    const py = Math.min(y + Math.sin(q) * d * 0.8 - 30 * go + 150 * t * t, FLOOR - 5);
+    const s = 0.55 + 0.3 * hash(k + 7);
+    stamp(r, sprite('link'), x + Math.cos(q) * d, py, 64 * s, 40 * s, q + age * (hash(k + 5) - 0.5) * 0.5, clamp(a * 1.8));
+  }
 }

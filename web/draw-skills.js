@@ -447,7 +447,313 @@ function paintLaser(x, [dark, mid, light]) {
   }
 }
 
+/** 빛나는 선: 어두운 테, 중심 색, 밝은 심을 겹쳐 긋는다. */
+function glowLine(x, [dark, mid, light], w, path) {
+  x.lineJoin = x.lineCap = 'round';
+  for (const [color, k, a] of [[dark, 3, 0.45], [mid, 1.7, 0.7], [light, 0.7, 1]]) {
+    x.strokeStyle = color;
+    x.lineWidth = w * k;
+    x.globalAlpha = a;
+    x.beginPath();
+    path();
+    x.stroke();
+  }
+  x.globalAlpha = 1;
+}
+
+const polygon = (x, points) => {
+  for (const [i, q] of points.entries()) x[i ? 'lineTo' : 'moveTo'](...q);
+  x.closePath();
+};
+
+/** 버프마다 다른 문장. 256x256 */
+const EMBLEMS = {
+  // 불꽃 같은 기운이 감도는 검
+  aura_weapon(x, p) {
+    x.fillStyle = p[2];
+    x.beginPath();
+    polygon(x, [[0, -112], [13, -86], [9, 40], [34, 46], [34, 58], [8, 60], [6, 98], [0, 106], [-6, 98], [-8, 60], [-34, 58], [-34, 46], [-9, 40], [-13, -86]]);
+    x.fill();
+    for (const side of [-1, 1]) {
+      for (const [d, top, low] of [[30, -96, 34], [54, -52, 40], [76, -10, 30]]) {
+        glowLine(x, p, 5, () => {
+          x.moveTo(side * (d - 12), low);
+          x.bezierCurveTo(side * (d + 22), low - 26, side * (d - 14), mix(low, top, 0.6), side * (d + 4), top);
+        });
+      }
+    }
+  },
+  // 여섯 모서리로 뻗는 회로
+  overdrive(x, p) {
+    const at = (q, d) => [Math.cos(q) * d, Math.sin(q) * d];
+    glowLine(x, p, 6, () => polygon(x, [0, 1, 2, 3, 4, 5].map((k) => at((k / 6) * TAU + 0.52, 62))));
+    glowLine(x, p, 5, () => {
+      for (let k = 0; k < 6; k++) {
+        const q = (k / 6) * TAU + 0.52;
+        x.moveTo(...at(q, 62));
+        x.lineTo(...at(q, 82));
+        x.lineTo(...at(q + 0.24, 102));
+        x.moveTo(...at(q + 0.52, 54));
+        x.lineTo(...at(q + 0.52, 78));
+      }
+    });
+    x.fillStyle = p[2];
+    x.beginPath();
+    polygon(x, [[0, -34], [22, 0], [0, 34], [-22, 0]]);
+    for (let k = 0; k < 6; k++) {
+      for (const [turn, d] of [[0.76, 104], [1.04, 82]]) {
+        const [cx, cy] = at((k / 6) * TAU + turn, d);
+        x.moveTo(cx + 8, cy);
+        x.arc(cx, cy, 8, 0, TAU);
+      }
+    }
+    x.fill();
+  },
+  // 빛의 고리와 날개
+  blessing(x, p) {
+    glowLine(x, p, 6, () => x.ellipse(0, -78, 44, 14, 0, 0, TAU));
+    for (const side of [-1, 1]) {
+      x.save();
+      x.translate(side * 8, 34);
+      x.scale(side * 0.66, 0.66);
+      x.rotate(0.5);
+      paintWing(x, p);
+      x.restore();
+    }
+    x.fillStyle = '#ffffff';
+    x.beginPath();
+    x.moveTo(0, -46);
+    x.quadraticCurveTo(5, 10, 14, 24);
+    x.quadraticCurveTo(12, 52, 0, 84);
+    x.quadraticCurveTo(-12, 52, -14, 24);
+    x.quadraticCurveTo(-5, 10, 0, -46);
+    x.fill();
+  },
+  // 햇살을 두른 왕관
+  race_of_god(x, p) {
+    for (let k = 0; k < 16; k++) {
+      const q = (k / 16) * TAU;
+      const [a, b, w] = k % 2 ? [76, 94, 0.05] : [74, 118, 0.09];
+      x.fillStyle = k % 2 ? p[1] : p[2];
+      x.beginPath();
+      polygon(x, [[Math.cos(q) * b, Math.sin(q) * b], [Math.cos(q + w) * a, Math.sin(q + w) * a], [Math.cos(q - w) * a, Math.sin(q - w) * a]]);
+      x.fill();
+    }
+    glowLine(x, p, 4, () => x.arc(0, 0, 66, 0, TAU));
+    x.fillStyle = p[2];
+    x.beginPath();
+    polygon(x, [[-44, 30], [-50, -24], [-24, 0], [0, -44], [24, 0], [50, -24], [44, 30]]);
+    x.rect(-44, 37, 88, 10);
+    x.fill();
+  },
+  // 깎은 수정 방패
+  nobility(x, p) {
+    x.scale(0.94, 0.94);
+    facets(x, p, 78, 112);
+  },
+  // 못을 박은 강철 방패
+  body_of_steel(x, p) {
+    const plate = () => {
+      x.moveTo(-74, -84);
+      x.quadraticCurveTo(0, -108, 74, -84);
+      x.quadraticCurveTo(82, 40, 0, 110);
+      x.quadraticCurveTo(-82, 40, -74, -84);
+    };
+    x.fillStyle = p[1];
+    x.globalAlpha = 0.45;
+    x.beginPath();
+    plate();
+    x.fill();
+    glowLine(x, p, 9, plate);
+    glowLine(x, p, 7, () => {
+      x.moveTo(0, -92);
+      x.lineTo(0, 100);
+      x.moveTo(-76, -22);
+      x.lineTo(76, -22);
+    });
+    x.fillStyle = '#ffffff';
+    x.beginPath();
+    for (const [cx, cy] of [[-46, -58], [46, -58], [-42, 14], [42, 14]]) {
+      x.moveTo(cx + 9, cy);
+      x.arc(cx, cy, 9, 0, TAU);
+    }
+    x.fill();
+  },
+  // 둥글게 도는 네 자루의 검
+  restore(x, p) {
+    glowLine(x, p, 5, () => x.arc(0, 0, 58, 0, TAU));
+    for (let k = 0; k < 4; k++) {
+      x.save();
+      x.rotate((k / 4) * TAU + 0.4);
+      x.fillStyle = p[2];
+      x.beginPath();
+      polygon(x, [[-30, -86], [40, -92], [58, -84], [40, -76], [-30, -80]]);
+      polygon(x, [[-30, -98], [-22, -98], [-22, -68], [-30, -68]]);
+      polygon(x, [[-54, -87], [-30, -87], [-30, -79], [-54, -79]]);
+      x.fill();
+      x.restore();
+    }
+    x.fillStyle = '#ffffff';
+    x.beginPath();
+    polygon(x, [[0, -30], [16, 0], [0, 30], [-16, 0]]);
+    x.fill();
+  },
+};
+/** 버프의 색 */
+const BUFF_COLOR = {
+  aura_weapon: 'ether', overdrive: 'ether', blessing: 'gold', race_of_god: 'gold', nobility: 'ether', body_of_steel: 'steel', restore: 'ether',
+};
+export const hasEmblem = (id) => id in EMBLEMS;
+
+/** 오른쪽으로 펼친 날개. 뿌리가 (0, 0) */
+function paintWing(x, [, mid, light]) {
+  for (let k = 0; k < 6; k++) {
+    const q = -1.32 + k * 0.3;
+    const l = 150 - k * 17;
+    const [ex, ey] = [Math.cos(q) * l, Math.sin(q) * l];
+    const [nx, ny] = [-Math.sin(q) * 15, Math.cos(q) * 15];
+    x.beginPath();
+    x.moveTo(0, k * 5);
+    x.quadraticCurveTo(ex * 0.55 - nx, ey * 0.55 - ny, ex, ey);
+    x.quadraticCurveTo(ex * 0.6 + nx * 1.3, ey * 0.6 + ny * 1.3, 0, k * 5 + 8);
+    x.globalAlpha = 0.8;
+    x.fillStyle = k % 2 ? mid : light;
+    x.fill();
+    x.globalAlpha = 1;
+    x.strokeStyle = '#ffffff';
+    x.lineWidth = 2;
+    x.stroke();
+  }
+}
+
+/** 길쭉한 수정의 깎인 면 */
+function facets(x, [, mid, light], w, h) {
+  const out = [[0, -h], [w * 0.72, -h * 0.62], [w, 0], [w * 0.72, h * 0.62], [0, h], [-w * 0.72, h * 0.62], [-w, 0], [-w * 0.72, -h * 0.62]];
+  const inner = out.map(([a, b]) => [a * 0.66, b * 0.7]);
+  for (let k = 0; k < 8; k++) {
+    const n = (k + 1) % 8;
+    x.beginPath();
+    polygon(x, [out[k], out[n], inner[n], inner[k]]);
+    x.fillStyle = [light, mid, mid, light][k % 4];
+    x.globalAlpha = 0.16 + 0.3 * hash(k + 2);
+    x.fill();
+  }
+  x.globalAlpha = 1;
+  x.strokeStyle = light;
+  x.lineJoin = 'round';
+  x.lineWidth = 2;
+  x.beginPath();
+  polygon(x, inner);
+  for (let k = 0; k < 8; k++) {
+    x.moveTo(...out[k]);
+    x.lineTo(...inner[k]);
+  }
+  x.globalAlpha = 0.65;
+  x.stroke();
+  x.globalAlpha = 1;
+  x.lineWidth = 5;
+  x.beginPath();
+  polygon(x, out);
+  x.stroke();
+}
+
+/** 깃털 한 장. 160x48, 깃대가 왼쪽 */
+function paintFeather(x, [, mid, light]) {
+  const vane = (side, color) => {
+    x.beginPath();
+    x.moveTo(26, 24);
+    x.bezierCurveTo(50, 24 + side * 24, 116, 24 + side * 21, 156, 24 - side * 2);
+    x.lineTo(26, 24);
+    x.fillStyle = color;
+    x.fill();
+  };
+  x.globalAlpha = 0.95;
+  vane(-1, light);
+  vane(1, mid);
+  x.globalCompositeOperation = 'destination-out'; // 갈라진 깃
+  x.lineWidth = 2.4;
+  x.beginPath();
+  for (const [a, side] of [[62, -1], [96, -1], [78, 1], [118, 1]]) {
+    x.moveTo(a, 24 + side * 3);
+    x.lineTo(a + 16, 24 + side * 24);
+  }
+  x.stroke();
+  x.globalCompositeOperation = 'source-over';
+  x.strokeStyle = '#ffffff';
+  x.lineWidth = 2.4;
+  x.beginPath();
+  x.moveTo(3, 25);
+  x.quadraticCurveTo(80, 21, 154, 24);
+  x.stroke();
+}
+
+/** 깎은 보석. 64x128 */
+function paintGem(x, [dark, mid, light]) {
+  for (const [points, color] of [
+    [[[32, 2], [6, 46], [32, 56]], '#ffffff'], [[[32, 2], [58, 46], [32, 56]], light],
+    [[[6, 46], [32, 56], [32, 126]], light], [[[58, 46], [32, 56], [32, 126]], mid],
+  ]) {
+    x.beginPath();
+    polygon(x, points);
+    x.fillStyle = color;
+    x.fill();
+  }
+  x.strokeStyle = dark;
+  x.globalAlpha = 0.6;
+  x.lineWidth = 2;
+  x.beginPath();
+  polygon(x, [[32, 2], [58, 46], [32, 126], [6, 46]]);
+  x.stroke();
+}
+
+/** 끊어진 사슬 고리. 64x40 */
+function paintLink(x, p) {
+  x.translate(32, 20);
+  glowLine(x, p, 4.5, () => x.ellipse(0, 0, 22, 11, 0, 0.55, TAU - 0.35));
+}
+
+/** 발밑의 회로. 512x512 */
+function paintCircuit(x, p) {
+  x.translate(256, 256);
+  const at = (q, d) => [Math.cos(q) * d, Math.sin(q) * d];
+  glowLine(x, p, 5, () => {
+    for (let k = 0; k < 12; k++) {
+      const q = (k / 12) * TAU;
+      const far = k % 2 ? 176 : 214;
+      x.moveTo(...at(q, 96));
+      x.lineTo(...at(q, far - 42));
+      x.lineTo(...at(q + 0.2, far));
+      if (k % 2) x.lineTo(...at(q + 0.42, far));
+    }
+  });
+  glowLine(x, p, 6, () => polygon(x, [0, 1, 2, 3, 4, 5].map((k) => at((k / 6) * TAU, 96))));
+  x.fillStyle = p[2];
+  x.beginPath();
+  for (let k = 0; k < 12; k++) {
+    const [cx, cy] = at((k / 12) * TAU + (k % 2 ? 0.42 : 0.2), k % 2 ? 176 : 214);
+    x.moveTo(cx + 10, cy);
+    x.arc(cx, cy, 10, 0, TAU);
+  }
+  x.fill();
+}
+
 const SPRITES = {
+  ...Object.fromEntries(Object.entries(EMBLEMS).map(([id, paint]) => [id, [256, 256, (x, p) => {
+    x.translate(128, 128);
+    paint(x, p);
+  }]])),
+  wing: [160, 256, (x, p) => {
+    x.translate(6, 170);
+    paintWing(x, p);
+  }],
+  crystal: [200, 260, (x, p) => {
+    x.translate(100, 130);
+    facets(x, p, 92, 122);
+  }],
+  feather: [160, 48, paintFeather],
+  gem: [64, 128, paintGem],
+  link: [64, 40, paintLink],
+  circuit: [512, 512, paintCircuit],
   great: [1024, 1024, paintGreat],
   fang0: [160, 640, (x, p) => paintFang(x, p, 0)],
   fang1: [160, 640, (x, p) => paintFang(x, p, 1)],
@@ -492,6 +798,9 @@ export function prepareSkills({ long }) {
   sprite('swipe', 'ether');
   for (const name of ['wave', 'slash', 'cut', 'spike', 'sigil', 'flare', 'beam']) sprite(name);
   sprite('cut', 'rose');
+  for (const [id, color] of Object.entries(BUFF_COLOR)) sprite(id, color);
+  for (const name of ['wing', 'crystal', 'feather', 'gem', 'link', 'circuit']) sprite(name);
+  for (const name of ['cut', 'flare', 'gem']) sprite(name, 'steel');
   return sprite('sword');
 }
 
@@ -573,9 +882,11 @@ export function drawAct(r, p) {
   drawSkill(r, def.id, def.hitbox, t, def.active, p.x, p.y, p.facing);
 }
 
-const GOLD_BUFFS = /nobility|race_of_god|blessing|body_of_steel/;
+/** 저절로 나가는 스킬이 화면에 남는 프레임과, 그중 또렷한 프레임. 디바이드보다 오래 남아야 구분된다. */
+export const autoLife = (id) => (/creation|shard/.test(id) ? [30, 19] : [16, 5]);
 
-export function drawSkill(r, id, box, t, active, x, y, dir) {
+/** n은 크리에이션으로 나가는 검의 수 */
+export function drawSkill(r, id, box, t, active, x, y, dir, n = 6) {
   const { ctx, look } = r;
   const main = look.long ? 'ether' : 'steel';
   const light = PALETTES[main][2];
@@ -617,18 +928,38 @@ export function drawSkill(r, id, box, t, active, x, y, dir) {
         break;
       }
       case 'creation':
-      case 'shard': {
-        const n = id === 'shard' ? 5 : 3;
+        // 등 뒤에 은빛 검이 늘어섰다가 한 자루씩 날아가 꿰뚫는다
         for (let k = 0; k < n; k++) {
-          const q = (k / (n - 1) - 0.5) * (id === 'shard' ? 0.9 : 0.5);
-          const go = easeOut(clamp((t + 1 - k * 0.6) / 6));
-          const d = front * (0.25 + go * 0.6);
-          stamp(r, sprite('cut'), Math.cos(q) * d * 0.7, -30 + Math.sin(q) * d * 0.7, d * 0.8, 20, q, a * 0.7 * go);
-          r.drawSword(Math.cos(q) * d, -30 + Math.sin(q) * d, q + Math.PI / 2, 74, a * 0.9);
+          const show = clamp((t + 1) / 3);
+          const go = clamp((t - 2 - k * 1.1) / 7) ** 1.5;
+          const [sx, sy0] = [-34 - (k % 3) * 26, -74 - k * 17];
+          const [ex, ey] = [front * 0.98, -46 + (k - n / 2) * 13];
+          const q = Math.atan2(ey - sy0, ex - sx);
+          const [cx, cy] = [mix(sx, ex, go), mix(sy0, ey, go)];
+          const fade = a * show * clamp((1 - go) * 5);
+          if (go > 0) stamp(r, sprite('cut', 'steel'), cx - Math.cos(q) * 70, cy - Math.sin(q) * 70, 150, 14, q, fade * 0.7);
+          r.drawSword(cx, cy, q + Math.PI / 2, 72, fade * 0.9);
         }
-        shards(r, 8, front * 0.7, -30, -1, 1, 130, g, a, light, 23);
         break;
-      }
+      case 'shard':
+        // 보석 조각이 부채꼴로 흩어져 박히고, 하나씩 깨진다
+        for (let k = 0; k < 5; k++) {
+          const go = easeOut(clamp((t - 1 - k * 0.7) / 9));
+          const q = -0.62 + k * 0.27;
+          const d = front * (0.34 + 0.1 * (k % 2)) * go + 30;
+          const [cx, cy] = [Math.cos(q) * d * 1.5, -36 + Math.sin(q) * d];
+          const pop = clamp((t - 11 - k) / 8);
+          if (pop <= 0) stamp(r, sprite('gem', 'steel'), cx, cy, 25, 54, q + Math.PI / 2, a * clamp(go * 4));
+          else {
+            stamp(r, sprite('flare', 'steel'), cx, cy, 90 * easeOut(pop), 90 * easeOut(pop), k, (1 - pop) * 0.9);
+            for (let c = 0; c < 4; c++) {
+              const turn = q + (c / 4) * TAU + 0.6;
+              const far = 12 + 40 * easeOut(pop);
+              stamp(r, sprite('gem', 'steel'), cx + Math.cos(turn) * far, cy + Math.sin(turn) * far, 9, 20, turn + 1.57, 1 - pop);
+            }
+          }
+        }
+        break;
       case 'tread': {
         // 내려찍은 자리에서 양쪽으로 수정이 솟는다
         for (const [dx, w] of [[-16, 26], [0, 60], [16, 26]]) {
@@ -730,17 +1061,21 @@ export function drawSkill(r, id, box, t, active, x, y, dir) {
       case 'einheit':
       case 'ruefe':
       case 'dike':
+      case 'feather':
         break; // 필드나 플레이어 쪽에서 그린다
+      case 'blink':
+        stamp(r, sprite('flare'), 0, 0, 130 * g, 130 * g, 0.4, (1 - late) * 0.8);
+        break;
       default:
         if (box) {
           sweep(r, main, front * 0.95, g, a * 0.85, { flat: 0.4 });
           shards(r, 8, front * 0.6, -28, -0.8, 0.9, front * 0.4, g, a, light, 61);
         } else {
           // 버프: 발밑의 마법진과 솟는 빛
-          const color = !look.long || GOLD_BUFFS.test(id) ? 'gold' : 'ether';
-          floorSigil(r, color, 0, 34, 104 * g, t * 0.06, a);
-          ctx.globalAlpha = a * 0.5;
-          ctx.drawImage(sprite('beam', color), -46, -190, 92, 226);
+          const color = look.long ? BUFF_COLOR[id] ?? 'ether' : 'gold';
+          floorSigil(r, color === 'steel' ? 'gold' : color, 0, 34, 104 * g, t * 0.06, a);
+          ctx.globalAlpha = a * (hasEmblem(id) ? 0.25 : 0.5); // 문장이 있으면 그 뒤를 어둡게 둔다
+          ctx.drawImage(sprite('beam', color === 'steel' ? 'gold' : color), -46, -190, 92, 226);
           for (let k = 0; k < 9; k++) {
             const px = (hash(k) - 0.5) * 120;
             const py = 30 - ((hash(k + 3) * 60 + t * (6 + hash(k + 6) * 6)) % 170);
@@ -823,6 +1158,9 @@ function drawBloom(r, bloom) {
   ctx.globalAlpha = 1;
 }
 
+/** 이 지속 타격이 처음에 가진 횟수. 한 번이라도 때렸는지 알 때 쓴다. */
+const fullCount = (r, id, fd) => r.cls.skills.find((s) => s.id === id).effects.find((e) => e.type === 'field' && e.interval === fd.interval)?.count ?? 0;
+
 export function drawFields(r, snap) {
   const { ctx, f } = r;
   const px = snap.player.x;
@@ -835,20 +1173,42 @@ export function drawFields(r, snap) {
     const pulse = firing ? 1 - fd.timer / Math.max(fd.interval, 1) : 0;
     const ready = clamp(1 - fd.timer / 60);
     switch (r.srcSkill[fd.src]) {
-      case 'restore':
+      case 'restore': {
+        // 때릴 때 검들이 범위 끝까지 뻗었다가 돌아온다
+        const since = fd.interval - fd.timer;
+        const hit = fd.count < fullCount(r, 'restore', fd) ? clamp(1 - since / 22) : 0;
+        const out = Math.sin(clamp(since / 22) * Math.PI) * (hit > 0);
         floorSigil(r, 'ether', px, FLOOR + 2, 84, f * 0.012, 0.6);
-        for (let k = 0; k < 4; k++) {
-          const a = f * 0.03 + (k / 4) * TAU;
-          r.drawSword(px + Math.cos(a) * 66, sy(48 + Math.sin(a) * 9), 0, 52, 0.3 + 0.15 * Math.sin(a));
+        r.ellipse(px, FLOOR + 3, fd.range, fd.range * 0.05, ETHER, 1.6, 0.28);
+        if (hit > 0) {
+          const g = easeOut(clamp(since / 14));
+          floorSigil(r, 'ether', px, FLOOR + 3, fd.range * g, f * 0.03, hit, 0.07);
+          r.ellipse(px, FLOOR + 3, fd.range * g, fd.range * g * 0.07, '#e8f8ff', 5 * hit + 1, hit);
+        }
+        for (let k = 0; k < 6; k++) {
+          const a = f * 0.03 + (k / 6) * TAU;
+          const d = 62 + out * (fd.range - 90);
+          const [sx, up] = [px + Math.cos(a) * d, 50 + Math.sin(a) * (9 + out * 14)];
+          if (out > 0) stamp(r, sprite('cut'), mix(px, sx, 0.6), sy(up), Math.abs(sx - px) * 0.8, 14, 0, hit * 0.7);
+          r.drawSword(sx, sy(up), 0, 62 + out * 26, 0.42 + 0.16 * Math.sin(a) + out * 0.4);
         }
         break;
-      case 'infinite':
-        for (let k = 0; k < 10; k++) {
-          const a = f * 0.05 + (k / 10) * TAU;
-          const d = 150 + 26 * Math.sin(f * 0.07 + k * 2);
-          r.drawSword(bx + Math.cos(a) * d, sy(110 + Math.sin(a) * d * 0.55), a - Math.PI / 2, 60, 0.42);
+      }
+      case 'infinite': {
+        // 보스를 겨눈 검들이 돌다가, 때릴 때 한꺼번에 찌른다
+        const since = fd.interval - fd.timer;
+        const hit = fd.count < fullCount(r, 'infinite', fd) ? clamp(1 - since / 18) : 0;
+        const pull = clamp((10 - fd.timer) / 10) * 26 - Math.sin(hit * Math.PI) * 78;
+        for (let k = 0; k < 8; k++) {
+          const a = f * 0.035 + (k / 8) * TAU;
+          const d = 168 + 8 * Math.sin(f * 0.07 + k * 2) + pull;
+          const [sx, y0] = [bx + Math.cos(a) * d, sy(112 + Math.sin(a) * d * 0.62)];
+          const aim = Math.atan2(sy(112) - y0, bx - sx);
+          if (hit > 0) stamp(r, sprite('cut'), sx - Math.cos(aim) * 40, y0 - Math.sin(aim) * 40, 130, 16, aim, hit * 0.7);
+          r.drawSword(sx, y0, aim + Math.PI / 2, 96, 0.66 + hit * 0.3);
         }
         break;
+      }
       case 'storm':
         for (let k = 0; k < 12; k++) {
           const a = -f * 0.11 + (k / 12) * TAU;
@@ -868,14 +1228,29 @@ export function drawFields(r, snap) {
           ctx.restore();
         }
         break;
-      case 'ruefe':
-        for (let k = 0; k < 14; k++) {
-          const a = f * 0.045 + (k / 14) * TAU;
-          const d = fd.range * 0.42;
-          r.drawSword(x + Math.cos(a) * d, sy(170 + Math.sin(a) * d * 0.5), a + Math.PI / 2, 84, 0.24);
+      case 'ruefe': {
+        // 등 뒤에 선 검진. 때릴 때마다 검이 번갈아 뻗고, 키를 떼면 넓게 퍼지며 끝난다
+        const end = !fd.channel;
+        const last = end ? clamp(fd.count / 8) : 1;
+        const d = (end ? 210 - fd.count * 4 : 128) + pulse * 5;
+        const cy = sy(snap.player.y + 78);
+        ctx.save();
+        ctx.translate(x, cy);
+        ctx.rotate(f * 0.012);
+        ctx.globalAlpha = 0.5 * last;
+        ctx.drawImage(sprite('sigil'), -d, -d, d * 2, d * 2);
+        ctx.restore();
+        r.drawGlow('ether', x, cy, d, 0.3 * last);
+        for (let k = 0; k < 12; k++) {
+          const a = f * 0.03 + (k / 12) * TAU;
+          const jab = (k + fd.count) % 3 === 0 ? Math.sin(pulse * Math.PI) : 0;
+          const far = d + 14 + jab * 60;
+          const y0 = Math.min(cy + Math.sin(a) * far, FLOOR - 20);
+          if (jab > 0.1) stamp(r, sprite('cut'), x + Math.cos(a) * far * 0.8, mix(cy, y0, 0.8), 150, 16, a, jab * 0.7 * last);
+          r.drawSword(x + Math.cos(a) * far, y0, a + Math.PI / 2, 78, (0.55 + jab * 0.4) * last);
         }
-        floorSigil(r, 'ether', x, sy(170), fd.range * 0.4, -f * 0.015, 0.3 + pulse * 0.3, 0.5);
         break;
+      }
       case 'ruin': {
         floorSigil(r, 'ether', x, FLOOR + 3, fd.range, f * 0.008, 0.25 + ready * 0.35, 0.05);
         const n = 9;
@@ -885,9 +1260,13 @@ export function drawFields(r, snap) {
           if (firing && fall < 1) {
             ctx.globalAlpha = 0.35;
             ctx.drawImage(sprite('beam'), sx - 13, sy(mix(620, 110, fall)), 26, 260);
+          } else if (!firing) {
+            // 떨어질 자리와 칼끝에 빛이 맺힌다
+            r.drawGlow('ether', sx, sy(272 + hash(k + i) * 60), 20 + ready * 14, 0.6 * ready);
+            r.streak(sx, sy(262 + hash(k + i) * 60), sx, FLOOR, 1.6, 0.3 * ready * ready, ETHER);
           }
           if (fall >= 1) stamp(r, sprite('flare'), sx, FLOOR - 6, 110, 60, 0, 0.6 * (1 - pulse));
-          r.drawSword(sx, sy(mix(330 + hash(k + i) * 60, 52, fall)), Math.PI, 118, (firing ? 0.6 : 0.2) * ready);
+          r.drawSword(sx, sy(mix(330 + hash(k + i) * 60, 52, fall)), Math.PI, 126, (firing ? 0.7 : 0.6) * clamp(ready * 1.6));
         }
         break;
       }
@@ -956,4 +1335,150 @@ export function drawFields(r, snap) {
   }
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1;
+}
+
+// ── 켜져 있는 버프와 이동 ──
+
+/** 켜는 순간 머리 위에 떠오르는 문장. 극딜처럼 잇달아 켜면 양옆으로 늘어선다. */
+export const EMBLEM_LIFE = 44;
+export function drawEmblem(r, { skill, slot }, age, p) {
+  const color = BUFF_COLOR[skill];
+  const t = clamp(age / EMBLEM_LIFE);
+  const side = slot % 2 ? 1 : -1;
+  const x = p.x + side * Math.ceil(slot / 2) * 62;
+  const y = sy(p.y + 128 - Math.ceil(slot / 2) * 7) - easeOut(t) * 14;
+  const size = 80 * (age < 7 ? mix(1.7, 1, easeOut(age / 7)) : 1);
+  const a = clamp(age / 4) * clamp((1 - t) * 2.6);
+  r.ctx.save();
+  r.drawGlow(color, x, y, 62, 0.4 * a);
+  stamp(r, sprite(skill, color), x, y, size, size, 0, a);
+  r.ctx.globalCompositeOperation = 'lighter';
+  if (age < 12) stamp(r, sprite('flare', color), x, y, 150 * easeOut(age / 12), 150 * easeOut(age / 12), 0.3, (1 - age / 12) * 0.7);
+  r.ctx.restore();
+}
+
+/** 끝나기 1초 전부터 깜빡인다. */
+const lasting = (r, left) => (left < 60 ? 0.55 + 0.35 * Math.sin(r.f * 0.35) : 1);
+
+/** 켜져 있는 버프의 스킬 id와 세기 */
+export function activeBuffs(r, p) {
+  const on = {};
+  for (const b of p.buffs ?? []) if (b) on[r.cls.skills[b.key]?.id] = lasting(r, b.left);
+  return on;
+}
+
+/** 몸 뒤에 두는 표시: 풀드라이브의 회로, 레이스 오브 갓의 햇살 */
+export function drawBuffsBack(r, p, y, on) {
+  const { ctx, f } = r;
+  if (!on.overdrive && !on.race_of_god) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  if (on.overdrive && p.y < 90) {
+    const w = 62;
+    ctx.save();
+    ctx.translate(p.x, FLOOR + 3);
+    ctx.scale(1, 0.27);
+    ctx.globalAlpha = 0.9 * on.overdrive;
+    ctx.drawImage(sprite('circuit'), -w, -w, w * 2, w * 2);
+    ctx.restore();
+    // 회로를 따라 바깥으로 흐르는 빛
+    for (let k = 0; k < 6; k++) {
+      const u = (f * 0.03 + hash(k)) % 1;
+      const [q, d] = [(k / 6) * TAU, mix(22, 50, u)];
+      r.streak(p.x + Math.cos(q) * d - 4, FLOOR + 3 + Math.sin(q) * d * 0.27, p.x + Math.cos(q) * d + 4, FLOOR + 3 + Math.sin(q) * d * 0.27, 2, Math.sin(u * Math.PI) * on.overdrive, '#ffffff');
+    }
+  }
+  if (on.race_of_god) {
+    const cy = y - (p.crouching ? 24 : 46);
+    for (let k = 0; k < 8; k++) {
+      const q = (k / 8) * TAU + f * 0.006;
+      const [a, b] = [27, k % 2 ? 38 : 48];
+      r.streak(p.x + Math.cos(q) * a, cy + Math.sin(q) * a, p.x + Math.cos(q) * b, cy + Math.sin(q) * b, 2.4, 0.8 * on.race_of_god, '#ffd884');
+    }
+  }
+  ctx.restore();
+}
+
+/** 몸 앞에 두는 표시: 여신의 축복은 머리 위의 고리 */
+export function drawBuffsFront(r, p, y, on) {
+  if (!on.blessing) return;
+  const { ctx, f } = r;
+  const top = y - (p.crouching ? 50 : 84) + Math.sin(f * 0.06);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  r.ellipse(p.x, top, 15, 4.2, PALETTES.gold[1], 4, 0.45 * on.blessing);
+  r.ellipse(p.x, top, 15, 4.2, PALETTES.gold[2], 1.5, on.blessing);
+  ctx.restore();
+}
+
+/** 오라 웨폰을 켠 동안 드는 검: 날을 따라 푸른 기운이 타오른다. 넘실거리게 세 장을 돌려 쓴다. */
+export function auraBlades(blade) {
+  return [0, 1, 2].map((n) => {
+    const c = makeCanvas(blade.width, blade.height);
+    const x = c.getContext('2d');
+    for (const [color, w, alpha] of [['#1f6bff', 28, 0.85], ['#58b6ff', 23, 0.9], ['#e6f7ff', 16.5, 1]]) {
+      x.fillStyle = color;
+      x.globalAlpha = alpha;
+      x.beginPath();
+      x.moveTo(28, 0);
+      for (const side of [1, -1]) {
+        for (let i = 0; i <= 14; i++) {
+          const u = side > 0 ? i / 14 : 1 - i / 14;
+          const lick = 0.82 + 0.18 * Math.sin(u * 10 + n * 2.1 + side);
+          x.lineTo(28 + side * w * lick * Math.min(1, u * 5) * (1 - u * 0.35), 2 + u * 150);
+        }
+      }
+      x.fill();
+    }
+    x.globalAlpha = 1;
+    x.drawImage(blade, 0, 0);
+    return c;
+  });
+}
+
+/** 블링크: 떠난 자리와 도착한 자리를 잇는 빛줄기 */
+export function drawBlink(r, { x0, y0, x, y }, age) {
+  const t = clamp(age / 30);
+  const go = easeOut(clamp((age + 1) / 7));
+  const a = 1 - t;
+  const [cy0, cy] = [sy(y0 + 36), sy(y + 36)];
+  const [dx, dy] = [x - x0, cy - cy0];
+  const q = Math.atan2(dy, dx);
+  const far = Math.hypot(dx, dy);
+  const { ctx } = r;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const [h, alpha] of [[60, 0.45], [22, 1]]) stamp(r, sprite('cut'), x0 + (dx * go) / 2, cy0 + (dy * go) / 2, far * go + 70, h * (1 - t * 0.8), q, a * alpha);
+  // 줄기를 따라 도착한 쪽으로 몰리는 조각
+  for (let k = 0; k < 12; k++) {
+    const u = clamp((hash(k) * 0.7 + t * 1.3) ** 0.8);
+    const off = (hash(k + 5) - 0.5) * 52 * (1 - u);
+    stamp(r, sprite('gem'), x0 + dx * u, cy0 + dy * u + off, 7, 24, q + Math.PI / 2, a * 0.9);
+  }
+  // 떠난 자리는 좁아지며 닫히고, 도착한 자리는 넓게 열린다
+  r.ellipse(x0, cy0, 30 * (1 - go), 52, ETHER, 3, a);
+  r.ellipse(x, cy, 14 + 40 * go, 30 + 34 * go, '#e4f7ff', 5 * a + 0.5, a * go);
+  stamp(r, sprite('flare'), x, cy, 190 * go, 190 * go, 0.3, a * a * go);
+  ctx.globalAlpha = 0.7 * a * go;
+  ctx.drawImage(sprite('beam'), x - 24 * a, cy - 190, 48 * a, 226);
+  ctx.restore();
+}
+
+/** 페더: 지나온 길에 남아 흩날리는 깃털 */
+export function drawFeathers(r, { x, y, dir, far }, age) {
+  const { ctx } = r;
+  ctx.save();
+  const go = easeOut(clamp(age / 5));
+  stamp(r, sprite('feather'), x + dir * 40 * go, sy(y + 44), 110, 33, dir > 0 ? 0 : Math.PI, (1 - clamp(age / 12)) * 0.7);
+  for (let k = 0; k < 15; k++) {
+    const at = (k / 14) * 18; // 몸이 지나간 때
+    const t = clamp((age - at) / 26);
+    if (age < at) break;
+    const spin = Math.sin(age * 0.13 + k * 2.1);
+    const px = clamp(x + dir * far * (k / 14), 10, r.arenaW - 10) + spin * 9;
+    const py = sy(y + 16 + hash(k + 2) * 62) + t * t * 30 - Math.sin(t * Math.PI) * 14;
+    const l = 40 + 20 * hash(k + 8);
+    stamp(r, sprite('feather', k % 3 ? 'ether' : 'spirit'), px, py, l, l * 0.3, (dir > 0 ? Math.PI : 0) + spin * 0.55 - 0.25, clamp((1 - t) * 1.6) * 0.95);
+  }
+  ctx.restore();
 }

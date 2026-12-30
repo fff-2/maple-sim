@@ -4,11 +4,17 @@ import { clamp, dropStills, easeOut, elbow, FLOOR, hash, makeCanvas, mix, rad, s
 import { drawBossBind, drawTied, drawTiedBack, hangLift } from './draw-bind.js';
 import { bossFigure, bossGradients, SPIN_UP, spinTurn } from './draw-boss.js';
 import { prepareAttacks } from './draw-attacks.js';
-import { drawGuarded, drawMissed, drawPassed, drawShield, drawShieldBack, drawSpirit, drawSpiritBack, spiritAlpha, GUARD_GAP, GUARD_LIFE, prepareGuard } from './draw-guard.js';
+import {
+  drawBarrier, drawBarrierBreak, drawFreed, drawGuarded, drawImmune, drawMissed, drawPassed, drawShield, drawShieldBack, drawSpirit, drawSpiritBack, drawSteel,
+  spiritAlpha, FREED_LIFE, GUARD_GAP, GUARD_LIFE, prepareGuard,
+} from './draw-guard.js';
 import { AFTER, drawAltar, drawHands, drawMist, drawProjectile, drawStrikes, drawThreads, drawZones, eachZone, hazardImages, trackHands, zonePath } from './draw-hazards.js';
 import { drawMinion } from './draw-minions.js';
 import { LOOKS, makeBlade, playerFigure, playerGradients } from './draw-player.js';
-import { drawAct, drawFields, drawSkill, drawSwords, prepareSkills } from './draw-skills.js';
+import {
+  activeBuffs, auraBlades, autoLife, drawAct, drawBlink, drawBuffsBack, drawBuffsFront, drawEmblem, drawFeathers, drawFields, drawSkill, drawSwords,
+  floorSigil, hasEmblem, EMBLEM_LIFE, prepareSkills,
+} from './draw-skills.js';
 import { drawAir, LAYERS, paintVignette } from './draw-stage.js';
 import { drawSouls, soulSkull, takenSouls, trackSouls } from './draw-souls.js';
 import { asOne, drawReaper, drawReturn, drawVeil, reaperTime, rising, shroud } from './draw-reaper.js';
@@ -89,7 +95,8 @@ export class Renderer {
     this.swordImg = prepareSkills(this.look);
     prepareAttacks();
     prepareGuard();
-    this.bladeImg = makeBlade(this.look);
+    this.bladeImg = this.plainBlade = makeBlade(this.look);
+    this.auraBlades = auraBlades(this.plainBlade);
     Object.assign(this, hazardImages(this.ctx));
     this.makeGradients();
     this.resetEffects();
@@ -129,6 +136,9 @@ export class Renderer {
     this.guardFrom = -1e9; // 무적이 켜진 때
     this.revived = false; // 지금의 무적이 부활 때문인지
     this.guardedAt = -1e9; // 마지막으로 막은 때
+    this.barrierFrom = this.shieldAt = -1e9; // 노빌리티를 켠 때와 보호막이 늘어난 때
+    this.stanceFrom = this.steelHit = -1e9; // 바디 오브 스틸을 켠 때와 그동안 맞은 때
+    this.cleansed = null; // 마지막으로 쓴 의지
     this.trail = []; // 플레이어가 지나온 자리
     this.graves = []; // 소환수마다 나온 자리와 때
     this.hands = []; // 손마다 마지막으로 실을 내리던 모습
@@ -296,7 +306,7 @@ export class Renderer {
     for (const e of events) {
       switch (e?.type) {
         case 'auto_cast':
-          this.addFx('auto', 16, { skill: this.cls.skills[e.skill]?.id, x: p.x, y: p.y, dir: p.facing });
+          this.addAuto(this.cls.skills[e.skill]?.id, p);
           break;
         case 'skill_started': {
           const def = this.cls.skills[e.skill];
@@ -305,6 +315,7 @@ export class Renderer {
             this.revived = revived = false;
             this.guardFrom = this.f;
           }
+          this.startSkill(def, p, prev?.player);
           // 시전 동작 없이 나가는 스킬은 drawAct가 그리지 못한다
           if (def?.hitbox && p.act?.skill !== e.skill) {
             this.addFx('auto', 24, { skill: def.id, x: p.x, y: p.y, dir: p.facing });
@@ -314,6 +325,7 @@ export class Renderer {
         case 'player_hit':
           if (e.damage > 0) this.addPopup('hp', `-${Math.round(e.damage * 100)}%`, p.x, p.y + 80, '#ff7468', 24);
           this.addFx('burst', 18, { x: p.x, y: p.y + 36, glow: 'red', r: 80 });
+          if (p.stance_left > 0) this.steelHit = this.f;
           break;
         case 'hit_blocked':
           if (p.respawn > 0) break; // 쓰러져 있는 동안
@@ -377,6 +389,10 @@ export class Renderer {
     if (p.iframe > old.iframe || (old.respawn > 0 && p.respawn === 0)) this.guardFrom = this.f;
     this.trail.push({ x: p.x, y: p.y, f: this.f });
     if (this.trail.length > 12) this.trail.shift();
+    if (p.stance_left > old.stance_left) this.stanceFrom = this.f;
+    if (p.barrier_left > old.barrier_left) this.barrierFrom = this.f;
+    if (p.shield > old.shield) this.shieldAt = this.f;
+    else if (old.shield > 0 && p.shield === 0) this.addFx('unshield', 24, { x: p.x, y: sy(p.y + 36) });
     if (p.stun === 0 || p.respawn > 0) this.tied = null;
     else if (p.stun > old.stun || p.sealed > old.sealed) {
       // 속박에 걸린 채 실에 맞으면 경직은 늘지 않고 `sealed`만 켜진다
@@ -399,6 +415,33 @@ export class Renderer {
     if (p.up_jump_used > old.up_jump_used) {
       this.upAt = this.f;
       this.addFx('up', 26, { x: old.x, y: old.y });
+    }
+  }
+
+  addAuto(skill, p) {
+    const [life, active] = autoLife(skill);
+    // 크리에이션은 남은 에테르만큼 검이 나간다
+    this.addFx('auto', life, { skill, active, x: p.x, y: p.y, dir: p.facing, n: 2 * clamp(Math.floor(p.resource / 100), 1, 3) });
+  }
+
+  /** 켜는 순간이나 자리를 옮기는 순간에만 보이는 효과 */
+  startSkill(def, p, old) {
+    if (!def || !old) return;
+    if (hasEmblem(def.id)) {
+      // 아직 떠 있는 문장이 쓰지 않는 가장 가운데 자리에 놓는다
+      const used = this.fx.filter((e) => e.type === 'emblem').map((e) => e.slot);
+      let slot = 0;
+      while (used.includes(slot)) slot++;
+      this.addFx('emblem', EMBLEM_LIFE, { skill: def.id, slot });
+    }
+    const effect = (type) => def.effects?.find((e) => e.type === type);
+    if (effect('blink') && p.float_left === 0) this.addFx('blink', 30, { p: old, x0: old.x, y0: old.y, x: p.x, y: p.y });
+    if (effect('dash')?.speed < 0) {
+      this.addFx('feather', 46, { x: old.x, y: p.y, dir: Math.sign(p.dash_vx) || -p.facing, far: (Math.abs(effect('dash').speed) * effect('dash').frames) / 60 });
+    }
+    if (effect('cleanse')) {
+      this.cleansed = { id: def.id, f: this.f };
+      this.addFx('freed', FREED_LIFE, { skill: def.id, x: p.x, y: sy(p.y + 36), tied: old.stun > 0 });
     }
   }
 
@@ -677,6 +720,8 @@ export class Renderer {
 
   drawPlayer(p) {
     const { ctx, f } = this;
+    const armed = p.buffs?.some((b) => b && this.cls.skills[b.key]?.id === 'aura_weapon');
+    this.bladeImg = armed ? this.auraBlades[Math.floor(f / 5) % 3] : this.plainBlade;
     const y = sy(p.y) - hangLift(this, p);
     if (p.respawn > 0) {
       this.drawDead(p, y);
@@ -718,6 +763,9 @@ export class Renderer {
     if (spirit) drawSpiritBack(this, p, y);
     else if (p.iframe > 0) drawShieldBack(this, p, y);
     if (this.tied) drawTiedBack(this, p, y);
+    const on = activeBuffs(this, p);
+    drawBuffsBack(this, p, y, on);
+    if (p.cleanse_left > 0 && this.cleansed?.id === 'lef_will') drawImmune(this, p, y); // 날개는 등 뒤에 있다
     playerFigure(this, p, p.x, y, spirit ? spiritAlpha(this) : blink ? 0.5 : 1);
 
     if (p.float_left > 0) {
@@ -725,6 +773,11 @@ export class Renderer {
       const bob = Math.sin(f * 0.12) * 2;
       this.drawGlow('ether', p.x, y + 2 + bob, 34, 0.5);
       this.ellipse(p.x, y + 4 + bob, 30, 7, '#a8e4ff', 3, 0.7);
+      floorSigil(this, 'ether', p.x, y + 5 + bob, 46, f * 0.03, 0.8, 0.22);
+      for (const [k, dx] of [-26, -9, 9, 26].entries()) {
+        const u = (f * 0.03 + k * 0.27) % 1;
+        this.streak(p.x + dx, y + 8 + u * 22, p.x + dx, y + 20 + u * 26, 1.8, 0.7 * (1 - u), ETHER);
+      }
     }
     if (p.hp_lock > 0 && p.respawn === 0) {
       // 제단을 해제한 뒤 HP가 깎이지 않는 동안. 끝나기 1초 전부터 깜빡인다
@@ -732,9 +785,10 @@ export class Renderer {
       this.drawGlow('green', p.x, y - 36, 62, a * 0.7);
       this.ellipse(p.x, y - 36, 42, 52, '#8dffb0', 2.5, a);
     }
-    if (p.barrier_left > 0 || p.stance_left > 0) {
-      this.ellipse(p.x, sy(p.y + 38), 40, 48, p.stance_left > 0 ? '#ffd27a' : '#8fc4ff', 2 + Math.min(4, p.shield * 12), 0.4);
-    }
+    if (p.barrier_left > 0) drawBarrier(this, p, y);
+    if (p.stance_left > 0) drawSteel(this, p, y);
+    if (p.cleanse_left > 0 && this.cleansed && this.cleansed.id !== 'lef_will') drawImmune(this, p, y);
+    drawBuffsFront(this, p, y, on);
     if (p.iframe > 0) {
       if (this.revived) drawSpirit(this, p, y);
       else drawShield(this, p, y);
@@ -816,16 +870,32 @@ export class Renderer {
 
   drawEffects(layer) {
     const { ctx, f } = this;
-    const layers = { auto: 'skill', flash: 'skill', up: 'skill', dust: 'skill', pillar: 'skill', sigil: 'back', chains: 'skill', passed: 'back', missed: 'block', guard: 'block' };
+    const layers = { auto: 'skill', flash: 'skill', up: 'skill', dust: 'skill', pillar: 'skill', sigil: 'back', chains: 'skill', passed: 'back', missed: 'block', guard: 'block', blink: 'skill', feather: 'skill', freed: 'skill', emblem: 'skill', unshield: 'block' };
     for (const e of this.fx) {
       if ((layers[e.type] ?? 'top') !== layer) continue;
       const t = clamp((f - e.born) / e.life);
       switch (e.type) {
         case 'auto': {
           const def = this.cls.skills.find((s) => s.id === e.skill);
-          if (def?.hitbox) drawSkill(this, def.id, def.hitbox, f - e.born, 5, e.x, e.y, e.dir);
+          if (def?.hitbox) drawSkill(this, def.id, def.hitbox, f - e.born, e.active ?? 5, e.x, e.y, e.dir, e.n);
           break;
         }
+        case 'emblem':
+          drawEmblem(this, e, f - e.born, this.prev.player);
+          break;
+        case 'blink':
+          playerFigure(this, e.p, e.x0, sy(e.y0), 0.55 * clamp(1 - t * 1.6));
+          drawBlink(this, e, f - e.born);
+          break;
+        case 'feather':
+          drawFeathers(this, e, f - e.born);
+          break;
+        case 'freed':
+          drawFreed(this, e, f - e.born);
+          break;
+        case 'unshield':
+          drawBarrierBreak(this, e, f - e.born);
+          break;
         case 'burst':
           this.drawGlow(e.glow, e.x, sy(e.y), e.r * (0.5 + t * 0.5), 0.9 * (1 - t));
           break;
