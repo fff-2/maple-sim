@@ -1,5 +1,5 @@
 // 실행 루프와 화면 전환. 게임 규칙은 모두 WASM(sim_core)에 있다.
-import { PORTRAITS } from './classes.js';
+import { PORTRAITS, isClosed } from './classes.js';
 import { Hud, KeyEditor } from './hud.js';
 import { Input, keyLabel } from './input.js';
 import { SkillTip } from './skill-tip.js';
@@ -73,7 +73,7 @@ function start(Sim, Renderer) {
   const classes = JSON.parse(Sim.classes_json());
   const savedClass = saved(CLASS_KEY);
   /** 고른 직업 */
-  let classId = classes.some((c) => c.id === savedClass) ? savedClass : classes[0].id;
+  let classId = classes.find((c) => c.id === savedClass && !isClosed(c.id))?.id ?? classes[0].id;
 
   // ?seed=7 로 같은 전투를 다시 볼 수 있다
   const seedParam = new URLSearchParams(location.search).get('seed');
@@ -147,7 +147,8 @@ function start(Sim, Renderer) {
     const title = document.createElement('b');
     const text = document.createElement('span');
     title.textContent = name;
-    text.textContent = description;
+    button.disabled = isClosed(id);
+    text.textContent = button.disabled ? '준비 중입니다.' : description;
     button.append(title, text);
     button.addEventListener('click', () => setClass(id));
     return button;
@@ -479,7 +480,7 @@ function start(Sim, Renderer) {
   }
 
   function setClass(id) {
-    if (id === classId || !sim.set_class(id)) return;
+    if (id === classId || isClosed(id) || !sim.set_class(id)) return;
     classId = id;
     save(CLASS_KEY, id);
     if (state.mode === 'ai' && id !== ai.class) setMode('manual');

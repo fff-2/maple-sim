@@ -26,6 +26,12 @@ export const SPARE_KEYS = [
   ...Array.from({ length: 10 }, (_, i) => `Numpad${i}`),
 ];
 
+/** 공개한 웹에서 아직 고를 수 없는 직업. 준비가 끝나면 지운다. */
+const CLOSED = ['adele'];
+/** 만드는 컴퓨터에서는 열려 있다. 주소에 ?closed를 붙이면 공개한 웹처럼 막힌다. */
+export const isClosed = (id) => CLOSED.includes(id)
+  && (!['127.0.0.1', 'localhost'].includes(location.hostname) || new URLSearchParams(location.search).has('closed'));
+
 /** 직업을 고르는 단추의 그림. 없으면 이름과 설명만 나온다. */
 export const PORTRAITS = { basic: './art/basic-small.webp', adele: './art/adele-small.webp' };
 

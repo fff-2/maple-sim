@@ -657,9 +657,36 @@ async function winFile() {
     await other.close();
   }
 }
+/** 공개한 웹에서는 준비 중인 직업을 고를 수 없다. 예전에 고른 것이 저장돼 있어도 기본 직업으로 시작한다. */
+async function closedJob() {
+  const other = await browser.newPage();
+  other.on('pageerror', (e) => errors.push(e.message));
+  await other.goto(url);
+  await other.evaluate(() => localStorage.setItem('class', 'adele'));
+  await other.goto(`${url}?closed`);
+  await other.waitForFunction('window.__viewer');
+  const adele = other.locator('#jobs button[value="adele"]');
+  const [disabled, text] = [await adele.isDisabled(), await adele.innerText()];
+  await adele.click({ force: true });
+  await other.evaluate(() => document.querySelector('#jobs button[value="adele"]').click());
+  await other.click('#start');
+  await other.waitForTimeout(300);
+  const id = () => other.evaluate(() => JSON.parse(__viewer.sim.class_json()).id);
+  const played = await id();
+  await other.click('#mode-ai');
+  await other.waitForFunction("__viewer.state.mode === 'ai'");
+  check('준비 중인 직업은 고를 수 없다', disabled && text.includes('준비 중') && played === 'basic' && await id() === 'basic', { disabled, text, played });
+  if (shots) {
+    await other.click('#open-settings');
+    await other.screenshot({ path: join(shots, 'closed_job.png') });
+  }
+  await other.close();
+}
+
 /** 예상 승률. 적는 방법은 값을 정해서 넣고 본다. */
 async function winChance() {
   await loading('basic');
+  if (await page.isVisible('#start')) await page.click('#start'); // 시작할 때 승률 파일을 받는다
   await page.waitForSelector('#win:not([hidden])', { timeout: 5000 }).catch(() => {});
   await page.evaluate(() => __viewer.sim.set_damage_mult(1.5));
   await fresh();
@@ -1530,7 +1557,7 @@ async function jobGuide() {
 }
 
 try {
-  const parts = [readyKeys, realTime, movementKeys, skillKeys, skillTips, attackHeld, hudStates, settings, altarKey, modesAndButtons, situations, drawTime, extremeMode, damageMult, result, winChance, basicClass, handover, mobile, watchAi, patternGuide, jobGuide];
+  const parts = [readyKeys, realTime, movementKeys, skillKeys, skillTips, attackHeld, hudStates, settings, altarKey, modesAndButtons, situations, drawTime, extremeMode, damageMult, result, winChance, closedJob, basicClass, handover, mobile, watchAi, patternGuide, jobGuide];
   await loading();
   if (only && !only.includes('realTime')) {
     // 뒤쪽 점검은 전투가 시작되어 멈춰 있는 상태를 전제로 한다

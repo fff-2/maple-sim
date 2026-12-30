@@ -15,7 +15,7 @@
 **[직업 도감](https://fff-2.github.io/maple-sim/jobs.html)**에는 직업마다 소개와 기본 운영, 모든 스킬의 설명과 쓰는 장면이 있다. 전투 중에도 스킬 칸에 마우스를 올리면 짧은 설명이, 일시정지 중에는 자세한 설명이 나온다.
 
 - 보스: [진 힐라](docs/bosses/verus_hilla.md)
-- 직업: [기본 캐릭터](docs/jobs/basic.md)(기본공격, 대시, 무적기), [아델](docs/jobs/adele.md)
+- 직업: [기본 캐릭터](docs/jobs/basic.md)(기본공격, 대시, 무적기), [아델](docs/jobs/adele.md)(준비 중이라 웹에서는 아직 고를 수 없다)
 - 구성: 순수 Rust 코어(60Hz, 결정론), 브라우저 뷰어, Python 바인딩
 - AI: 신경망 1개(256×2). 브라우저 안에서 계산하며 가중치는 `web/ai/basic.bin`에 있다.
 
