@@ -369,6 +369,10 @@ body:not(.touch) #settings:has(#resume:not([hidden])) { background: #08050fb8; }
 .setting .muted { flex: 1 1 100%; font-size: 12px; line-height: 1.45; word-break: keep-all; }
 .setting #level-help { flex: 0 1 auto; }
 .setting .group button { padding: 6px 10px; }
+@media (max-width: 380px) {
+  .setting .group { flex-wrap: wrap; }
+  .setting .group button { padding-inline: 6px; }
+}
 .number { white-space: nowrap; color: var(--dim); }
 .number input { width: 46px; margin: 0 3px; padding: 5px 6px; font: inherit; color: var(--ink); text-align: right; background: var(--field); border: 0; border-radius: 4px; appearance: textfield; }
 .number input::-webkit-inner-spin-button { display: none; }
