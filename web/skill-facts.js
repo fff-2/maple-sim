@@ -3,9 +3,6 @@
 
 const TICK_HZ = 60;
 const MAX_ROWS = 4;
-/** 순서를 이름으로 모두 적는 시퀀스의 최대 길이 */
-const SHORT_SEQUENCE = 5;
-
 /** 2초보다 짧으면 0.01초까지, 길면 0.1초까지 */
 export const seconds = (frames) => `${+(frames / TICK_HZ).toFixed(frames < 2 * TICK_HZ ? 2 : 1)}초`;
 const percent = (ratio) => `${+(ratio * 100).toFixed(1)}%`;
@@ -77,7 +74,7 @@ export function factsOf(def, classDef) {
   rows.push(...effects.flatMap((e) => perkRows(e, classDef)));
   if (sequence.length) {
     const name = (id) => classDef.skills.find((s) => s.id === id).name.replace(/ VI$/, '');
-    rows.push(['순서', sequence.length <= SHORT_SEQUENCE ? sequence.map(name).join(', ') : `스킬 ${sequence.length}개를 차례로`]);
+    rows.push(['켜는 버프', sequence.map(name).join(', ')]);
   }
   if (def.iframe_while_casting) rows.push(['쓰는 동안', '무적']);
   if (hold) rows.push(['누르는 시간', `최대 ${seconds(hold.max)}`]);

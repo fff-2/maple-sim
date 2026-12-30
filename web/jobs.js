@@ -159,7 +159,7 @@ openGuide((defs) => {
       const buffs = p.buffs.filter(Boolean).map((b) => [classDef.skills[b.key]?.name ?? '정화', b.left]);
       if (p.iframe > 0) buffs.push(['무적', p.iframe]);
       if (p.reduction_left > 0) buffs.push(['받는 피해 감소', p.reduction_left]);
-      if (p.barrier_left > 0) buffs.push([`보호막 ${Math.round(p.shield * 100)}%`, p.barrier_left]);
+      if (p.barrier_left > 0) buffs.push([(p.shield > 0 ? `보호막 ${Math.round(p.shield * 100)}%` : '노빌리티'), p.barrier_left]);
       if (p.stance_left > 0) buffs.push(['경직 무시', p.stance_left]);
       if (p.cleanse_left > 0) buffs.push(['면역', p.cleanse_left]);
       const text = buffs.map(([name, left]) => `${name}|${left >= 600 ? Math.ceil(left / 60) + '초' : seconds(left).replace(/\.\d+/, (d) => d.slice(0, 2))}`).join(',');

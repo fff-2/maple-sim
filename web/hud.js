@@ -449,7 +449,7 @@ export class Hud {
     if (p.stance_left > 0) buffs.push(['바오스', cooldownText(p.stance_left), p.stance_left]);
     if (p.float_left > 0) buffs.push(['체공', seconds(p.float_left), p.float_left]);
     if (p.cleanse_left > 0) buffs.push(['면역', seconds(p.cleanse_left), p.cleanse_left]);
-    if (p.barrier_left > 0) buffs.push([`보호막 ${Math.round(p.shield * 100)}%`, cooldownText(p.barrier_left), p.barrier_left]);
+    if (p.barrier_left > 0) buffs.push([(p.shield > 0 ? `보호막 ${Math.round(p.shield * 100)}%` : '노빌리티'), cooldownText(p.barrier_left), p.barrier_left]);
     if (p.hp_lock > 0) buffs.push(['HP 고정', seconds(p.hp_lock), p.hp_lock]);
     if (p.iframe > 0) buffs.push(['무적', seconds(p.iframe), p.iframe]);
     if (changed($('buffs'), 'buffs', buffs.join('|'))) {

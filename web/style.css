@@ -306,6 +306,7 @@ body:not(.touch) .slot-row + .slot-row .name { display: none; }
 body:not(.touch) .slot-row + .slot-row .icon { width: auto; height: 62%; margin: 0; }
 body:not(.touch) .slot-row + .slot-row kbd { left: 3px; top: 1px; font-size: 10px; line-height: 12px; }
 body:not(.touch) .slot-row + .slot-row .left { inset: auto 3px 2px auto; padding: 0; font-size: max(12px, var(--small) * .43); line-height: 1; }
+body:not(.touch) .slot-row + .slot-row .slot:not(.cooling) .left { inset: 1px 3px auto auto; font-size: 10px; line-height: 12px; }
 .slot.ready .face { box-shadow: inset 0 0 0 2px #fff; }
 .slot.casting .face { background: #1f4b66; box-shadow: inset 0 -3px var(--ether); }
 .slot.casting .icon { opacity: 1; color: #e2f5ff; }
@@ -521,7 +522,7 @@ details > * + * { margin-top: 10px !important; }
   transform: translateX(100vw) rotate(90deg);
   padding: max(4px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-top));
 }
-.touch .turn { display: flex; }
+.touch .turn { display: flex; align-items: center; justify-content: center; }
 .touch .toolbar, .touch .bottom { display: contents; }
 .touch .spacer, .touch .wide, .touch #keys, .touch .slot kbd, .touch #handover kbd { display: none; }
 /* 새로 시작하기는 설정 화면에 있다 */
@@ -567,6 +568,7 @@ details > * + * { margin-top: 10px !important; }
 .touch.side.watching #cast { top: 76px; bottom: auto; }
 .touch #paused-badge { --band: 60px; font-size: 20px; }
 .touch.watching #paused-badge { --band: 44px; }
+.touch:not(.watching):has(#buffs span:nth-child(3)) #paused-badge { padding-left: 124px; }
 .touch #notice { padding: 5px 12px; font-size: 13px; width: max-content; max-width: 88%; white-space: normal; word-break: keep-all; text-align: center; }
 /* 전투 화면 바로 아래, HP의 오른쪽 */
 .touch .frame { overflow: visible; }
@@ -596,7 +598,7 @@ details > * + * { margin-top: 10px !important; }
 .touch .slot.cooling .left { place-items: center; padding: 0 0 15px; font-size: 17px; }
 /* 전투 화면의 아래쪽에 놓고 뒤가 비치지 않게 한다. 화면을 돌려도 맞게 자리를 재지 않는다 */
 .touch #skill-tip { position: static; grid-area: stage; align-self: end; justify-self: center; z-index: 4; width: min(440px, 100% - 16px); max-height: calc(100% - 8px); margin-bottom: 8px; overflow: auto; background: #0b0714; }
-.touch #skill-tip a { padding: 12px 0; margin: 0 0 -10px; }
+.touch #skill-tip a { position: sticky; bottom: -10px; padding: 12px 0; margin: 0 0 -10px; background: #0b0714; }
 
 .touch .pad {
   grid-area: pad;

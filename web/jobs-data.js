@@ -182,23 +182,23 @@ const ADELE = {
         '[bloom]이 돌아오면 [gathering]으로 검을 보스에게 모으고 바로 이어 누릅니다. 블로섬은 보스 가까이에 있는 검만 맞아서 그냥 쓰면 많이 빗나갑니다. 게더링이 먼저 돌아와도 블로섬을 기다립니다.',
         '블로섬을 누른 직후에 [order]를 누르면 남은 동작이 끊겨 다음 공격이 빨리 나갑니다. 오더로 끊을 수 있는 스킬은 블로섬뿐입니다.',
         '[territory]는 돌아올 때마다 씁니다.',
-        '[storm], [ruin], [marker], [styx]도 극딜을 기다리지 않고 돌아올 때마다 씁니다. 바로바로 쓰면 다음 극딜 전에 다시 돌아옵니다.',
+        '[storm], [ruin], [marker], [styx]도 돌아올 때마다 씁니다. 극딜 직전에 돌아온 것만 아꼈다가 극딜에서 씁니다.',
       ],
     ] },
     { name: '극딜', ordered: true, text: [
-      '[burst]는 버프만 켭니다. 공격 스킬은 그다음에 하나씩 직접 누릅니다. 검 여섯 자루를 채우고 보스에게 붙어서 시작합니다.',
+      '검 여섯 자루를 채우고 보스에게 붙어서 시작합니다.',
       [
-        '[burst]로 버프를 켭니다.',
+        '[burst]로 버프를 켭니다. 공격 스킬은 들어 있지 않으니 이어서 직접 누릅니다.',
         '[styx], [infinite], [storm], [squall]을 차례로 누릅니다.',
-        '보스가 묶여 있는 동안 [ruin], [marker], [territory]를 씁니다.',
+        '바인드가 걸려 있는 동안 [ruin], [marker], [territory]를 씁니다.',
         '[gathering]으로 검을 모으고 [bloom]을 이어 누릅니다.',
         '[einheit], [maestro], [ruefe]를 씁니다.',
         '남는 시간에는 디바이드를 누르고 있습니다.',
       ],
       '아인하이트와 마에스트로는 버프보다 조금 늦게 돌아올 때가 있습니다. 극딜을 미루면서 기다리지 말고, 버프가 켜져 있는 동안 돌아오는 대로 누릅니다.',
-      '[restore]가 켜져 있는 동안에는 검이 여덟 자루까지 나오고 에테르도 빨리 찹니다. 이때는 오더를 더 자주 씁니다.',
-      '바인드 중에도 소환수와 영혼베기는 멈추지 않습니다. 위험하면 먼저 피하고 남은 스킬을 이어서 씁니다.',
-      '[erda_nova]를 쓰면 저항이 생겨 스콜 바인드가 걸리지 않습니다. 극딜이 가까우면 아낍니다.',
+      '[restore]가 켜져 있는 동안에는 검이 여덟 자루까지 나옵니다. 스톰을 쓰기 전에 오더를 한 번 눌러 채웁니다. 리스토어가 끝나면 검이 여섯 자루로 줄 때까지 오더를 쓰지 않습니다. 그 전에 쓰면 남아 있던 검이 사라집니다.',
+      '바인드 중에도 소환수와 영혼베기는 멈추지 않습니다. 위험하면 먼저 피하고 남은 스킬을 이어서 씁니다. 영혼베기로 보스가 사라지면 남은 스킬을 아꼈다가, 돌아와서 데미지가 들어가기 시작하면 씁니다.',
+      '[erda_nova]로 바인드를 걸면 저항이 오래 남아 다음 극딜의 스콜 바인드가 걸리지 않습니다. 급할 때만 씁니다.',
     ] },
     { name: '피할 때', text: [
       '디바이드를 쓰는 동안 걸을 수는 없지만 [air_jump]와 [glint]는 함께 나갑니다. 볼트는 점프한 뒤 공중에서 점프를 한 번 더 누르면 나갑니다. 디바이드는 멀리까지 닿으니 보스에게서 조금 떨어져도 됩니다. 보스를 지나쳤으면 보스 쪽 방향키를 눌러 돌아섭니다.',
@@ -222,7 +222,7 @@ const ADELE = {
     },
     {
       id: 'feather', group: 'move', skill: 'feather', wide: true,
-      how: ['보스 앞에서 급히 빠질 때 씁니다.', '뒤에 벽이 있으면 벽 앞까지만 갑니다.'],
+      how: ['보스 앞에서 급히 빠질 때 씁니다. 방향키를 누르고 있으면 누른 쪽의 반대로 가니 손을 떼고 누릅니다.', '뒤에 벽이 있으면 벽 앞까지만 갑니다.'],
       ...facing(1100, 900),
       plays: { use: [{ at: 0, skill: 'divide' }, { at: 12, skill: 'feather' }] },
       stages: (cls) => fill(90, cast(12, '디바이드'), strike(motion(find(cls, 'feather')), '페더')),
@@ -313,8 +313,8 @@ const ADELE = {
         const at = Object.fromEntries(BURST_ORDER);
         const end = at.einheit + motion(find(cls, 'einheit'));
         return [
-          cast(at.styx, '버프'), strike(at.squall - at.styx, '인피니트, 스톰'), cast(at.ruin - at.squall, '스콜'),
-          strike(at.gathering - at.ruin, '루인, 마커, 테리토리'), strike(at.einheit - at.gathering, '게더링, 블로섬'), strike(end - at.einheit, '아인하이트'), rest(20),
+          cast(at.styx, '버프'), strike(at.squall - at.styx, '인피니트'), cast(at.ruin - at.squall, '스콜'),
+          strike(at.gathering - at.ruin, '루인'), strike(at.einheit - at.gathering, '검'), strike(end - at.einheit, '아인하이트'), rest(20),
         ];
       },
     },
@@ -347,7 +347,7 @@ const ADELE = {
     },
     {
       id: 'marker', group: 'burst', skill: 'marker',
-      how: ['돌아올 때마다 씁니다.', '떨어지는 데 시간이 걸리니 보스가 묶여 있거나 멈춰 있을 때 누릅니다.'],
+      how: ['돌아올 때마다 씁니다.', '떨어지는 데 시간이 걸리니 보스가 바인드에 걸렸거나 멈춰 있을 때 누릅니다.'],
       ...facing(1000, 940),
       plays: { use: [{ at: 0, skill: 'marker' }] },
       stages: (cls) => {
@@ -381,7 +381,7 @@ const ADELE = {
     },
     {
       id: 'maestro', group: 'burst', skill: 'maestro', wide: true,
-      how: ['스콜 바인드가 끝난 다음에 씁니다.', '데미지가 마지막 연격에 몰려 있으니 중간에 끊지 않습니다.'],
+      how: ['아인하이트 다음에 씁니다. 스콜 바인드가 끝나기 전에 쓰면 바인드가 끊기지 않고 이어집니다.', '데미지가 마지막 연격에 몰려 있으니 중간에 끊지 않습니다.'],
       ...near,
       plays: { use: [{ at: 0, skill: 'maestro' }] },
       stages: (cls) => {
@@ -414,7 +414,7 @@ const ADELE = {
     },
     {
       id: 'erda_nova', group: 'guard', skill: 'erda_nova',
-      how: ['위험한 공격이 보이면 눌러서 끊습니다.', '스콜을 쓴 뒤 저항이 남아 있으면 걸리지 않습니다.'],
+      how: ['스틱스가 쿨타임인데 위험한 공격이 보이면 눌러서 끊습니다.', '스콜을 쓴 뒤 저항이 남아 있으면 걸리지 않습니다.'],
       ...slashed,
       plays: { use: [{ at: 20, skill: 'erda_nova' }] },
       stages: () => [rest(20, '예고'), strike(140, '바인드')],

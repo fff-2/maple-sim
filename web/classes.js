@@ -56,17 +56,17 @@ const LAYOUTS = {
       will_of_erda: 'KeyL', lef_will: 'Semicolon',
     },
     touch: ['divide', 'glint', 'dike'],
-    // 휴대전화에서 작은 칸을 놓는 순서. 한 쪽에 눕히면 7개, 세우면 11개가 보인다. 눕혔을 때 둘째 쪽이 극딜에서 차례로 누르는 스킬이다.
+    // 휴대전화에서 작은 칸을 놓는 순서. 한 쪽에 눕히면 7개, 세우면 11개가 보인다. 눕혔을 때 둘째 쪽은 극딜 버프부터 마커까지 차례로 누르는 스킬이고, 그다음은 첫 쪽에서 이어 누른다.
     touchSlots: [
-      'order', 'gathering', 'bloom', 'territory', 'burst', 'erda_nova', 'will_of_erda',
-      'grave', 'styx', 'infinite', 'storm', 'squall', 'ruin', 'marker',
-      'einheit', 'maestro', 'ruefe', 'feather', 'blink', 'tread', 'lef_will',
+      'order', 'gathering', 'bloom', 'territory', 'ruefe', 'einheit', 'will_of_erda',
+      'burst', 'styx', 'infinite', 'storm', 'squall', 'ruin', 'marker',
+      'maestro', 'grave', 'erda_nova', 'feather', 'blink', 'tread', 'lef_will',
     ],
     // 극딜 시퀀스가 켜 주는 버프는 칸을 두지 않는다. 키로는 따로 쓸 수 있다.
     // 첫 묶음은 늘 보는 스킬이라 크게, 둘째 묶음은 그림과 키만 두 줄로 작게, 극딜에서 누르는 차례대로 놓는다.
     slots: [
       ['divide', 'burst', 'order', 'territory', 'gathering', 'bloom', 'jump', 'glint', 'dike'],
-      ['grave', 'styx', 'infinite', 'storm', 'squall', 'ruin', 'marker', 'einheit', 'maestro', 'ruefe', 'erda_nova', 'tread', 'feather', 'blink', 'will_of_erda', 'lef_will'],
+      ['styx', 'infinite', 'storm', 'squall', 'ruin', 'marker', 'einheit', 'maestro', 'ruefe', 'grave', 'erda_nova', 'tread', 'feather', 'blink', 'will_of_erda', 'lef_will'],
     ],
     // 휴대전화의 칸에 들어가는 이름
     short: {
