@@ -499,7 +499,7 @@ async function basicClass() {
   check('아델 화면', adele.job === 'adele' && adele.shown === 'resource-bar,cut-setting,auto-order-setting' && adele.help.includes('극딜'), adele);
   await loading('basic');
   const basic = await look();
-  check('기본 캐릭터 화면', basic.job === 'basic' && basic.slots === '기본공격,대시,무적' && basic.shown === '' && !basic.help.includes('극딜'), basic);
+  check('기본 캐릭터 화면', basic.job === 'basic' && basic.slots === '기본공격,점프,대시,무적' && basic.shown === '' && !basic.help.includes('극딜'), basic);
   await page.reload();
   await page.waitForFunction('window.__viewer');
   check('고른 직업이 남는다', (await look()).job === 'basic');
@@ -722,12 +722,22 @@ async function watchAi() {
   await page.click('#levels button[value="false"]');
   await page.click('#start');
   await key.press('p');
-  // 배운 조건(기본 캐릭터, 1.5배)과 다른 설정에서 눌러도 그 조건의 새 전투로 시작한다
+  const info = () => page.evaluate(() => [JSON.parse(__viewer.sim.class_json()).id, __viewer.sim.damage_mult()]);
+  // 1.2배 이상은 고른 배율 그대로 싸운다
+  for (const mult of ['1.2', '2']) {
+    await page.click('#open-settings');
+    await page.click('#jobs button[value="adele"]');
+    await page.click(`#mult-presets button[value="${mult}"]`);
+    await page.click('#watch-ai');
+    await page.waitForFunction("__viewer.state.mode === 'ai' && !__viewer.state.settingsOpen");
+    check(`AI가 고른 ${mult}배로 싸운다`, String(await info()) === `basic,${mult}`, await info());
+  }
+  // 그보다 낮으면 배운 조건(기본 캐릭터, 1.5배)의 새 전투로 시작한다
   await page.click('#open-settings');
+  await page.click('#mult-presets button[value="1"]');
   const kept = await page.evaluate(() => [localStorage.getItem('class'), localStorage.getItem('damage-mult')]);
   await page.click('#watch-ai');
   await page.waitForFunction("__viewer.state.mode === 'ai' && __viewer.state.started");
-  const info = () => page.evaluate(() => [JSON.parse(__viewer.sim.class_json()).id, __viewer.sim.damage_mult()]);
   check('AI는 배운 조건으로 싸운다', String(await info()) === 'basic,1.5' && !await page.isVisible('#settings'), await info());
   check('AI를 봐도 내 설정은 그대로 저장돼 있다', String(kept) === String(await page.evaluate(() => [localStorage.getItem('class'), localStorage.getItem('damage-mult')])));
   await key.press('p');

@@ -11,7 +11,9 @@ const MAX_TICKS_PER_DRAW = 5;
 const RESTART_CONFIRM_MS = 2000;
 const NOTICE_MS = 2500;
 const MULT_KEY = 'damage-mult';
-const MULT_PRESETS = [1, 1.5, 2, 3];
+const MULT_PRESETS = [1, 1.2, 1.5, 2, 3];
+/** AI가 잘 싸우는 가장 낮은 데미지 배율. 이보다 낮게 골랐으면 AI의 새 전투는 ai.damage_mult로 한다. */
+const AI_MIN_MULT = 1.2;
 const EXTREME_KEY = 'extreme';
 const LEVELS = [[false, '하드'], [true, '익스트림']];
 const LEVEL_HELP = {
@@ -364,8 +366,8 @@ function start(Sim, Renderer) {
   /** 지금 전투를 그대로 AI에게 넘긴다. */
   function takeOver() {
     setMode('ai');
-    const hard = chosenMult < ai.damage_mult;
-    notice(`AI가 이 상황에서 이어서 싸웁니다${hard ? ` (연습한 데미지 ${ai.damage_mult}배보다 어려운 전투입니다)` : ''}`);
+    const hard = chosenMult < AI_MIN_MULT;
+    notice(`AI가 이 상황에서 이어서 싸웁니다${hard ? ` (연습한 데미지 ${AI_MIN_MULT}배보다 어려운 전투입니다)` : ''}`);
   }
 
   function notice(text) {
@@ -431,12 +433,13 @@ function start(Sim, Renderer) {
       return;
     }
     if (!fresh && canResume()) notice('AI가 배우지 않은 직업이라 새 전투를 시작합니다');
-    const ready = classId === ai.class && chosenMult === ai.damage_mult && String(chosenCut) === String(DEFAULT_CUT);
+    const mult = chosenMult >= AI_MIN_MULT ? chosenMult : ai.damage_mult;
+    const ready = classId === ai.class && chosenMult === mult && String(chosenCut) === String(DEFAULT_CUT);
     if (!ready) {
       // 내가 고른 설정은 저장된 채로 두고 이번 전투에만 쓴다
       sim.set_class(classId = ai.class);
       sim.set_cooldown_cut(...(chosenCut = DEFAULT_CUT));
-      sim.set_damage_mult(chosenMult = ai.damage_mult);
+      sim.set_damage_mult(chosenMult = mult);
       settingChanged();
     }
     setMode('ai');
