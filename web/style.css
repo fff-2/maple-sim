@@ -720,6 +720,7 @@ details > * + * { margin-top: 10px !important; }
   .touch .scythe span { display: none; }
   .touch .scythe b { font-size: 14px; }
   .touch #boss-name { display: none; }
+  .touch .win { font-size: 0; }
 }
 .touch.side.watching #modes { flex-direction: column; }
 /* HP는 방향 패드 위의 빈자리에. 관전할 때는 패드가 없으므로 전투 화면의 바닥 아래에 겹쳐 둔다 */

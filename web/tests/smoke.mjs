@@ -1395,6 +1395,7 @@ async function extremeMode() {
   const [level, normal] = [await pressed(), await poison()];
   await page.click('#levels button[value="true"]');
   check('익스트림을 고르면 독 피해가 3배다', level === '하드' && await pressed() === '익스트림' && Math.abs(await poison() / normal - 3) < 1e-6);
+  check('보스 이름 앞에 난이도를 적는다', (await page.textContent('.boss-title')).trim().startsWith('익스트림'));
   await shot('extreme');
   await page.click('#levels button[value="false"]');
   check('하드로 되돌리면 원래 피해다', await pressed() === '하드' && await poison() === normal);
@@ -1412,6 +1413,7 @@ async function damageMult() {
   };
   const [once, twice] = [await dealt(1), await dealt(2)];
   check('배율 2는 피해 2배', once > 0 && Math.abs(twice / once - 2) < 1e-6, `${once} → ${twice}`);
+  check('보스 이름 뒤에 배율을 적는다', await page.textContent('#battle-mult') === '2배');
   await page.evaluate(() => __viewer.sim.set_damage_mult(1));
 }
 
