@@ -1304,8 +1304,22 @@ pub struct AltarStart {
     pub skulls: u32,
     /// 아직 켜지지 않은 촛불 수. 0이면 곧 제단이 생긴다.
     pub missing: u32,
-    /// 촛불을 켜는 동안 죽어서 잃은 초록 해골 수. 필요한 촛불 수는 그대로다
+}
+
+/// 빨간 해골 연습: 해골 `skulls`개에서 실에 `hits`번 맞고 `deaths`번 죽은 상태에서 시작한다.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RedStart {
+    pub player_hp: f32,
+    pub skulls: u32,
+    pub hits: u32,
     pub deaths: u32,
+}
+
+impl RedStart {
+    /// 남은 초록 해골 수. 0이면 이미 진 상태다.
+    pub fn green(&self) -> u32 {
+        self.skulls.saturating_sub(self.hits + self.deaths)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

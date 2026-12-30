@@ -221,6 +221,12 @@ impl SimEnv {
             .start_near_altar(&self.cfg, &mut self.world, start);
     }
 
+    /// 방금 시작한 전투를 빨간 해골이 쌓인 상태로 바꾼다 (빨간 해골 연습용).
+    pub fn start_with_red(&mut self, start: RedStart) {
+        self.gimmick
+            .start_with_red(&self.cfg, &mut self.world, start);
+    }
+
     /// 화면에 보이는 것은 그대로 두고, 앞으로 일어날 일을 새로 뽑는다. 미리 해 보는 계산이 미래를 엿보지 않게 한다.
     pub fn imagine(&mut self, seed: u64) {
         self.world.rng = SimRng::new(seed);

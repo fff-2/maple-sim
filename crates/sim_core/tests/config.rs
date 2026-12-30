@@ -64,8 +64,8 @@ fn bad_class_json_is_rejected() {
 
 #[test]
 fn bad_boss_json_is_rejected() {
-    rejects(BOSS, r#""frames": 9000"#, r#""frames": 0"#, "scythe");
-    rejects(BOSS, r#""hp": 10000"#, r#""hp": 0"#, "hp");
+    rejects(BOSS, r#""frames": 3600"#, r#""frames": 0"#, "scythe");
+    rejects(BOSS, r#""hp": 9500"#, r#""hp": 0"#, "hp");
     rejects(
         BOSS,
         r#""volley_cooldown": 192"#,

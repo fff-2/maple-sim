@@ -19,6 +19,9 @@ pub const NEAR_GAP: f32 = 8.0;
 /// 정화 버프 키. 스킬 인덱스와 겹치지 않는다.
 const ALTAR_BUFF_KEY: u8 = u8::MAX;
 
+/// 관측에서 낫 타이머를 나누는 값(프레임). 주기를 줄여도 같은 값은 같은 시간을 뜻한다.
+const SCYTHE_SCALE: f32 = 9000.0;
+
 fn scythe_period(d: &VerusHillaDef, hp_ratio: f32) -> u32 {
     d.scythe
         .iter()
@@ -113,9 +116,18 @@ impl VerusHillaState {
         self.candles = self.candles_needed - missing;
         self.red = self.candles.min(skulls - 1);
         self.green = skulls - self.red;
-        // 모자란 촛불만큼 실에 맞아도 지지 않을 초록 해골은 남긴다
-        self.green -= s.deaths.min(self.green - missing - 1);
         if missing == 0 {
+            self.altar_delay = d.altar.spawn_delay.max(1);
+        }
+    }
+
+    /// 실에 맞고 죽으며 빨간 해골이 쌓인 상태로 바꾼다. 촛불을 다 켤 만큼 맞았으면 곧 제단이 생긴다.
+    pub fn start_with_red(&mut self, d: &VerusHillaDef, s: RedStart) {
+        (self.green, self.red) = (s.skulls.min(d.skulls), 0);
+        self.reset_candles(d);
+        (self.green, self.red) = (s.green().max(1), s.hits);
+        self.candles = s.hits.min(self.candles_needed);
+        if self.candles == self.candles_needed {
             self.altar_delay = d.altar.spawn_delay.max(1);
         }
     }
@@ -415,8 +427,7 @@ pub fn write_obs<S: ObsSink>(
         "candle_ratio",
         s.candles as f32 / s.candles_needed.max(1) as f32,
     );
-    let longest = d.scythe.iter().map(|p| p.frames).max().unwrap_or(1);
-    out.put("scythe_timer", s.scythe_left as f32 / longest as f32);
+    out.put("scythe_timer", s.scythe_left as f32 / SCYTHE_SCALE);
     out.put("altar_active", s.altar.is_some() as u8 as f32);
     out.put(
         "altar_rel_x",

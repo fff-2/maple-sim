@@ -371,9 +371,9 @@ fn late_start_matches_time_and_scythe() {
     let c = e.config().clone();
     assert!((e.world.boss.hp / c.boss.hp - 0.4).abs() < 1e-9);
     assert_eq!(e.world.frame, 21_600);
-    assert_eq!(hilla(&mut e).scythe_left, 7500);
+    assert_eq!(hilla(&mut e).scythe_left, 3600);
     e.reset(3);
-    assert_eq!((e.world.frame, hilla(&mut e).scythe_left), (0, 9000));
+    assert_eq!((e.world.frame, hilla(&mut e).scythe_left), (0, 3600));
     assert!(e == SimEnv::new(Arc::new(c), 3));
 }
 
@@ -390,7 +390,7 @@ fn worn_start_has_fewer_lives() {
     assert_eq!((e.world.frame, e.world.player.hp), (14_400, 0.5));
     let s = hilla(&mut e).clone();
     assert_eq!((s.green, s.red, s.candles_needed), (2, 0, 1));
-    assert_eq!((s.scythe_left, s.scythe_period), (3000, 6000));
+    assert_eq!((s.scythe_left, s.scythe_period), (1800, 3600));
     assert!((e.world.boss.hp / e.config().boss.hp - 0.2).abs() < 1e-9);
 }
 
@@ -404,7 +404,6 @@ fn altar_start_is_a_reachable_state() {
                 player_hp: 0.3,
                 skulls,
                 missing,
-                deaths: 0,
             });
             assert_eq!(e.world.player.hp, 0.3);
             let s = hilla(&mut e).clone();
@@ -425,32 +424,51 @@ fn altar_start_is_a_reachable_state() {
         player_hp: 0.3,
         skulls: 1,
         missing: 0,
-        deaths: 0,
     });
     let s = hilla(&mut e);
     assert_eq!((s.green, s.red, s.candles, s.altar_delay), (1, 0, 0, 0));
 }
 
-/// 죽어서 초록 해골을 잃은 뒤 실에 한 번 더 맞으면 제단이 생기는 상태
+/// 만든 상태는 실제로 그만큼 맞고 죽었을 때와 같다.
 #[test]
-fn deaths_before_the_altar_leave_few_green_skulls() {
-    let start = |skulls, missing, deaths| {
+fn red_start_matches_real_hits_and_deaths() {
+    let start = |skulls, hits, deaths| {
         let mut e = quiet();
-        e.start_near_altar(AltarStart {
+        let red = RedStart {
             player_hp: 0.2,
             skulls,
-            missing,
+            hits,
             deaths,
-        });
+        };
+        e.start_with_red(red);
+        assert_eq!(e.world.player.hp, 0.2);
         let s = hilla(&mut e).clone();
-        (s.green, s.red, s.candles, s.candles_needed)
+        assert_eq!(s.green, red.green());
+        (
+            s.green,
+            s.red,
+            s.candles,
+            s.candles_needed,
+            s.altar_delay > 0,
+        )
     };
-    assert_eq!(start(5, 1, 0), (3, 2, 2, 3));
-    assert_eq!(start(5, 1, 1), (2, 2, 2, 3));
-    assert_eq!(start(5, 1, 4), (2, 2, 2, 3), "한 번 맞아도 지지 않는다");
-    assert_eq!(start(5, 0, 4), (1, 3, 3, 3));
-    assert_eq!(start(4, 1, 4), (2, 1, 1, 2));
-    assert_eq!(start(3, 1, 4), (2, 1, 1, 2));
+    assert_eq!(start(5, 2, 1), (2, 2, 2, 3, false), "한 번 더 맞으면 제단");
+    assert_eq!(start(5, 3, 1), (1, 3, 3, 3, true), "곧 제단");
+    assert_eq!(start(5, 4, 0), (1, 4, 3, 3, true));
+    assert_eq!(start(5, 2, 2), (1, 2, 2, 3, false), "맞으면 진다");
+    assert_eq!(start(3, 2, 0), (1, 2, 2, 2, true));
+    assert_eq!(start(2, 1, 0), (1, 1, 1, 1, true));
+    // 실제로 두 번 맞고 한 번 죽어 본다
+    let mut e = quiet();
+    for _ in 0..2 {
+        hilla(&mut e).thread_immunity = 0;
+        drop_thread(&mut e, 1);
+        wait(&mut e, 5);
+    }
+    let mut w = e.world.clone();
+    hilla(&mut e).lose_life(&mut w);
+    let s = hilla(&mut e).clone();
+    assert_eq!((s.green, s.red, s.candles, s.candles_needed), (2, 2, 2, 3));
 }
 
 #[test]
@@ -464,7 +482,6 @@ fn healing_at_the_altar_pays_the_bonus() {
             player_hp: 0.3,
             skulls: 2,
             missing: 0,
-            deaths: 0,
         });
         let mut total = 0.0;
         for _ in 0..600 {
@@ -521,9 +538,9 @@ fn damage_multiplier_speeds_up_the_kill() {
     };
     let (outcome, one) = run(1.0);
     assert_eq!(outcome, Outcome::Clear);
-    // 허수아비는 낫 베기 때 사라지지 않아 실제(약 585초)보다 조금 빠르다
-    assert!((540..600).contains(&one), "{one}초");
-    assert_eq!(run(0.9).0, Outcome::Timeout);
+    // 허수아비는 낫 베기 때 사라지지 않아, 실제(약 585초)보다 9번 × 7.2초만큼 빠르다
+    assert!((505..535).contains(&one), "{one}초");
+    assert_eq!(run(0.8).0, Outcome::Timeout);
     let (outcome, fast) = run(1.5);
     assert_eq!(outcome, Outcome::Clear);
     assert!(fast + 120 < one, "{fast}초");
@@ -767,7 +784,6 @@ fn altar_time_and_revives_are_observed() {
         player_hp: 0.3,
         skulls: 4,
         missing: 0,
-        deaths: 0,
     });
     let mut seen = Vec::new();
     for _ in 0..240 {

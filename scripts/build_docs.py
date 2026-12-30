@@ -177,7 +177,7 @@ def boss_table(b):
     scythe = ", ".join(
         f"HP {pct(s['hp_above'])} 초과 {sec(s['frames'])}" if s["hp_above"] else f"그 아래 {sec(s['frames'])}"
         for s in g["scythe"]
-    )
+    ) if len(g["scythe"]) > 1 else f"{sec(g['scythe'][0]['frames'])}마다"
     rows = [
         ["HP", b["hp"]],
         ["제한시간", sec(b["time_limit_frames"])],
