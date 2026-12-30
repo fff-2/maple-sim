@@ -9,6 +9,12 @@ const RESTART_CONFIRM_MS = 2000;
 const NOTICE_MS = 2500;
 const MULT_KEY = 'damage-mult';
 const MULT_PRESETS = [1, 1.5, 2, 3];
+const EXTREME_KEY = 'extreme';
+const LEVELS = [[false, '하드'], [true, '익스트림']];
+const LEVEL_HELP = {
+  false: '붉은 실이 정해진 순서로 내려옵니다.',
+  true: '붉은 실이 무작위로 내려오고, 독 안개와 쓰러진 잔영의 피해가 2배입니다.',
+};
 const CLASS_KEY = 'class';
 const CUT_KEY = 'cooldown-cut';
 /** 쿨타임 감소 [퍼센트, 초] */
@@ -99,6 +105,7 @@ function start(Sim, Renderer) {
   let accumulator = 0;
   let chosenMult = 1;
   let chosenCut = DEFAULT_CUT;
+  let extreme = false;
   const presets = (list, onPick) => list.map(([value, text]) => {
     const button = document.createElement('button');
     button.value = value;
@@ -107,6 +114,7 @@ function start(Sim, Renderer) {
     return button;
   });
   const multButtons = presets(MULT_PRESETS.map((m) => [m, `${m}배`]), setMult);
+  const levelButtons = presets(LEVELS, setExtreme);
   const cutButtons = presets(
     CUT_PRESETS.map(([percent, sec]) => [[percent, sec], percent ? `-${percent}%, -${sec}초` : '없음']),
     (cut) => setCut(...cut),
@@ -218,7 +226,7 @@ function start(Sim, Renderer) {
     if (isOver()) {
       syncInput();
       const playedBy = [...state.usedModes].map((m) => MODE_NAMES[m]).join(' + ');
-      view.hud.showResult(state.snap, `${view.data.classDef.name}, ${playedBy}`, sim.damage_mult());
+      view.hud.showResult(state.snap, `${extreme ? '익스트림, ' : ''}${view.data.classDef.name}, ${playedBy}`, sim.damage_mult());
     }
   }
 
@@ -323,8 +331,9 @@ function start(Sim, Renderer) {
   /** 지금 전투를 그대로 AI에게 넘긴다. */
   function takeOver() {
     setMode('ai');
-    const hard = chosenMult < ai.damage_mult;
-    notice(`AI가 이 상황에서 이어서 싸웁니다${hard ? ` (연습한 ${ai.damage_mult}배보다 어려운 전투입니다)` : ''}`);
+    const trained = `하드 ${ai.damage_mult}배`;
+    const hard = extreme || chosenMult < ai.damage_mult;
+    notice(`AI가 이 상황에서 이어서 싸웁니다${hard ? ` (연습한 ${trained}보다 어려운 전투입니다)` : ''}`);
   }
 
   function notice(text) {
@@ -381,10 +390,11 @@ function start(Sim, Renderer) {
       return;
     }
     if (!fresh && canResume()) notice('AI가 배우지 않은 직업이라 새 전투를 시작합니다');
-    const ready = classId === ai.class && chosenMult === ai.damage_mult && String(chosenCut) === String(DEFAULT_CUT);
+    const ready = classId === ai.class && !extreme && chosenMult === ai.damage_mult && String(chosenCut) === String(DEFAULT_CUT);
     if (!ready) {
       // 내가 고른 설정은 저장된 채로 두고 이번 전투에만 쓴다
       sim.set_class(classId = ai.class);
+      sim.set_extreme(extreme = false);
       sim.set_cooldown_cut(...(chosenCut = DEFAULT_CUT));
       sim.set_damage_mult(chosenMult = ai.damage_mult);
       settingChanged();
@@ -412,6 +422,8 @@ function start(Sim, Renderer) {
   function settingChanged() {
     for (const b of classButtons) b.setAttribute('aria-pressed', b.value === classId);
     for (const b of multButtons) b.setAttribute('aria-pressed', Number(b.value) === chosenMult);
+    for (const b of levelButtons) b.setAttribute('aria-pressed', b.value === String(extreme));
+    $('level-help').textContent = LEVEL_HELP[extreme];
     for (const b of cutButtons) b.setAttribute('aria-pressed', b.value === String(chosenCut));
     // 잘못된 입력은 되돌린다
     $('mult').value = chosenMult;
@@ -446,6 +458,13 @@ function start(Sim, Renderer) {
       chosenMult = mult;
       save(MULT_KEY, mult);
     }
+    settingChanged();
+  }
+
+  function setExtreme(on) {
+    if (on === extreme || !sim.set_extreme(on)) return;
+    extreme = on;
+    save(EXTREME_KEY, on);
     settingChanged();
   }
 
@@ -586,6 +605,7 @@ function start(Sim, Renderer) {
     });
   }
   $('jobs').append(...classButtons);
+  $('levels').append(...levelButtons);
   $('mult-presets').append(...multButtons);
   $('cut-presets').append(...cutButtons);
 
@@ -595,6 +615,7 @@ function start(Sim, Renderer) {
   let savedCut = null;
   try { savedCut = JSON.parse(saved(CUT_KEY)); } catch { /* 값이 깨짐 */ }
   setAutoOrder(saved(AUTO_ORDER_KEY) === 'true');
+  setExtreme(saved(EXTREME_KEY) === 'true');
   setCut(...(Array.isArray(savedCut) ? savedCut : DEFAULT_CUT));
   setMult(Number(saved(MULT_KEY) ?? 1));
 

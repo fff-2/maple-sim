@@ -28,6 +28,7 @@ pub struct Sim {
     /// `None`이면 직업 JSON의 기본값
     cut: Option<CooldownCut>,
     auto_order: bool,
+    extreme: bool,
     /// 학습된 AI
     ai: Option<MlpPolicy>,
 }
@@ -71,6 +72,16 @@ impl Sim {
     pub fn set_cooldown_cut(&mut self, percent: f64, seconds: f64) -> bool {
         let cut = CooldownCut { percent, seconds };
         self.rebuild(&self.class.clone(), self.cfg.env.damage_mult, Some(cut))
+    }
+
+    /// 익스트림 모드(무작위 실, 강한 독). 다음 `reset`부터 적용된다.
+    pub fn set_extreme(&mut self, on: bool) -> bool {
+        self.extreme = on;
+        self.rebuild(
+            &self.class.clone(),
+            self.cfg.env.damage_mult,
+            self.cut.clone(),
+        )
     }
 
     /// 직접 플레이에서 오더를 자동으로 쓸지. 끄면 키로 써야 한다. 관전에서는 항상 자동이다.
@@ -222,15 +233,17 @@ impl Sim {
             class: class.into(),
             cut: None,
             auto_order: false,
+            extreme: false,
             ai: None,
         }
     }
 
     fn rebuild(&mut self, class: &str, damage_mult: f64, cut: Option<CooldownCut>) -> bool {
-        let env = EnvDef {
+        let mut env = EnvDef {
             damage_mult,
             ..self.cfg.env.clone()
         };
+        env.set_extreme(self.extreme);
         let Ok(cfg) = Config::builtin(class, cut.clone(), env) else {
             return false;
         };

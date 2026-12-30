@@ -244,3 +244,37 @@ fn a_custom_boss_uses_only_the_patterns_it_is_given() {
     assert_eq!(plain.snapshot(), same.snapshot());
     assert!(Sim::with_boss(1, "basic", "{}").is_err());
 }
+
+/// 익스트림 모드는 다음 전투부터 적용되고, 직업이나 배율을 바꿔도 남으며, 끄면 원래 규칙으로 돌아간다.
+#[test]
+fn extreme_mode_makes_poison_stronger_and_threads_random() {
+    let mist = |s: &Sim| {
+        parse(s.boss_json())["mist"]["damage_per_second"]
+            .as_f64()
+            .unwrap()
+    };
+    let mut sim = new_sim(1);
+    let normal = mist(&sim);
+    assert!(sim.set_extreme(true));
+    assert_eq!(mist(&sim), normal);
+    assert!(sim.set_class("basic") && sim.set_damage_mult(1.5));
+    sim.reset(1);
+    assert!((mist(&sim) - normal * 2.0).abs() < 1e-6);
+
+    let mut plain = Sim::new(1, "basic").unwrap();
+    let mut different = false;
+    for _ in 0..1200 {
+        sim.tick(0, false, -1, -1, -1, false);
+        plain.tick(0, false, -1, -1, -1, false);
+        let threads = |s: &Sim| parse(s.snapshot())["gimmick"].to_string();
+        different |= threads(&sim) != threads(&plain);
+    }
+    assert!(different);
+
+    sim.set_extreme(false);
+    sim.set_damage_mult(1.0);
+    sim.reset(5);
+    let same = Sim::new(5, "basic").unwrap();
+    assert_eq!(sim.snapshot(), same.snapshot());
+    assert_eq!(mist(&sim), normal);
+}

@@ -877,12 +877,21 @@ pub struct EnvDef {
     pub dummy_boss: bool,
     /// 플레이어 데미지 배율. 1.0은 풀딜을 해야 제한시간 안에 겨우 잡는 기준이고, 높을수록 빨리 잡는다.
     pub damage_mult: f64,
-    /// 실 다발을 이 비율만큼 순서표 대신 무작위로 내린다. 배치를 외우지 않게 하는 학습용이며 실제 규칙은 0이다.
+    /// 실 다발을 이 비율만큼 순서표 대신 무작위로 내린다. 실제 규칙은 0이고 학습과 익스트림 모드에서 쓴다.
     pub random_threads: f64,
     /// 독 안개의 초당 피해와 쓰러진 소환수에 닿았을 때의 피해. 비우면 보스 JSON의 값이다.
-    /// 제단으로 회복하지 않으면 이길 수 없는 전투를 만드는 학습용이다.
+    /// 제단으로 회복하지 않으면 이기기 어려운 전투를 만드는 학습과 익스트림 모드에서 쓴다.
     pub mist_damage: Option<f32>,
     pub downed_damage: Option<f32>,
+}
+
+impl EnvDef {
+    /// 익스트림 모드: 실을 무작위로 내리고, 독 안개와 쓰러진 잔영의 피해를 두 배로 키운다.
+    pub fn set_extreme(&mut self, on: bool) {
+        self.random_threads = if on { 1.0 } else { 0.0 };
+        self.mist_damage = on.then_some(0.2);
+        self.downed_damage = on.then_some(0.2);
+    }
 }
 
 impl Default for EnvDef {

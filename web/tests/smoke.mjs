@@ -988,6 +988,21 @@ async function drawTime() {
   await page.setViewportSize({ width: 1280, height: 720 });
 }
 
+async function extremeMode() {
+  await page.click('#mode-manual');
+  await page.click('#open-settings');
+  const pressed = () => page.innerText('#levels button[aria-pressed="true"]');
+  const poison = () => page.evaluate(() => JSON.parse(__viewer.sim.boss_json()).mist.damage_per_second);
+  const [level, normal] = [await pressed(), await poison()];
+  await page.click('#levels button[value="true"]');
+  check('익스트림을 고르면 독 피해가 2배다', level === '하드' && await pressed() === '익스트림' && Math.abs(await poison() / normal - 2) < 1e-6);
+  await shot('extreme');
+  await page.click('#levels button[value="false"]');
+  check('하드로 되돌리면 원래 피해다', await pressed() === '하드' && await poison() === normal);
+  await page.click('#start');
+  await key.press('p');
+}
+
 async function damageMult() {
   await page.click('#mode-bot');
   const dealt = async (mult) => {
@@ -1074,7 +1089,7 @@ async function patternGuide() {
 }
 
 try {
-  const parts = [readyKeys, realTime, movementKeys, skillKeys, attackHeld, hudStates, settings, altarKey, modesAndButtons, situations, drawTime, damageMult, result, basicClass, handover, mobile, watchAi, patternGuide];
+  const parts = [readyKeys, realTime, movementKeys, skillKeys, attackHeld, hudStates, settings, altarKey, modesAndButtons, situations, drawTime, extremeMode, damageMult, result, basicClass, handover, mobile, watchAi, patternGuide];
   await loading();
   if (only && !only.includes('realTime')) {
     // 뒤쪽 점검은 전투가 시작되어 멈춰 있는 상태를 전제로 한다
