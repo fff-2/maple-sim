@@ -97,7 +97,11 @@ for (const job of JOBS) {
   const results = {};
   const ids = job.entries.map((e) => e.id);
   check(`${job.id}: id가 겹치지 않는다`, new Set(ids).size === ids.length);
-  check(`${job.id}: 기본 운영`, job.traits.every((t) => t.name && t.text));
+  for (const t of job.traits) {
+    const text = [t.text].flat(2);
+    const links = [...text.join().matchAll(/\[(.*?)\]/g)].map((m) => m[1]);
+    check(`${job.id}: 기본 운영 ${t.name}`, t.name && text.length && text.every((s) => s && !/\d/.test(s)) && links.every((id) => ids.includes(id)), links.join());
+  }
   check(`${job.id}: 소개`, job.intro);
   for (const g of job.groups) {
     const count = job.entries.filter((e) => e.group === g.id).length;

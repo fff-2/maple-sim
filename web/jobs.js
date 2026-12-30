@@ -40,6 +40,21 @@ openGuide((defs) => {
     return button;
   }
 
+  /** 글 속의 [id]를 그 항목의 링크로 바꾼다. 키는 `seen`에 없는 처음 한 번만 적는다. */
+  function prose(tag, text, seen) {
+    const el = element(tag);
+    el.append(...text.split(/\[(\w+)\]/).map((part, i) => {
+      if (i % 2 === 0) return part;
+      const entry = job.entries.find((e) => e.id === part);
+      const link = Object.assign(element('a', 'link', nameOf(entry).replace(/ VI$/, '')), { href: `#${hashOf(entry)}` });
+      const key = seen.has(part) ? '' : keyOf(entry);
+      seen.add(part);
+      if (key) link.prepend(element('kbd', '', key));
+      return link;
+    }));
+    return el;
+  }
+
   function changeJob(next) {
     job = next;
     ({ classDef } = defs(job.id));
@@ -65,7 +80,15 @@ openGuide((defs) => {
     ]));
     $('traits').replaceChildren(...job.traits.map((trait) => {
       const box = element('div');
-      box.append(element('b', '', trait.name), element('p', '', trait.text));
+      const body = element('div');
+      const seen = new Set();
+      body.append(...[trait.text].flat().map((part) => {
+        if (!Array.isArray(part)) return prose('p', part, seen);
+        const list = element(trait.ordered ? 'ol' : 'ul');
+        list.append(...part.map((text) => prose('li', text, seen)));
+        return list;
+      }));
+      box.append(element('b', '', trait.name), body);
       return box;
     }));
     $('skill-groups').replaceChildren(...job.groups.map((g) => {

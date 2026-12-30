@@ -330,10 +330,12 @@ function start(Sim, Renderer, make) {
     else return;
     e.preventDefault();
   });
+  let left = {}; // 첫 화면에서 읽던 자리. 스킬을 보고 돌아오면 이어서 읽는다
   addEventListener('hashchange', () => {
+    if (!state.entry) left = { key: book.key, y: scrollY };
     guarded(() => show(address()));
     if (!state.entry) {
-      scrollTo(0, 0);
+      scrollTo(0, left.key === book.key ? left.y : 0);
       return;
     }
     // 설명 아래의 단추로 넘기면 그림이 화면 밖에 있을 수 있다
