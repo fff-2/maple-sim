@@ -198,9 +198,10 @@ export class Input {
 
   #gameKey(e) {
     if (!this.enabled) return null;
-    // Tab으로 고른 버튼은 Enter와 Space로 누를 수 있어야 한다.
+    // Tab으로 고른 버튼은 Enter와 Space로, 링크는 Enter로 누를 수 있어야 한다.
     const onButton = e.target instanceof HTMLButtonElement;
-    if (onButton && (e.code === 'Enter' || e.code === 'Space')) return null;
+    const onLink = e.target instanceof HTMLAnchorElement;
+    if ((e.code === 'Enter' && (onButton || onLink)) || (e.code === 'Space' && onButton)) return null;
     return this.#idOf(e.code);
   }
 

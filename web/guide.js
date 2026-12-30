@@ -59,6 +59,15 @@ export async function openGuide(make) {
   }
 }
 
+/** 주소에서 고른 항목. 깨진 주소는 첫 화면으로 본다. */
+function address() {
+  try {
+    return decodeURIComponent(location.hash.slice(1));
+  } catch {
+    return '';
+  }
+}
+
 function start(Sim, Renderer, make) {
   const known = new Map();
   const defs = (job = 'basic') => {
@@ -98,7 +107,7 @@ function start(Sim, Renderer, make) {
   /** 이름을 누르면 멈춰 있었어도 처음부터 재생한다. */
   function open(hash) {
     if (!reducedMotion.matches) setPaused(false);
-    if (decodeURIComponent(location.hash.slice(1)) === hash) guarded(() => show(hash));
+    if (address() === hash) guarded(() => show(hash));
     else location.hash = hash;
   }
 
@@ -314,7 +323,7 @@ function start(Sim, Renderer, make) {
     if (el) open(el.dataset.hash);
   });
   addEventListener('keydown', (e) => {
-    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.ctrlKey || e.altKey || e.metaKey || e.target.tagName === 'SELECT') return;
     if (e.key === 'ArrowRight') open(hashOf(near(1)));
     else if (e.key === 'ArrowLeft') open(hashOf(near(-1)));
     else if (e.key === ' ' && state.entry && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'A') setPaused(!state.paused);
@@ -322,7 +331,7 @@ function start(Sim, Renderer, make) {
     e.preventDefault();
   });
   addEventListener('hashchange', () => {
-    guarded(() => show(decodeURIComponent(location.hash.slice(1))));
+    guarded(() => show(address()));
     if (!state.entry) {
       scrollTo(0, 0);
       return;
@@ -334,7 +343,7 @@ function start(Sim, Renderer, make) {
   new ResizeObserver(() => { dirty = true; }).observe($('game'));
 
   setPaused(state.paused);
-  show(decodeURIComponent(location.hash.slice(1)));
+  show(address());
   requestAnimationFrame(frame);
   // 시험에서 쓴다
   window.__guide = { state, show, seek, tick, draw, setPaused, length: () => length };
