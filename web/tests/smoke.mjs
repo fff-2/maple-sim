@@ -738,6 +738,7 @@ async function watchAi() {
   const normal = await poison();
   await page.click('#open-settings');
   await page.click('#levels button[value="true"]');
+  await page.click('#mult-presets button[value="1.5"]');
   await page.click('#watch-ai');
   await page.waitForFunction("__viewer.state.mode === 'ai' && __viewer.state.started");
   check('익스트림을 고르면 AI도 익스트림에서 싸운다', await poison() > normal * 2.9, await poison());
@@ -749,22 +750,24 @@ async function watchAi() {
   await page.click('#start');
   await key.press('p');
   const info = () => page.evaluate(() => [JSON.parse(__viewer.sim.class_json()).id, __viewer.sim.damage_mult()]);
-  // 1.2배 이상은 고른 배율 그대로 싸운다
-  for (const mult of ['1.2', '2']) {
+  // 고른 배율 그대로 싸운다. 배우지 않은 직업이면 기본 캐릭터로 바꾼다
+  for (const mult of ['1', '1.2', '2']) {
     await page.click('#open-settings');
     await page.click('#jobs button[value="adele"]');
     await page.click(`#mult-presets button[value="${mult}"]`);
     await page.click('#watch-ai');
     await page.waitForFunction("__viewer.state.mode === 'ai' && !__viewer.state.settingsOpen");
     check(`AI가 고른 ${mult}배로 싸운다`, String(await info()) === `basic,${mult}`, await info());
+    const warned = await page.isVisible('#notice') && (await page.textContent('#notice')).includes('자주 집니다');
+    check(`${mult}배에서 AI가 자주 지는지 알린다`, warned === (Number(mult) < 1.2), await page.textContent('#notice'));
   }
-  // 그보다 낮으면 배운 조건(기본 캐릭터, 1.5배)의 새 전투로 시작한다
   await page.click('#open-settings');
-  await page.click('#mult-presets button[value="1"]');
+  await page.click('#jobs button[value="adele"]');
+  await page.click('#mult-presets button[value="1.5"]');
   const kept = await page.evaluate(() => [localStorage.getItem('class'), localStorage.getItem('damage-mult')]);
   await page.click('#watch-ai');
   await page.waitForFunction("__viewer.state.mode === 'ai' && __viewer.state.started");
-  check('AI는 배운 조건으로 싸운다', String(await info()) === 'basic,1.5' && !await page.isVisible('#settings'), await info());
+  check('AI는 배운 직업으로 싸운다', String(await info()) === 'basic,1.5' && !await page.isVisible('#settings'), await info());
   check('AI를 봐도 내 설정은 그대로 저장돼 있다', String(kept) === String(await page.evaluate(() => [localStorage.getItem('class'), localStorage.getItem('damage-mult')])));
   await key.press('p');
   const clears = await aiClears();

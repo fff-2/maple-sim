@@ -12,7 +12,9 @@ const RESTART_CONFIRM_MS = 2000;
 const NOTICE_MS = 2500;
 const MULT_KEY = 'damage-mult';
 const MULT_PRESETS = [1, 1.2, 1.5, 2, 3];
-/** AI가 잘 싸우는 가장 낮은 데미지 배율. 이보다 낮게 골랐으면 AI의 새 전투는 ai.damage_mult로 한다. */
+/** 처음 온 사람의 데미지 배율 */
+const DEFAULT_MULT = 1.5;
+/** AI가 잘 싸우는 가장 낮은 데미지 배율. 이보다 낮아도 그대로 싸우고, 자주 진다고 알려 주기만 한다. */
 const AI_MIN_MULT = 1.2;
 const EXTREME_KEY = 'extreme';
 const LEVELS = [[false, '하드'], [true, '익스트림']];
@@ -121,7 +123,7 @@ function start(Sim, Renderer) {
   let restartTimer = null;
   let noticeTimer = null;
   let accumulator = 0;
-  let chosenMult = 1;
+  let chosenMult = DEFAULT_MULT;
   let chosenCut = DEFAULT_CUT;
   let extreme = false;
   const presets = (list, onPick) => list.map(([value, text]) => {
@@ -387,9 +389,10 @@ function start(Sim, Renderer) {
   /** 지금 전투를 그대로 AI에게 넘긴다. */
   function takeOver() {
     setMode('ai');
-    const hard = chosenMult < AI_MIN_MULT;
-    notice(`AI가 이 상황에서 이어서 싸웁니다${hard ? ` (연습한 데미지 ${AI_MIN_MULT}배보다 어려운 전투입니다)` : ''}`);
+    notice(`AI가 이 상황에서 이어서 싸웁니다${chosenMult < AI_MIN_MULT ? `. ${hardForAi()}` : ''}`);
   }
+
+  const hardForAi = () => `데미지 ${chosenMult}배에서는 AI가 자주 집니다`;
 
   function notice(text) {
     clearTimeout(noticeTimer);
@@ -435,8 +438,9 @@ function start(Sim, Renderer) {
     win.sync(!isOver());
   }
 
-  /** 학습된 AI에게 맡긴다. 싸우던 전투는 이어받고, `fresh`이거나 배우지 않은 직업이면 배운 직업과 배율의 새 전투로 시작한다. 난이도는 고른 대로 둔다. */
+  /** 학습된 AI에게 맡긴다. 싸우던 전투는 이어받고, `fresh`이거나 배우지 않은 직업이면 배운 직업의 새 전투로 시작한다. 난이도와 배율은 고른 대로 둔다. */
   async function watchAi(fresh) {
+    $('notice').hidden = true; // 앞 전투의 안내가 남지 않게
     const buttons = [$('mode-ai'), $('watch-ai')];
     buttons.forEach((b) => { b.disabled = true; });
     try {
@@ -455,13 +459,11 @@ function start(Sim, Renderer) {
       return;
     }
     if (!fresh && canResume()) notice('AI가 배우지 않은 직업이라 새 전투를 시작합니다');
-    const mult = chosenMult >= AI_MIN_MULT ? chosenMult : ai.damage_mult;
-    const ready = classId === ai.class && chosenMult === mult && String(chosenCut) === String(DEFAULT_CUT);
+    const ready = classId === ai.class && String(chosenCut) === String(DEFAULT_CUT);
     if (!ready) {
       // 내가 고른 설정은 저장된 채로 두고 이번 전투에만 쓴다
       sim.set_class(classId = ai.class);
       sim.set_cooldown_cut(...(chosenCut = DEFAULT_CUT));
-      sim.set_damage_mult(chosenMult = mult);
       settingChanged();
     }
     setMode('ai');
@@ -469,6 +471,7 @@ function start(Sim, Renderer) {
       if (ready) reset((state.seed + 1) >>> 0);
       setPaused(false);
       begin();
+      if (chosenMult < AI_MIN_MULT) notice(hardForAi());
     }
   }
 
@@ -693,7 +696,7 @@ function start(Sim, Renderer) {
   try { savedCut = JSON.parse(saved(CUT_KEY)); } catch { /* 값이 깨짐 */ }
   setExtreme(saved(EXTREME_KEY) === 'true');
   setCut(...(Array.isArray(savedCut) ? savedCut : DEFAULT_CUT));
-  setMult(Number(saved(MULT_KEY) ?? 1));
+  setMult(Number(saved(MULT_KEY) ?? DEFAULT_MULT));
 
   window.__viewer = { sim, state, input, step, reset, get renderer() { return view.renderer; } };
   openSettings();
