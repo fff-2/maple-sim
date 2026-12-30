@@ -995,7 +995,7 @@ async function extremeMode() {
   const poison = () => page.evaluate(() => JSON.parse(__viewer.sim.boss_json()).mist.damage_per_second);
   const [level, normal] = [await pressed(), await poison()];
   await page.click('#levels button[value="true"]');
-  check('익스트림을 고르면 독 피해가 2배다', level === '하드' && await pressed() === '익스트림' && Math.abs(await poison() / normal - 2) < 1e-6);
+  check('익스트림을 고르면 독 피해가 3배다', level === '하드' && await pressed() === '익스트림' && Math.abs(await poison() / normal - 3) < 1e-6);
   await shot('extreme');
   await page.click('#levels button[value="false"]');
   check('하드로 되돌리면 원래 피해다', await pressed() === '하드' && await poison() === normal);

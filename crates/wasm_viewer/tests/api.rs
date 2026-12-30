@@ -281,7 +281,7 @@ fn extreme_mode_makes_everything_hurt_more_and_threads_random() {
     assert_eq!(mist(&sim), normal);
     assert!(sim.set_class("basic") && sim.set_damage_mult(1.5));
     sim.reset(1);
-    assert!((mist(&sim) - normal * 2.0).abs() < 1e-6);
+    assert!((mist(&sim) - normal * 3.0).abs() < 1e-6);
     for (hard, plain) in all_hits(&sim).iter().zip(&normal_hits) {
         assert!((hard - plain * 1.5).abs() < 1e-6, "{plain} → {hard}");
     }

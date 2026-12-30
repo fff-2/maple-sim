@@ -888,10 +888,10 @@ pub struct EnvDef {
 }
 
 impl EnvDef {
-    /// 익스트림 모드: 실을 무작위로 내리고, 독 안개와 쓰러진 잔영의 피해를 두 배로, 나머지 공격의 피해를 1.5배로 키운다.
+    /// 익스트림 모드: 실을 무작위로 내리고, 독 안개의 피해를 3배, 쓰러진 잔영의 피해를 2배, 나머지 공격의 피해를 1.5배로 키운다.
     pub fn set_extreme(&mut self, on: bool) {
         self.random_threads = if on { 1.0 } else { 0.0 };
-        self.mist_damage = on.then_some(0.2);
+        self.mist_damage = on.then_some(0.3);
         self.downed_damage = on.then_some(0.2);
         self.hit_damage = if on { 1.5 } else { 1.0 };
     }

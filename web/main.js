@@ -13,7 +13,7 @@ const EXTREME_KEY = 'extreme';
 const LEVELS = [[false, '하드'], [true, '익스트림']];
 const LEVEL_HELP = {
   false: '붉은 실이 정해진 순서로 내려옵니다.',
-  true: '붉은 실이 무작위로 내려옵니다. 독 안개와 쓰러진 잔영의 피해가 2배, 나머지 공격의 피해가 1.5배입니다.',
+  true: '붉은 실이 무작위로 내려옵니다. 독 안개의 피해가 3배, 쓰러진 잔영의 피해가 2배, 나머지 공격의 피해가 1.5배입니다.',
 };
 const CLASS_KEY = 'class';
 const CUT_KEY = 'cooldown-cut';
