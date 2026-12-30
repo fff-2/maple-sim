@@ -206,7 +206,7 @@ function paintFigure(r, p, x, y) {
     ctx.rotate(-lean);
     ctx.scale(pose.sx, pose.sy);
   }
-  legs(r, swing && pose.still ? lunge(pose.legs, swing.step, pose.still) : pose.legs);
+  legs(r, pose.legs);
   ctx.restore();
   at(dx, dy, () => body(r, flow, p.crouching));
 
@@ -230,17 +230,6 @@ function paintFigure(r, p, x, y) {
 const CROUCH = {
   legs: [[-15, -9, -19, -3], [15, -12, 11, -3]], hand: [19, -27, 1.35], free: [-10, -22], sx: 1.02, sy: 0.64, lean: 0,
 };
-
-/** 휘두를 때 앞발을 내딛는다. step은 0..1이고 still은 멈춰 선 정도 */
-function lunge(from, step, still) {
-  const to = [[-9, -12, -13, -4], [16.5, -14, 18, -4]];
-  const t = step * still;
-  return from.map((leg, k) => {
-    const [kx, ky, fx, fy] = leg.map((v, i) => mix(v, to[k][i], t));
-    const up = k ? Math.sin(Math.PI * t) * 3.5 : 0; // 옮기는 동안만 든다
-    return [kx, ky - up * 0.6, fx, fy - up];
-  });
-}
 
 function legs({ ctx, look }, all) {
   all.forEach(([kx, ky, fx, fy], k) => {
@@ -543,14 +532,14 @@ function walkPose(p) {
     legs: [leg(mix(-6, -3, go), 0.5), leg(mix(6, 3, go), 0)],
     hand: [15 - swing * 2, -29 - Math.abs(swing) * 0.6, 0.9 + swing * 0.06], free: [-12 + swing * 6, -27],
     sx: 1, sy: 1, lean: 0.05 * go * Math.sign(p.vx * p.facing),
-    bob: -0.9 * go * (1 - Math.cos(turn * TAU * 2)), still: 1 - go,
+    bob: -0.9 * go * (1 - Math.cos(turn * TAU * 2)),
   };
 }
 
 /**
  * 점프 상태에 따른 자세.
  * legs: 다리마다 [무릎x, 무릎y, 발x, 발y], hand/free: 검을 든 손과 빈손, sx/sy: 늘어남,
- * bob: 상체의 오르내림, still: 멈춰 서 있는 정도(있으면 휘두를 때 발을 내딛는다)
+ * bob: 상체의 오르내림
  */
 export function bodyPose(r, p) {
   const { f } = r;
@@ -584,7 +573,7 @@ export function bodyPose(r, p) {
   return { legs: [[-13, -15, -17, -3], [11, -13, 12, 0]], hand: [18, -55, 0.75], free: [-20, -56], sx: 0.98, sy: 1.03, lean: -0.08 };
 }
 
-/** 시전 중의 두 손과 앞발: 뒤로 당김 → 내딛으며 휘두름 → 잠깐 멈췄다가 원래 자세로. */
+/** 시전 중의 두 손과 상체: 뒤로 당김 → 휘두름 → 잠깐 멈췄다가 원래 자세로. 자주 되풀이되므로 발은 그대로 둔다. */
 export function swingPose(r, { skill, phase, left }, { hand, free }) {
   const def = r.cls.skills[skill];
   const back = [-13, -52, -1.25];
@@ -595,12 +584,12 @@ export function swingPose(r, { skill, phase, left }, { hand, free }) {
   const done = (total) => clamp(1 - left / Math.max(1, total));
   if (phase === 'startup') {
     const t = easeOut(done(def.startup));
-    return { hand: blend(hand, back, t), free: blend(free, tucked, t), lean: -0.13 * t, step: 0 };
+    return { hand: blend(hand, back, t), free: blend(free, tucked, t), lean: -0.08 * t };
   }
   if (phase === 'active') {
     const t = easeOut(clamp((def.active - left + 1) / Math.min(5, Math.max(1, def.active))));
-    return { hand: blend(back, front, t), free: blend(tucked, thrown, t), lean: mix(-0.13, 0.17, t), step: t };
+    return { hand: blend(back, front, t), free: blend(tucked, thrown, t), lean: mix(-0.08, 0.12, t) };
   }
   const t = smooth(clamp((done(def.recovery) - 0.3) / 0.7));
-  return { hand: blend(front, hand, t), free: blend(thrown, free, t), lean: 0.17 * (1 - t), step: 1 - t };
+  return { hand: blend(front, hand, t), free: blend(thrown, free, t), lean: 0.12 * (1 - t) };
 }
