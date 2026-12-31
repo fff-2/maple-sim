@@ -8,6 +8,8 @@ const EVERY = 20;
 const EASE = 0.06;
 /** 적힌 숫자에서 이만큼 벗어나야 고쳐 적는다. 두 숫자를 오가며 깜박이지 않게 한다 */
 const KEEP = 0.008;
+/** 터치로 띄운 설명이 떠 있는 시간(ms) */
+const TIP = 4000;
 
 /** 확실하다고 적지 않는다. */
 function percent(p) {
@@ -22,6 +24,19 @@ export class WinChance {
     this.box = box;
     this.text = box.querySelector('b');
     this.read = read;
+    // 터치 화면의 :hover는 믿을 수 없어 직접 켜고 끈다
+    box.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch') this.#tip(true); });
+    box.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') this.#tip(false); });
+    box.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'touch') return;
+      this.#tip(true);
+      this.timer = setTimeout(() => this.#tip(false), TIP);
+    });
+  }
+
+  #tip(on) {
+    clearTimeout(this.timer);
+    this.box.classList.toggle('tip', on);
   }
 
   /** 새 전투이거나 방금 불러왔으면 바로 지금 값으로 맞춘다. */
