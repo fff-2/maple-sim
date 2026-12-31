@@ -736,6 +736,17 @@ async function winChance() {
   await put(0.8);
   await fresh();
   await shot('win');
+  const near = await page.locator('#win').boundingBox();
+  const tip = async (x, y) => { await page.mouse.move(x, y); return page.evaluate(() => getComputedStyle(document.getElementById('win'), '::after').content.includes('이길 확률')); };
+  const middle = near.y + near.height / 2;
+  const tips = [await tip(near.x + 5, middle), await tip(near.x - 12, middle), await tip(near.x + 20, near.y + near.height + 12), await tip(near.x - 40, middle), await tip(near.x + 20, near.y + near.height + 40)];
+  await page.mouse.move(near.x + 5, middle);
+  const clear = await page.evaluate(() => {
+    const [win, scythe] = ['win', 'scythe'].map((id) => document.getElementById(id));
+    return win.getBoundingClientRect().top + parseFloat(getComputedStyle(win, '::after').top) >= scythe.getBoundingClientRect().bottom;
+  });
+  check('예상 승률: 설명이 영혼베기 시간을 가리지 않는다', clear);
+  check('예상 승률: 마우스가 근처에 오면 설명이 뜨고 멀면 안 뜬다', tips.join() === 'true,true,true,false,false', tips);
   await put(0.4);
   const number = async (ticks) => { await step(ticks); return parseInt((await shown()).replace(/\D+/, ''), 10); };
   const path = [await number(25), await number(10), await number(160)];
