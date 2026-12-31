@@ -2,6 +2,7 @@
 import { iconOf } from './classes.js';
 import { ActionHistory } from './history.js';
 import { keyLabel } from './input.js';
+import { LANG, t, tn } from '../i18n/lang.js';
 
 const TICK_HZ = 60;
 const RECENT_FRAMES = 5 * TICK_HZ;
@@ -15,17 +16,19 @@ const READY_FRAMES = 12;
 /** 잔여 막대가 틱마다 줄어드는 양: 남은 차이에 대한 비율과 최소값 */
 const LAG_EASE = 0.1;
 const LAG_MIN_STEP = 0.0005;
-const SKILL_PHASES = { startup: '선딜', active: '판정', recovery: '후딜' };
-const BOSS_PHASES = { idle: '대기', telegraph: '예고', active: '판정', recovery: '후딜' };
+const SKILL_PHASES = { startup: t('선딜'), active: t('판정'), recovery: t('후딜') };
+const BOSS_PHASES = { idle: t('대기'), telegraph: t('예고'), active: t('판정'), recovery: t('후딜') };
 const RESULTS = {
-  clear: ['클리어', '보스를 쓰러뜨렸습니다.'],
-  dead: ['패배', 'HP가 0이 되었습니다.'],
-  deca_out: ['패배', '초록 해골이 모두 사라졌습니다.'],
-  timeout: ['시간 초과', '제한시간 안에 쓰러뜨리지 못했습니다.'],
+  clear: [t('클리어'), t('보스를 쓰러뜨렸습니다.')],
+  dead: [t('패배'), t('HP가 0이 되었습니다.')],
+  deca_out: [t('패배'), t('초록 해골이 모두 사라졌습니다.')],
+  timeout: [t('시간 초과'), t('제한시간 안에 쓰러뜨리지 못했습니다.')],
 };
 
+/** 휴대전화의 칸에서 이보다 긴 이름은 작게 적는다. 로마자는 폭이 좁다 */
+const LONG_NAME = LANG === 'en' ? 7 : 4;
 /** 스킬이 아닌 칸의 이름 */
-const MOVE_NAMES = { jump: '점프', interact: '제단' };
+const MOVE_NAMES = { jump: t('점프'), interact: t('제단') };
 
 const $ = (id) => document.getElementById(id);
 const present = (list) => list.filter(Boolean);
@@ -122,10 +125,10 @@ export class Hud {
     this.bossLag = new Lag(45);
     this.hpLag = new Lag(24);
     this.history = new ActionHistory($('history'), this.actions, this.classDef.skills);
-    setText($('boss-name'), this.bossDef.name);
+    setText($('boss-name'), tn(this.bossDef.name));
     const { resource } = this.classDef;
     setHidden($('resource-bar'), resource.max === 0);
-    setText($('resource-name'), resource.name);
+    setText($('resource-name'), tn(resource.name));
     $('phase-marks').replaceChildren(...this.bossDef.phase_thresholds.map((at) => {
       const mark = element('div', 'phase-mark');
       mark.style.left = `${at * 100}%`;
@@ -181,8 +184,8 @@ export class Hud {
       slot.el.setAttribute('aria-label', this.touch ? name : `${name}, ${key}`);
     }
     if (this.touch) {
-      const rows = ['왼쪽 패드로 이동, 아래로 엎드리기', '공중에서 점프를 한 번 더 누르면 앞으로 뜁니다'];
-      if (layout.upJump) rows.push('공중에서 위 + 점프: 위로 뜁니다');
+      const rows = [t('왼쪽 패드로 이동, 아래로 엎드리기'), t('공중에서 점프를 한 번 더 누르면 앞으로 뜁니다')];
+      if (layout.upJump) rows.push(t('공중에서 위 + 점프: 위로 뜁니다'));
       $('help').replaceChildren(...rows.map((text) => element('span', '', text)));
       return;
     }
@@ -207,21 +210,21 @@ export class Hud {
     setHidden($('debug-panel'), !state.debug);
     if (!state.debug) return;
     const { player: p, boss: b } = snap;
-    const skill = (i) => this.classDef.skills[i].name;
+    const skill = (i) => tn(this.classDef.skills[i].name);
     const act = p.act
       ? `${skill(p.act.skill)} ${SKILL_PHASES[p.act.phase]} ${p.act.left}f`
-        + (p.act.step === null ? '' : ` (${skill(p.act.root)} ${p.act.step + 1}단계)`)
-      : '없음';
-    const pattern = b.actor.phase === 'idle' ? '' : `${this.bossDef.patterns[b.actor.pattern].name} `;
+        + (p.act.step === null ? '' : t(' ({0} {1}단계)', skill(p.act.root), p.act.step + 1))
+      : t('없음');
+    const pattern = b.actor.phase === 'idle' ? '' : `${tn(this.bossDef.patterns[b.actor.pattern].name)} `;
     setText($('debug-panel'), [
-      `프레임\t${snap.frame}  시드 ${state.seed}`,
-      `동작\t${act}`,
-      `예약\t${p.buffered === null ? '없음' : skill(p.buffered)}`,
-      `경직 ${p.stun}f  무적 ${p.iframe}f  돌진 ${p.dash_left}f`,
-      `위치\t${p.x.toFixed(1)}, ${p.y.toFixed(1)}`,
-      `속도\t${p.vx.toFixed(0)}, ${p.vy.toFixed(0)}${p.grounded ? ' 지상' : ' 공중'}`,
-      `보스\t${pattern}${BOSS_PHASES[b.actor.phase]} ${b.actor.left}f`,
-      `바인드\t${b.bound}f  저항 ${b.bind_resist}f`,
+      t('프레임\t{0}  시드 {1}', snap.frame, state.seed),
+      t('동작\t{0}', act),
+      t('예약\t{0}', p.buffered === null ? t('없음') : skill(p.buffered)),
+      t('경직 {0}f  무적 {1}f  돌진 {2}f', p.stun, p.iframe, p.dash_left),
+      t('위치\t{0}, {1}', p.x.toFixed(1), p.y.toFixed(1)),
+      t('속도\t{0}, {1}{2}', p.vx.toFixed(0), p.vy.toFixed(0), p.grounded ? t(' 지상') : t(' 공중')),
+      t('보스\t{0}{1} {2}f', pattern, BOSS_PHASES[b.actor.phase], b.actor.left),
+      t('바인드\t{0}f  저항 {1}f', b.bound, b.bind_resist),
       this.#speedLine(snap),
     ].join('\n'));
   }
@@ -233,7 +236,7 @@ export class Hud {
     const recent = span ? ((before - boss.hp) * TICK_HZ) / span : 0;
     const average = frame ? ((max - boss.hp) * TICK_HZ) / frame : 0;
     const clear = average > 0 ? clock((max / average) * TICK_HZ) : '-';
-    return `DPS\t${recent.toFixed(1)}  평균 ${average.toFixed(1)}  예상 클리어 ${clear}`;
+    return t('DPS\t{0}  평균 {1}  예상 클리어 {2}', recent.toFixed(1), average.toFixed(1), clear);
   }
 
   showResult(snap, playedBy, damageMult) {
@@ -244,9 +247,9 @@ export class Hud {
     $('result-title').textContent = title;
     $('result-reason').textContent = reason;
     definitions($('result-stats'), [
-      [snap.outcome === 'clear' ? '클리어 시간' : '버틴 시간', clock(snap.frame)],
-      ['남은 보스 HP', bossPercent(snap)],
-      ['조건', `${playedBy}, 데미지 ${damageMult}배`],
+      [snap.outcome === 'clear' ? t('클리어 시간') : t('버틴 시간'), clock(snap.frame)],
+      [t('남은 보스 HP'), bossPercent(snap)],
+      [t('조건'), t('{0}, 데미지 {1}배', playedBy, damageMult)],
     ]);
     const total = snap.damage_by_source.reduce((a, b) => a + b, 0);
     const top = snap.damage_by_source
@@ -260,7 +263,7 @@ export class Hud {
       const row = element('li');
       const bar = element('i');
       bar.style.width = `${(damage / top[0][1]) * 100}%`;
-      row.append(element('span', '', name), element('b', '', `${((damage / total) * 100).toFixed(1)}%`), bar);
+      row.append(element('span', '', tn(name)), element('b', '', `${((damage / total) * 100).toFixed(1)}%`), bar);
       return row;
     }));
     setHidden($('result'), false);
@@ -290,8 +293,8 @@ export class Hud {
       const face = element('span', 'face');
       face.innerHTML = iconOf(id);
       face.append(slot.shade, slot.key, slot.left);
-      const label = short[id] ?? names[id] ?? def?.name.replace(/ VI$/, '') ?? MOVE_NAMES[id];
-      const name = element('span', label.replace(' ', '').length > 4 ? 'name long' : 'name', label);
+      const label = short[id] ?? names[id] ?? (def ? tn(def.name).replace(/ VI$|Ⅵ$/, '') : MOVE_NAMES[id]);
+      const name = element('span', label.replace(' ', '').length > LONG_NAME ? 'name long' : 'name', label);
       slot.name = name;
       el.append(face, name);
       if (def?.cancels_all) el.dataset.firm = '';
@@ -324,7 +327,7 @@ export class Hud {
 
   /** 작은 칸을 한 쪽씩 넘기는 버튼 */
   #pager(slots) {
-    const el = element('button', 'more', '다음');
+    const el = element('button', 'more', t('다음'));
     const at = element('b');
     el.prepend(at);
     const show = (page) => {
@@ -334,7 +337,7 @@ export class Hud {
       slots.forEach((slot, i) => { slot.el.hidden = Math.floor(i / size) !== this.page; });
       at.textContent = Array.from({ length: pages }, (_, i) => (i === this.page ? '●' : '○')).join('');
     };
-    el.setAttribute('aria-label', '다음 스킬 보기');
+    el.setAttribute('aria-label', t('다음 스킬 보기'));
     el.addEventListener('pointerdown', (e) => { e.preventDefault(); show(this.page + 1); });
     this.turnPage = show;
     this.row = slots;
@@ -363,7 +366,7 @@ export class Hud {
     if (!running) return;
     const { skills } = this.classDef;
     const root = skills[act.root];
-    setText($('cast'), `${root.name} ${act.step + 1}/${root.sequence.length} · ${skills[act.skill].name}`);
+    setText($('cast'), `${tn(root.name)} ${act.step + 1}/${root.sequence.length} · ${tn(skills[act.skill].name)}`);
   }
 
   #updateSlots({ mask, skillMask, cooldowns }, { frame, player: { act, grounded, charges_used: used }, gimmick }) {
@@ -381,7 +384,7 @@ export class Hud {
       const casting = act !== null && (act.skill === slot.skill || act.root === slot.skill);
       if (slot.id === 'jump') {
         const { upJump, names } = this.input.layout;
-        setText(slot.name, upJump && !grounded && this.input.held.has('up') ? names.up_jump ?? '윗점프' : MOVE_NAMES.jump);
+        setText(slot.name, upJump && !grounded && this.input.held.has('up') ? names.up_jump ?? t('윗점프') : MOVE_NAMES.jump);
       }
       setClass(slot.el, `slot${slot.id === 'interact' && !gimmick.altar ? ' away' : ''}${left > 0 ? ' cooling' : ''}${usable ? ' usable' : ''}${casting ? ' casting' : ''}${ready ? ' ready' : ''}${this.input.held.has(slot.id) ? ' held' : ''}`);
     }
@@ -393,9 +396,9 @@ export class Hud {
     setFill($('boss-lag'), this.bossLag.value);
     setText($('boss-hp'), bossPercent(snap));
     const states = [];
-    if (boss.bound > 0) states.push(`바인드 ${seconds(boss.bound)}`);
-    else if (boss.bind_resist > 0) states.push(`바인드 저항 ${cooldownText(boss.bind_resist)}`);
-    if (boss.mark_left > 0) states.push(`표식 ${cooldownText(boss.mark_left)}`);
+    if (boss.bound > 0) states.push(t('바인드 {0}', seconds(boss.bound)));
+    else if (boss.bind_resist > 0) states.push(t('바인드 저항 {0}', cooldownText(boss.bind_resist)));
+    if (boss.mark_left > 0) states.push(t('표식 {0}', cooldownText(boss.mark_left)));
     setText($('boss-state'), states.join(' · '));
     setText($('time-left'), clock(this.bossDef.time_limit_frames - frame));
   }
@@ -416,7 +419,7 @@ export class Hud {
         return `<svg class="${kind}"><use href="#skull${kind === 'red' ? '-red' : ''}"/></svg>`;
       };
       skulls.innerHTML = Array.from({ length: def.skulls }, (_, i) => icon(i)).join('');
-      skulls.setAttribute('aria-label', `초록 해골 ${g.green}개, 빨간 해골 ${g.red}개`);
+      skulls.setAttribute('aria-label', t('초록 해골 {0}개, 빨간 해골 {1}개', g.green, g.red));
     }
     setText($('scythe-left'), clock(g.scythe_left));
     const warn = g.scythe_left < SCYTHE_WARN_FRAMES;
@@ -424,14 +427,14 @@ export class Hud {
     const candles = $('candles');
     if (changed(candles, 'candles', `${g.candles}/${g.candles_needed}`)) {
       candles.innerHTML = Array.from({ length: Math.max(g.candles, g.candles_needed) }, (_, i) => `<svg${i < g.candles ? ' class="lit"' : ''}><use href="#flame"/></svg>`).join('');
-      candles.title = `촛불 ${g.candles}/${g.candles_needed}`;
+      candles.title = t('촛불 {0}/{1}', g.candles, g.candles_needed);
       candles.setAttribute('aria-label', candles.title);
     }
     // 제단이 나오면 촛불 자리에 제단을 적는다
     setHidden(candles, !!g.altar);
     setHidden($('altar'), !g.altar);
     if (g.altar) {
-      setText($('altar'), `제단 ${g.altar.taps}/${def.altar.taps} · ${cooldownText(g.altar.life)}초`);
+      setText($('altar'), t('제단 {0}/{1} · {2}초', g.altar.taps, def.altar.taps, cooldownText(g.altar.life)));
     }
   }
 
@@ -440,7 +443,7 @@ export class Hud {
     const hp = shownHp(p);
     setFill($('hp-fill'), hp);
     setFill($('hp-lag'), this.hpLag.value);
-    setText($('hp-text'), dead && outcome === 'running' ? `부활 ${seconds(p.respawn)}` : `${Math.ceil(hp * 100)}%`);
+    setText($('hp-text'), dead && outcome === 'running' ? t('부활 {0}', seconds(p.respawn)) : `${Math.ceil(hp * 100)}%`);
     const low = !dead && hp <= LOW_HP && outcome === 'running';
     setClass($('hp-bar'), `bar hp${dead ? ' dead' : p.hp_lock > 0 ? ' locked' : low ? ' low' : ''}`);
     const danger = low ? (0.75 + 0.25 * Math.sin((frame / TICK_HZ) * Math.PI * 2)).toFixed(2) : '0';
@@ -452,15 +455,15 @@ export class Hud {
     const buffs = present(p.buffs).map((b) => {
       // 스킬이 아닌 키는 기믹(제단 정화)이 준 버프
       const def = this.classDef.skills[b.key];
-      const name = def ? this.input.layout.names[def.id]?.replace(' ', '') ?? def.name : '정화';
+      const name = def ? this.input.layout.names[def.id]?.replace(LANG === 'ko' ? ' ' : '', '') ?? tn(def.name) : t('정화');
       return [name, cooldownText(b.left), b.left];
     });
-    if (p.stance_left > 0) buffs.push(['바오스', cooldownText(p.stance_left), p.stance_left]);
-    if (p.float_left > 0) buffs.push(['체공', seconds(p.float_left), p.float_left]);
-    if (p.cleanse_left > 0) buffs.push(['면역', seconds(p.cleanse_left), p.cleanse_left]);
-    if (p.barrier_left > 0) buffs.push([(p.shield > 0 ? `보호막 ${Math.round(p.shield * 100)}%` : '노빌리티'), cooldownText(p.barrier_left), p.barrier_left]);
-    if (p.hp_lock > 0) buffs.push(['HP 고정', seconds(p.hp_lock), p.hp_lock]);
-    if (p.iframe > 0) buffs.push(['무적', seconds(p.iframe), p.iframe]);
+    if (p.stance_left > 0) buffs.push([t('바오스'), cooldownText(p.stance_left), p.stance_left]);
+    if (p.float_left > 0) buffs.push([t('체공'), seconds(p.float_left), p.float_left]);
+    if (p.cleanse_left > 0) buffs.push([t('면역'), seconds(p.cleanse_left), p.cleanse_left]);
+    if (p.barrier_left > 0) buffs.push([(p.shield > 0 ? t('보호막 {0}%', Math.round(p.shield * 100)) : t('노빌리티')), cooldownText(p.barrier_left), p.barrier_left]);
+    if (p.hp_lock > 0) buffs.push([t('HP 고정'), seconds(p.hp_lock), p.hp_lock]);
+    if (p.iframe > 0) buffs.push([t('무적'), seconds(p.iframe), p.iframe]);
     if (changed($('buffs'), 'buffs', buffs.join('|'))) {
       $('buffs').replaceChildren(...buffs.map(([name, left, frames]) => {
         const row = element('span', frames <= BUFF_SOON_FRAMES ? 'soon' : '', `${name} `);
@@ -481,7 +484,7 @@ export class KeyEditor {
     this.message = root.querySelector('.keys-message');
     root.querySelector('.keys-reset').addEventListener('click', () => {
       input.resetKeys();
-      this.show('처음 키로 되돌렸습니다.');
+      this.show(t('처음 키로 되돌렸습니다.'));
     });
   }
 
@@ -505,16 +508,16 @@ export class KeyEditor {
   }
 
   #rebind(id, name, byMouse) {
-    this.show(`'${name}'에 쓸 키를 누르세요. (Esc: 취소)`);
+    this.show(t('\'{0}\'에 쓸 키를 누르세요. (Esc: 취소)', name));
     const waiting = this.#button(id);
     waiting.className = 'waiting';
-    waiting.textContent = '키 입력';
+    waiting.textContent = t('키 입력');
     waiting.focus();
     const onKey = (code) => {
       const swapped = Object.keys(this.input.keys).find((k) => k !== id && this.input.keys[k] === code);
       const ok = code === null || this.input.bind(id, code);
       const other = swapped && this.input.layout.bindings.find((b) => b.id === swapped).label;
-      this.show(!ok ? '그 키는 쓸 수 없습니다.' : other ? `'${other}'와 키를 서로 바꿨습니다.` : '');
+      this.show(!ok ? t('그 키는 쓸 수 없습니다.') : other ? t('\'{0}\'와 키를 서로 바꿨습니다.', other) : '');
       // 마우스로 골랐다면 포커스를 남기지 않아 Enter로 바로 시작할 수 있다
       if (!byMouse) this.#button(id).focus();
     };

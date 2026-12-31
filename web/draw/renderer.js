@@ -1,5 +1,6 @@
 // 월드 렌더러: 스냅샷을 읽어 그리기만 한다. 판정은 모두 sim_core에 있다.
 // 이미지는 쓰지 않고, 모든 그림을 캔버스 도형으로 직접 만든다.
+import { t, tn } from '../i18n/lang.js';
 import { clamp, dropStills, easeOut, elbow, FLOOR, hash, makeCanvas, mix, rad, smooth, sy, TAU, VIEW_H } from './kit.js';
 import { drawBossBind, drawTied, drawTiedBack, hangLift } from './bind.js';
 import { bossFigure, bossGradients, SPIN_UP, spinTurn } from './boss.js';
@@ -1101,9 +1102,9 @@ export class Renderer {
   /** 화면 밖의 보스와 제단이 어느 쪽에 있는지 가장자리에 알린다. */
   drawEdgeArrows(snap) {
     const half = this.boss.body.width / 2;
-    if (!snap.boss.away) this.edgeArrow(snap.boss.actor.x, half, sy(150), '#ff5a6a', this.boss.name ?? '보스');
+    if (!snap.boss.away) this.edgeArrow(snap.boss.actor.x, half, sy(150), '#ff5a6a', this.boss.name ? tn(this.boss.name) : t('보스'));
     const altar = snap.gimmick?.altar;
-    if (altar) this.edgeArrow(altar.x, 40, sy(60), '#ffe08a', '제단', true);
+    if (altar) this.edgeArrow(altar.x, 40, sy(60), '#ffe08a', t('제단'), true);
   }
 
   edgeArrow(x, half, y, color, label, clear = false) {
@@ -1144,7 +1145,7 @@ export class Renderer {
       ctx.strokeRect(x0, sy(y1), x1 - x0, y1 - y0);
       if (label) this.text(label, x0 + 2, sy(y1) - 5, 13, color, 'left');
     };
-    box(boxes?.skill, '#ffe45e', '스킬 판정');
+    box(boxes?.skill, '#ffe45e', t('스킬 판정'));
     box(boxes?.boss, '#ff6fae');
     for (const m of boxes?.minions ?? []) box(m, '#ff9d5c');
     box(boxes?.player, '#6fffe0');
@@ -1156,7 +1157,7 @@ export class Renderer {
       zonePath(this, z);
       ctx.stroke();
       const x = clamp((z.x_min + z.x_max) / 2, this.left + 60, this.right - 60);
-      this.text(z.frames_to_hit ? `${z.frames_to_hit}f` : '판정', x, FLOOR - 8, 15, '#ffffff');
+      this.text(z.frames_to_hit ? `${z.frames_to_hit}f` : t('판정'), x, FLOOR - 8, 15, '#ffffff');
     }
     const half = this.boss.gimmick?.threads?.half_thickness ?? 6;
     for (const t of snap.gimmick?.threads ?? []) {
@@ -1177,22 +1178,22 @@ export class Renderer {
 
     const p = snap.player;
     const skill = p.act && this.cls.skills[p.act.skill];
-    const PHASE = { startup: '선딜', active: '판정', recovery: '후딜', telegraph: '예고', idle: '대기' };
-    const state = skill ? `${skill.name} ${PHASE[p.act.phase]} ${p.act.left}f` : p.grounded ? '지상' : '공중';
+    const PHASE = { startup: t('선딜'), active: t('판정'), recovery: t('후딜'), telegraph: t('예고'), idle: t('대기') };
+    const state = skill ? `${tn(skill.name)} ${PHASE[p.act.phase]} ${p.act.left}f` : p.grounded ? t('지상') : t('공중');
     const extra = [
-      p.stun > 0 && `경직 ${p.stun}`,
-      p.iframe > 0 && `무적 ${p.iframe}`,
-      p.hurt_iframe > 0 && `피격무적 ${p.hurt_iframe}`,
-      p.respawn > 0 && `부활 ${p.respawn}`,
-      p.buffered && `예약 ${p.buffered}`,
+      p.stun > 0 && t('경직 {0}', p.stun),
+      p.iframe > 0 && t('무적 {0}', p.iframe),
+      p.hurt_iframe > 0 && t('피격무적 {0}', p.hurt_iframe),
+      p.respawn > 0 && t('부활 {0}', p.respawn),
+      p.buffered && t('예약 {0}', p.buffered),
     ].filter(Boolean);
     const label = (str, x, y) => this.text(str, clamp(x, this.left + 130, this.right - 130), y, 14, '#e8fff8');
     label([state, ...extra].join(' · '), p.x, sy(p.y + 98));
     label(`x ${p.x.toFixed(0)} y ${p.y.toFixed(0)}  v ${p.vx.toFixed(0)}, ${p.vy.toFixed(0)}`, p.x, FLOOR + 40);
     const a = snap.boss.actor;
-    const name = a.phase === 'idle' ? '' : `${this.boss.patterns[a.pattern]?.name ?? ''} `;
-    const bossState = snap.boss.bound > 0 ? `바인드 ${snap.boss.bound}f` : `${name}${PHASE[a.phase]} ${a.left}f`;
+    const name = a.phase === 'idle' ? '' : `${tn(this.boss.patterns[a.pattern]?.name ?? '')} `;
+    const bossState = snap.boss.bound > 0 ? t('바인드 {0}f', snap.boss.bound) : `${name}${PHASE[a.phase]} ${a.left}f`;
     label(bossState, a.x, sy(this.boss.body.height + 56));
-    this.text(`frame ${snap.frame}  화면 ${this.left.toFixed(0)}~${this.right.toFixed(0)}`, this.left + 12, VIEW_H - this.cam.y - 10, 13, '#9fc9b8', 'left');
+    this.text(t('frame {0}  화면 {1}~{2}', snap.frame, this.left.toFixed(0), this.right.toFixed(0)), this.left + 12, VIEW_H - this.cam.y - 10, 13, '#9fc9b8', 'left');
   }
 }

@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>진 힐라 - 보스 도감</title>
-  <meta name="description" content="진 힐라의 주요 규칙과 패턴, 피하는 법을 움직이는 장면으로 볼 수 있습니다.">
+  <script src="i18n/detect.js"></script>
+  <title data-t>진 힐라 - 보스 도감</title>
+  <meta name="description" content="진 힐라의 주요 규칙과 패턴, 피하는 법을 움직이는 장면으로 볼 수 있습니다." data-t-attr="content">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="css/patterns.css">
 </head>
@@ -24,55 +25,56 @@
   </svg>
 
   <header>
-    <h1 class="books"><a href="patterns.html" aria-current="page">보스 도감</a><a href="jobs.html">직업 도감</a></h1>
-    <a class="button" href="./">직접 싸우기</a>
+    <h1 class="books"><a href="patterns.html" aria-current="page" data-t>보스 도감</a><a href="jobs.html" data-t>직업 도감</a></h1>
+    <div class="langs" data-langs></div>
+    <a class="button" href="./" data-t>직접 싸우기</a>
   </header>
 
   <div class="page">
-    <nav aria-label="목록">
+    <nav aria-label="목록" data-t-attr="aria-label">
       <div class="strip">
-        <button class="intro" data-hash="">소개</button>
+        <button class="intro" data-hash="" data-t>소개</button>
         <div id="list"></div>
       </div>
     </nav>
 
     <article id="overview" hidden>
       <div class="hero">
-        <div class="art"><img id="picture" src="./art/boss.webp" alt="붉은 월식을 등지고 큰 낫을 든 붉은 머리의 진 힐라" fetchpriority="high"><canvas id="art" aria-hidden="true"></canvas></div>
+        <div class="art"><img id="picture" src="./art/boss.webp" alt="붉은 월식을 등지고 큰 낫을 든 붉은 머리의 진 힐라" fetchpriority="high" data-t-attr="alt"><canvas id="art" aria-hidden="true"></canvas></div>
         <div class="hero-text">
           <h2 id="boss-name"></h2>
-          <p class="lead">초록 해골이 다 없어지면 HP가 남아 있어도 패배합니다. HP가 0이 되면 초록 해골 하나를 잃고 그 자리에서 부활합니다.</p>
+          <p class="lead" data-t>초록 해골이 다 없어지면 HP가 남아 있어도 패배합니다. HP가 0이 되면 초록 해골 하나를 잃고 그 자리에서 부활합니다.</p>
           <dl class="stats" id="boss-facts"></dl>
         </div>
       </div>
 
       <section>
-        <h3>해골과 제단</h3>
+        <h3 data-t>해골과 제단</h3>
         <ol class="flow">
           <li>
             <div class="state" data-state="hit" aria-hidden="true"></div>
-            <p><button class="link" data-hash="threads">붉은 실</button>에 맞으면 초록 해골 하나가 빨간 해골로 바뀌고 촛불이 하나 켜집니다.</p>
+            <p data-t><button class="link" data-hash="threads">붉은 실</button>에 맞으면 초록 해골 하나가 빨간 해골로 바뀌고 촛불이 하나 켜집니다.</p>
           </li>
           <li>
             <div class="state" data-state="lit" aria-hidden="true"></div>
-            <p>남은 해골의 절반만큼 촛불이 켜지면 제단이 나타납니다.</p>
+            <p data-t>남은 해골의 절반만큼 촛불이 켜지면 제단이 나타납니다.</p>
           </li>
           <li>
             <div class="state" data-state="clean" aria-hidden="true"></div>
-            <p><button class="link" data-hash="altar">제단</button>을 해제하면 빨간 해골이 모두 초록으로 돌아오고 HP도 가득 찹니다. 다른 회복 방법은 없습니다.</p>
+            <p data-t><button class="link" data-hash="altar">제단</button>을 해제하면 빨간 해골이 모두 초록으로 돌아오고 HP도 가득 찹니다. 다른 회복 방법은 없습니다.</p>
           </li>
           <li>
             <div class="state" data-state="cut" aria-hidden="true"></div>
-            <p>그 전에 <button class="link" data-hash="scythe">영혼베기</button>가 오면 빨간 해골을 모두 잃습니다. 촛불과 제단도 사라집니다.</p>
+            <p data-t>그 전에 <button class="link" data-hash="scythe">영혼베기</button>가 오면 빨간 해골을 모두 잃습니다. 촛불과 제단도 사라집니다.</p>
           </li>
         </ol>
       </section>
 
       <section>
-        <h3>페이즈별 패턴</h3>
+        <h3 data-t>페이즈별 패턴</h3>
         <div class="stages-of-boss" id="new-patterns"></div>
       </section>
-      <p class="muted">그림은 생성형 AI로 만들었습니다.</p>
+      <p class="muted" data-t>그림은 생성형 AI로 만들었습니다.</p>
     </article>
 
     <main>
@@ -90,17 +92,17 @@
           <span id="scythe"></span>
         </div>
         <p id="say" aria-hidden="true"></p>
-        <button id="big-play" aria-label="재생" hidden></button>
+        <button id="big-play" aria-label="재생" hidden data-t-attr="aria-label"></button>
       </div>
 
       <div class="controls">
-        <div class="group" id="plays" role="group" aria-label="보여 줄 모습"></div>
+        <div class="group" id="plays" role="group" aria-label="보여 줄 모습" data-t-attr="aria-label"></div>
         <span class="spacer"></span>
-        <button id="slow" aria-pressed="false">느리게</button>
-        <button id="pause">멈춤</button>
+        <button id="slow" aria-pressed="false" data-t>느리게</button>
+        <button id="pause" data-t>멈춤</button>
       </div>
       <div class="timeline">
-        <div id="stages" role="group" aria-label="진행 단계. 누르면 그 순간부터 본다"></div>
+        <div id="stages" role="group" aria-label="진행 단계. 누르면 그 순간부터 본다" data-t-attr="aria-label"></div>
         <i id="cursor"></i>
       </div>
     </main>
@@ -111,12 +113,12 @@
         <ul id="dodge"></ul>
       </section>
       <section>
-        <h3>설명</h3>
+        <h3 data-t>설명</h3>
         <p id="detail"></p>
         <p class="tip" id="tip"></p>
       </section>
       <section>
-        <h3>수치</h3>
+        <h3 data-t>수치</h3>
         <dl id="facts"></dl>
         <p class="muted" id="note"></p>
       </section>
@@ -124,10 +126,10 @@
         <button id="prev"></button>
         <button id="next"></button>
       </div>
-      <p class="muted">일부 수치는 추정값입니다. <a href="https://github.com/fff-2/maple-sim/blob/main/docs/bosses/verus_hilla.md">자세한 수치 보기</a></p>
+      <p class="muted" data-t>일부 수치는 추정값입니다. <a href="https://github.com/fff-2/maple-sim/blob/main/docs/bosses/verus_hilla.md">자세한 수치 보기</a></p>
     </aside>
   </div>
   <div id="fatal" hidden></div>
-  <script type="module" src="guide/patterns.js"></script>
+  <script type="module" src="guide/patterns.js" onerror="const f = document.getElementById('fatal'); f.textContent = BOOT_TEXT.guide; f.hidden = false"></script>
 </body>
 </html>

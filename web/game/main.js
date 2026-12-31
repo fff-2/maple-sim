@@ -2,6 +2,7 @@
 import { PORTRAITS, isClosed } from './classes.js';
 import { Hud, KeyEditor } from './hud.js';
 import { Input, keyLabel } from './input.js';
+import { COMMA, t, tn } from '../i18n/lang.js';
 import { watchMore } from './more.js';
 import { Placement } from './placement.js';
 import { SkillTip } from './skill-tip.js';
@@ -20,10 +21,10 @@ const DEFAULT_MULT = 1.5;
 /** AI가 잘 싸우는 가장 낮은 데미지 배율. 이보다 낮아도 그대로 싸우고, 자주 진다고 알려 주기만 한다. */
 const AI_MIN_MULT = 1.2;
 const EXTREME_KEY = 'extreme';
-const LEVELS = [[false, '하드'], [true, '익스트림']];
+const LEVELS = [[false, t('하드')], [true, t('익스트림')]];
 const LEVEL_HELP = {
-  false: '붉은 실이 정해진 순서로 내려옵니다.',
-  true: '붉은 실이 무작위로 내려옵니다. 독 안개의 피해가 3배, 쓰러진 잔영의 피해가 2배, 나머지 공격의 피해가 1.5배입니다.',
+  false: t('붉은 실이 정해진 순서로 내려옵니다.'),
+  true: t('붉은 실이 무작위로 내려옵니다. 독 안개의 피해가 3배, 쓰러진 잔영의 피해가 2배, 나머지 공격의 피해가 1.5배입니다.'),
 };
 const CLASS_KEY = 'class';
 const CUT_KEY = 'cooldown-cut';
@@ -36,7 +37,7 @@ const PLACE_TOLD_KEY = 'place-told';
 const UNDER = 52;
 /** 버튼이 가리지 않게 비워 두는 캐릭터의 키(px) */
 const HERO_TALL = 56;
-const MODE_NAMES = { manual: '직접 플레이', ai: '학습된 AI', bot: '규칙 기반 봇' };
+const MODE_NAMES = { manual: t('직접 플레이'), ai: t('학습된 AI'), bot: t('규칙 기반 봇') };
 /** 학습된 AI의 신경망 가중치 */
 const AI_FILE = './ai/basic.bin';
 /** 예상 승률을 계산하는 신경망 가중치 */
@@ -71,14 +72,14 @@ async function load() {
     wasm = await import('../pkg/wasm_viewer.js');
     await wasm.default();
   } catch (e) {
-    fatal('시뮬레이터(WASM)를 불러오지 못했습니다. scripts/build_web.sh를 실행했는지 확인하세요.', e);
+    fatal(t('시뮬레이터(WASM)를 불러오지 못했습니다. scripts/build_web.sh를 실행했는지 확인하세요.'), e);
     return;
   }
   try {
     const { Renderer } = await import('../draw/renderer.js');
     start(wasm.Sim, Renderer);
   } catch (e) {
-    fatal('화면을 준비하지 못했습니다.', e);
+    fatal(t('화면을 준비하지 못했습니다.'), e);
   }
 }
 
@@ -148,10 +149,10 @@ function start(Sim, Renderer) {
     button.addEventListener('click', () => onPick(value));
     return button;
   });
-  const multButtons = presets(MULT_PRESETS.map((m) => [m, `${m}배`]), setMult);
+  const multButtons = presets(MULT_PRESETS.map((m) => [m, t('{0}배', m)]), setMult);
   const levelButtons = presets(LEVELS, setExtreme);
   const cutButtons = presets(
-    CUT_PRESETS.map(([percent, sec]) => [[percent, sec], percent ? `-${percent}%, -${sec}초` : '없음']),
+    CUT_PRESETS.map(([percent, sec]) => [[percent, sec], percent ? t('-{0}%, -{1}초', percent, sec) : t('없음')]),
     (cut) => setCut(...cut),
   );
   const classButtons = classes.map(({ id, name, description }) => {
@@ -165,9 +166,9 @@ function start(Sim, Renderer) {
     }
     const title = document.createElement('b');
     const text = document.createElement('span');
-    title.textContent = name;
+    title.textContent = tn(name);
     button.disabled = isClosed(id);
-    text.textContent = button.disabled ? '준비 중입니다.' : description;
+    text.textContent = button.disabled ? t('준비 중입니다.') : tn(description);
     button.append(title, text);
     button.addEventListener('click', () => setClass(id));
     return button;
@@ -308,7 +309,7 @@ function start(Sim, Renderer) {
     if (isOver()) {
       syncInput();
       const playedBy = [...state.usedModes].map((m) => MODE_NAMES[m]).join(' + ');
-      view.hud.showResult(state.snap, `${extreme ? '익스트림, ' : ''}${view.data.classDef.name}, ${playedBy}`, sim.damage_mult());
+      view.hud.showResult(state.snap, `${extreme ? t('익스트림, ') : ''}${tn(view.data.classDef.name)}${COMMA}${playedBy}`, sim.damage_mult());
     }
   }
 
@@ -345,7 +346,7 @@ function start(Sim, Renderer) {
       }
       if (dirty) draw();
     } catch (e) {
-      fatal('실행 중 오류가 발생했습니다. 새로고침하면 다시 시작합니다.', e);
+      fatal(t('실행 중 오류가 발생했습니다. 새로고침하면 다시 시작합니다.'), e);
       return;
     }
     requestAnimationFrame(frame);
@@ -364,7 +365,7 @@ function start(Sim, Renderer) {
   function tellPlacing() {
     if (!state.touch || state.mode !== 'manual' || saved(PLACE_TOLD_KEY)) return;
     save(PLACE_TOLD_KEY, 'true');
-    notice('버튼의 위치와 크기는 설정에서 바꿀 수 있습니다', PLACE_TOLD_MS);
+    notice(t('버튼의 위치와 크기는 설정에서 바꿀 수 있습니다'), PLACE_TOLD_MS);
   }
 
   function openSettings() {
@@ -392,7 +393,8 @@ function start(Sim, Renderer) {
   function showSettings() {
     syncInput();
     $('resume').hidden = !canResume();
-    $('start').textContent = canResume() ? '새로 시작' : '시작';
+    $('lang-help').hidden = !canResume();
+    $('start').textContent = canResume() ? t('새로 시작') : t('시작');
   }
 
   /** 싸우는 동안에만 Ctrl·Alt 조합까지 게임 키로 받는다. 그 밖에는 브라우저 단축키로 남긴다. */
@@ -408,7 +410,7 @@ function start(Sim, Renderer) {
   function syncHandover() {
     $('handover').hidden = !(placement.editing || (canResume() && !state.settingsOpen)) || !aiKnowsClass();
     if ($('handover').hidden) return;
-    $('handover').lastElementChild.textContent = state.mode === 'ai' ? '내가 이어서 하기' : 'AI에게 이어서 맡기기';
+    $('handover').lastElementChild.textContent = state.mode === 'ai' ? t('내가 이어서 하기') : t('AI에게 이어서 맡기기');
     $('handover').firstElementChild.textContent = keyLabel(input.keys.handover);
   }
 
@@ -416,7 +418,7 @@ function start(Sim, Renderer) {
     if ($('handover').hidden || placement.editing) return;
     if (state.mode === 'ai') {
       setMode('manual');
-      notice('이제 직접 조작합니다');
+      notice(t('이제 직접 조작합니다'));
     } else {
       takeOver();
     }
@@ -426,10 +428,10 @@ function start(Sim, Renderer) {
   /** 지금 전투를 그대로 AI에게 넘긴다. */
   function takeOver() {
     setMode('ai');
-    notice(`AI가 이 상황에서 이어서 싸웁니다${chosenMult < AI_MIN_MULT ? `. ${hardForAi()}` : ''}`);
+    notice(chosenMult < AI_MIN_MULT ? t('AI가 이 상황에서 이어서 싸웁니다. {0}', hardForAi()) : t('AI가 이 상황에서 이어서 싸웁니다'));
   }
 
-  const hardForAi = () => `데미지 ${chosenMult}배에서는 AI가 자주 집니다`;
+  const hardForAi = () => t('데미지 {0}배에서는 AI가 자주 집니다', chosenMult);
 
   function notice(text, ms = NOTICE_MS) {
     clearTimeout(noticeTimer);
@@ -443,7 +445,7 @@ function start(Sim, Renderer) {
     accumulator = 0;
     syncInput();
     $('pause').setAttribute('aria-pressed', paused);
-    $('pause').textContent = paused ? '계속' : '일시정지';
+    $('pause').textContent = paused ? t('계속') : t('일시정지');
     $('step').disabled = !paused;
     $('paused-badge').hidden = !paused;
   }
@@ -502,18 +504,18 @@ function start(Sim, Renderer) {
       await loadAi();
     } catch (e) {
       console.error(e);
-      $('watch-ai').textContent = 'AI를 불러오지 못했습니다. 다시 시도';
+      $('watch-ai').textContent = t('AI를 불러오지 못했습니다. 다시 시도');
       if (!state.settingsOpen) openSettings();
       return;
     } finally {
       buttons.forEach((b) => { b.disabled = false; });
     }
-    $('watch-ai').textContent = 'AI 플레이 보기';
+    $('watch-ai').textContent = t('AI 플레이 보기');
     if (!fresh && canResume() && aiKnowsClass()) {
       takeOver();
       return;
     }
-    if (!fresh && canResume()) notice('AI가 배우지 않은 직업이라 새 전투를 시작합니다');
+    if (!fresh && canResume()) notice(t('AI가 배우지 않은 직업이라 새 전투를 시작합니다'));
     const ready = classId === ai.class && String(chosenCut) === String(DEFAULT_CUT);
     if (!ready) {
       // 내가 고른 설정은 저장된 채로 두고 이번 전투에만 쓴다
@@ -543,7 +545,7 @@ function start(Sim, Renderer) {
     win.sync(!isOver());
     $('level').textContent = LEVELS.find(([value]) => value === extreme)[1];
     $('level').classList.toggle('extreme', extreme);
-    $('battle-mult').textContent = `${Number(sim.damage_mult().toFixed(2))}배`;
+    $('battle-mult').textContent = t('{0}배', Number(sim.damage_mult().toFixed(2)));
   }
 
   /** 설정을 바꾸면 전투를 처음부터 다시 준비한다. */
@@ -692,7 +694,7 @@ function start(Sim, Renderer) {
   for (const button of document.querySelectorAll('.turn')) button.addEventListener('click', turnScreen);
   window.addEventListener('resize', layout);
   document.addEventListener('fullscreenchange', () => {
-    $('fullscreen').textContent = document.fullscreenElement ? '창으로' : '전체 화면';
+    $('fullscreen').textContent = document.fullscreenElement ? t('창으로') : t('전체 화면');
     layout(); // 전체 화면에서는 버튼의 자리가 조금 다르다
   });
 

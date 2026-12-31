@@ -3,6 +3,7 @@
 import { iconOf, isClosed, layoutFor } from '../game/classes.js';
 import { $, element, factList, listGroup, openGuide, statList } from './guide.js';
 import { keyLabel } from '../game/input.js';
+import { t, tn } from '../i18n/lang.js';
 import { JOBS } from './jobs-data.js';
 import { motes } from '../draw/motes.js';
 import { cooldownOf, factsOf, seconds } from './skill-facts.js';
@@ -17,13 +18,13 @@ openGuide((defs) => {
   let job = null;
   let classDef = null;
   const skillOf = (entry) => classDef.skills.find((s) => s.id === entry.skill);
-  const nameOf = (entry) => entry.name ?? skillOf(entry).name;
+  const nameOf = (entry) => entry.name ? t(entry.name) : tn(skillOf(entry).name);
   const hashOf = (entry) => `${job.id}/${entry.id}`;
 
   $('jobs').append(...JOBS.map((j) => {
     const button = element('button');
     const face = Object.assign(element('img'), { src: `./art/${j.id}-small.webp`, alt: '' });
-    button.append(face, defs(j.id).classDef.name);
+    button.append(face, tn(defs(j.id).classDef.name));
     button.dataset.job = j.id;
     button.addEventListener('click', () => { location.hash = j.id; });
     return button;
@@ -44,10 +45,10 @@ openGuide((defs) => {
   /** 글 속의 [id]를 그 항목의 링크로 바꾼다. 키는 `seen`에 없는 처음 한 번만 적는다. */
   function prose(tag, text, seen) {
     const el = element(tag);
-    el.append(...text.split(/\[(\w+)\]/).map((part, i) => {
+    el.append(...t(text).split(/\[(\w+)\]/).map((part, i) => {
       if (i % 2 === 0) return part;
       const entry = job.entries.find((e) => e.id === part);
-      const link = Object.assign(element('a', 'link', nameOf(entry).replace(/ VI$/, '')), { href: `#${hashOf(entry)}` });
+      const link = Object.assign(element('a', 'link', nameOf(entry).replace(/ VI$|Ⅵ$/, '')), { href: `#${hashOf(entry)}` });
       const key = seen.has(part) ? '' : keyOf(entry);
       seen.add(part);
       if (key) link.prepend(element('kbd', '', key));
@@ -64,13 +65,13 @@ openGuide((defs) => {
     $('intro').dataset.hash = job.id;
     $('list').replaceChildren(...job.groups.map((g) => listGroup(g, of(g), nameOf, hashOf)));
 
-    $('job-name').textContent = classDef.name;
-    $('job-intro').textContent = isClosed(job.id) ? `${job.intro} 아직 준비 중이라 전투에서는 고를 수 없습니다.` : job.intro;
+    $('job-name').textContent = tn(classDef.name);
+    $('job-intro').textContent = isClosed(job.id) ? t('{0} 아직 준비 중이라 전투에서는 고를 수 없습니다.', t(job.intro)) : t(job.intro);
     const { resource, action_slots: slots } = classDef;
     const guard = classDef.skills.find((s) => s.id === slots.guard);
     $('job-facts').replaceChildren(...statList([
-      ...(resource.max > 0 ? [[resource.name, `최대 ${resource.max}`]] : []),
-      [guard.name === '무적' ? '무적기' : `무적기 (${guard.name})`, `${cooldownOf(guard)}마다`],
+      ...(resource.max > 0 ? [[tn(resource.name), t('최대 {0}', resource.max)]] : []),
+      [guard.name === '무적' ? t('무적기') : t('무적기 ({0})', tn(guard.name)), t('{0}마다', cooldownOf(guard))],
     ]));
     $('traits').replaceChildren(...job.traits.map((trait) => {
       const box = element('div');
@@ -82,14 +83,14 @@ openGuide((defs) => {
         list.append(...part.map((text) => prose('li', text, seen)));
         return list;
       }));
-      box.append(element('b', '', trait.name), body);
+      box.append(element('b', '', t(trait.name)), body);
       return box;
     }));
     $('skill-groups').replaceChildren(...job.groups.map((g) => {
       const box = element('div');
       const tiles = element('div', 'tiles');
       tiles.append(...of(g).map((e) => skillButton(e)));
-      box.append(element('h4', '', g.name), tiles);
+      box.append(element('h4', '', t(g.name)), tiles);
       return box;
     }));
   }
@@ -115,10 +116,10 @@ openGuide((defs) => {
     near: (entry) => !entry.wide,
     plays: {},
     overview() {
-      document.title = `${classDef.name} - 직업 도감`;
+      document.title = t('{0} - 직업 도감', tn(classDef.name));
       const [src, label, draw] = ART[job.id];
       if ($('picture').getAttribute('src') !== src) $('picture').src = src;
-      $('picture').alt = label;
+      $('picture').alt = t(label);
       return draw;
     },
 
@@ -128,16 +129,16 @@ openGuide((defs) => {
       const { line, more } = def ? textOf(job.id, entry.skill) : entry;
       const cooldown = def ? cooldownOf(def) : '';
       const key = keyOf(entry);
-      document.title = `${name} - ${classDef.name}`;
+      document.title = `${name} - ${tn(classDef.name)}`;
       $('name').textContent = name;
-      $('summary').textContent = line;
-      $('detail').textContent = more;
-      $('dodge').replaceChildren(...entry.how.map((text) => element('li', '', text)));
-      const facts = def ? [...(key ? [['기본 키', key]] : []), ...(cooldown ? [['쿨타임', cooldown]] : []), ...factsOf(def, classDef)] : entry.facts?.(classDef) ?? [];
+      $('summary').textContent = t(line);
+      $('detail').textContent = t(more);
+      $('dodge').replaceChildren(...entry.how.map((text) => element('li', '', t(text))));
+      const facts = def ? [...(key ? [[t('기본 키'), key]] : []), ...(cooldown ? [[t('쿨타임'), cooldown]] : []), ...factsOf(def, classDef)] : entry.facts?.(classDef) ?? [];
       $('facts').replaceChildren(...factList(facts));
       $('facts').parentElement.hidden = facts.length === 0 && !entry.note;
-      $('note').textContent = entry.note ?? '';
-      $('game').setAttribute('aria-label', `${name}: ${line}`);
+      $('note').textContent = entry.note ? t(entry.note) : '';
+      $('game').setAttribute('aria-label', `${name}: ${t(line)}`);
     },
 
     status({ snap, stage }) {
@@ -145,17 +146,17 @@ openGuide((defs) => {
       // 보스가 공격하는 장면에서만 HP를 보인다
       $('hp').hidden = snap.boss.actor.phase === 'idle' && p.hp === 1 && p.stun === 0;
       $('hp-fill').style.transform = `scaleX(${p.hp})`;
-      $('hp-text').textContent = `내 HP ${Math.ceil(p.hp * 100)}%`;
+      $('hp-text').textContent = t('내 HP {0}%', Math.ceil(p.hp * 100));
       const { resource } = classDef;
       const swords = snap.swords.filter(Boolean).length;
-      $('resource').textContent = resource.max > 0 ? `${resource.name} ${Math.floor(p.resource)}${swords ? ` · 검 ${swords}자루` : ''}` : '';
-      const buffs = p.buffs.filter(Boolean).map((b) => [classDef.skills[b.key]?.name ?? '정화', b.left]);
-      if (p.iframe > 0) buffs.push(['무적', p.iframe]);
-      if (p.reduction_left > 0) buffs.push(['받는 피해 감소', p.reduction_left]);
-      if (p.barrier_left > 0) buffs.push([(p.shield > 0 ? `보호막 ${Math.round(p.shield * 100)}%` : '노빌리티'), p.barrier_left]);
-      if (p.stance_left > 0) buffs.push(['경직 무시', p.stance_left]);
-      if (p.cleanse_left > 0) buffs.push(['면역', p.cleanse_left]);
-      const text = buffs.map(([name, left]) => `${name}|${left >= 600 ? Math.ceil(left / 60) + '초' : seconds(left).replace(/\.\d+/, (d) => d.slice(0, 2))}`).join(',');
+      $('resource').textContent = resource.max > 0 ? `${tn(resource.name)} ${Math.floor(p.resource)}${swords ? t(' · 검 {0}자루', swords) : ''}` : '';
+      const buffs = p.buffs.filter(Boolean).map((b) => [classDef.skills[b.key] ? tn(classDef.skills[b.key].name) : t('정화'), b.left]);
+      if (p.iframe > 0) buffs.push([t('무적'), p.iframe]);
+      if (p.reduction_left > 0) buffs.push([t('받는 피해 감소'), p.reduction_left]);
+      if (p.barrier_left > 0) buffs.push([(p.shield > 0 ? t('보호막 {0}%', Math.round(p.shield * 100)) : t('노빌리티')), p.barrier_left]);
+      if (p.stance_left > 0) buffs.push([t('경직 무시'), p.stance_left]);
+      if (p.cleanse_left > 0) buffs.push([t('면역'), p.cleanse_left]);
+      const text = buffs.map(([name, left]) => `${name}|${left >= 600 ? t('{0}초', Math.ceil(left / 60)) : seconds(left).replace(/\.\d+/, (d) => d.slice(0, 2))}`).join(',');
       if ($('buffs').dataset.now !== text) {
         $('buffs').dataset.now = text;
         $('buffs').replaceChildren(...text.split(',').filter(Boolean).map((b) => {
@@ -165,7 +166,7 @@ openGuide((defs) => {
           return el;
         }));
       }
-      const say = stage?.say ?? '';
+      const say = stage?.say ? t(stage.say) : '';
       $('say').textContent = say;
       $('say').className = stage?.kind ?? '';
       $('say').hidden = !say;

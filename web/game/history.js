@@ -1,22 +1,24 @@
 // AI와 봇이 고른 행동을 최근 것부터 쌓아 보여준다. 격투게임 연습 모드의 입력 기록과 같다.
 
+import { t, tn } from '../i18n/lang.js';
+
 const TICK_HZ = 60;
 const ROWS = 8;
 /** 행동과 행동 사이의 이보다 짧은 대기는 적지 않는다 */
 const SHORT_WAIT = 12;
 /** 누르고 있는 행동은 시간을, 나머지는 횟수를 적는다 */
 const HELD = {
-  move_left: ['←', '이동'], move_right: ['→', '이동'], crouch: ['↓', '엎드리기'], idle: ['·', '대기'],
-  stun: ['×', '경직'], respawn: ['×', '쓰러짐'],
+  move_left: ['←', t('이동')], move_right: ['→', t('이동')], crouch: ['↓', t('엎드리기')], idle: ['·', t('대기')],
+  stun: ['×', t('경직')], respawn: ['×', t('쓰러짐')],
 };
-const PRESSED = { jump: ['↑', '점프'], air_jump: ['↗', '공중 점프'], up_jump: ['⇑', '윗점프'], interact: ['◆', '제단 누르기'] };
+const PRESSED = { jump: ['↑', t('점프')], air_jump: ['↗', t('공중 점프')], up_jump: ['⇑', t('윗점프')], interact: ['◆', t('제단 누르기')] };
 
 export class ActionHistory {
   /** @param actions sim.actions_json(), @param skills 직업의 스킬 목록 */
   constructor(root, actions, skills) {
     this.root = root;
     this.keys = Object.fromEntries(actions.map((a) => [a.id, a.key]));
-    this.skills = Object.fromEntries(actions.filter((a) => a.skill !== null).map((a) => [a.key, skills[a.skill].name.replace(/ VI$/, '')]));
+    this.skills = Object.fromEntries(actions.filter((a) => a.skill !== null).map((a) => [a.key, tn(skills[a.skill].name).replace(/ VI$|Ⅵ$/, '')]));
     this.clear();
   }
 
@@ -59,7 +61,7 @@ export class ActionHistory {
     const shown = this.rows.filter((r) => r.kind !== 'idle' || r.frames >= SHORT_WAIT).slice(0, ROWS);
     const lines = shown.map((r) => {
       const [mark, name] = HELD[r.kind] ?? PRESSED[r.kind] ?? ['●', this.skills[r.kind]];
-      return [mark, name, r.kind in HELD ? `${(r.frames / TICK_HZ).toFixed(1)}초` : r.times > 1 ? `×${r.times}` : ''];
+      return [mark, name, r.kind in HELD ? t('{0}초', (r.frames / TICK_HZ).toFixed(1)) : r.times > 1 ? `×${r.times}` : ''];
     });
     const text = JSON.stringify(lines);
     if (text === this.drawn) return;

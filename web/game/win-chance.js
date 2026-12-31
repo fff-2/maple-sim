@@ -1,5 +1,7 @@
 // 예상 승률: 지금부터 학습된 AI가 이어서 싸우면 이길 확률. 값은 시뮬레이터가 계산하고 여기서는 보여 주기만 한다.
 
+import { t } from '../i18n/lang.js';
+
 /** 새로 계산하는 간격(틱). 매 틱 부르면 무겁고 숫자가 떨린다 */
 const EVERY = 20;
 /** 틱마다 새 값으로 다가가는 비율 */
@@ -9,8 +11,8 @@ const KEEP = 0.008;
 
 /** 확실하다고 적지 않는다. */
 function percent(p) {
-  if (p < 0.01) return '1% 미만';
-  if (p > 0.99) return '99% 초과';
+  if (p < 0.01) return t('1% 미만');
+  if (p > 0.99) return t('99% 초과');
   return `${Math.round(p * 100)}%`;
 }
 

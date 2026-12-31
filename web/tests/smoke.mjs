@@ -26,7 +26,7 @@ function check(name, ok, detail = '') {
 }
 
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 1280, height: 720 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => ['error', 'warning'].includes(m.type()) && errors.push(m.text()));
@@ -463,7 +463,7 @@ async function hudStates() {
 /** 아주 큰 창에서는 글자와 스킬 칸이 커진다. 그래도 서로 겹치거나 화면을 벗어나지 않는다. */
 async function bigScreen() {
   await Promise.all([[1920, 1080], [2200, 1100], [2560, 1300]].flatMap(([width, height]) => ['basic', 'adele'].map(async (job) => {
-    const wide = await browser.newPage({ viewport: { width, height } });
+    const wide = await browser.newPage({ locale: 'ko-KR', viewport: { width, height } });
     wide.on('pageerror', (e) => errors.push(e.message));
     await wide.goto(`${url}?seed=7`);
     await wide.waitForFunction('window.__viewer');
@@ -665,7 +665,7 @@ async function winFile() {
     '작은 파일': { body: Buffer.concat([Buffer.from('WIN1'), size, head, values]) },
   };
   for (const [name, answer] of Object.entries(files)) {
-    const other = await browser.newPage();
+    const other = await browser.newPage({ locale: 'ko-KR' });
     other.on('pageerror', (e) => errors.push(e.message));
     await other.route('**/basic_win.bin*', (route) => route.fulfill(answer));
     await other.goto(url);
@@ -690,7 +690,7 @@ async function winFile() {
 }
 /** 공개한 웹에서는 준비 중인 직업을 고를 수 없다. 예전에 고른 것이 저장돼 있어도 기본 직업으로 시작한다. */
 async function closedJob() {
-  const other = await browser.newPage();
+  const other = await browser.newPage({ locale: 'ko-KR' });
   other.on('pageerror', (e) => errors.push(e.message));
   await other.goto(url);
   await other.evaluate(() => localStorage.setItem('class', 'adele'));
@@ -873,7 +873,7 @@ const HIDES = `window.hides = () => {
 async function mobile() {
   const sizes = { 가로: [844, 390], '가로 (주소창)': [780, 330], '작은 가로': [667, 375], 세로: [390, 844], '세로 (주소창)': [360, 640], 태블릿: [1024, 768] };
   for (const [name, [width, height]] of Object.entries(sizes)) {
-    const context = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
+    const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
     await facing(context, width > height ? 'landscape' : 'portrait');
     const phone = await context.newPage();
     phone.on('pageerror', (e) => errors.push(e.message));
@@ -931,7 +931,7 @@ async function mobile() {
 async function placing() {
   const sizes = { 가로: [844, 390], '작은 가로': [667, 375], 세로: [390, 844], '세로 (회전)': [390, 844, true] };
   await Promise.all(Object.entries(sizes).map(async ([name, [width, height, turned = false]]) => {
-    const context = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    const context = await browser.newContext({ locale: 'ko-KR', viewport: { width, height }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
     await facing(context, width > height ? 'landscape' : 'portrait');
     const phone = await context.newPage();
     phone.on('pageerror', (e) => errors.push(e.message));
@@ -1137,7 +1137,7 @@ const facing = (context, way) => context.addInitScript((way) => {
 
 /** 휴대전화를 세워 들고 처음 열면 전투는 가로, 도감은 세로다. */
 async function firstLook() {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const context = await browser.newContext({ locale: 'ko-KR', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const phone = await context.newPage();
   phone.on('pageerror', (e) => errors.push(e.message));
   await phone.goto(url);
@@ -1829,8 +1829,48 @@ async function jobGuide() {
   check('도감 사이를 오간다', page.url().includes('patterns.html') && await page.isVisible('#overview'), page.url());
 }
 
+/** 처음에는 브라우저의 언어로 열리고, 고른 언어는 다른 페이지에서도 이어진다. */
+async function languages() {
+  const context = await browser.newContext({ locale: 'fr-FR', viewport: { width: 1280, height: 720 } });
+  const other = await context.newPage();
+  other.on('pageerror', (e) => errors.push(e.message));
+  const lang = () => other.evaluate(() => document.documentElement.lang);
+  const korean = () => other.evaluate(() => {
+    const copy = document.body.cloneNode(true);
+    copy.querySelectorAll('.langs, script').forEach((el) => el.remove());
+    const words = [copy.textContent, document.title, ...[...copy.querySelectorAll('*')].flatMap((el) => ['title', 'aria-label', 'alt'].map((a) => el.getAttribute(a) ?? ''))];
+    return words.join('\n').match(/.*[가-힣].*/g) ?? [];
+  });
+  const opened = (name) => other.waitForFunction(`window.${name}`, null, { timeout: 10000 });
+  await other.goto(url);
+  await opened('__viewer');
+  check('언어: 한국어도 일본어도 아니면 영어로 연다', await lang() === 'en' && await other.isVisible('#start'));
+  check('언어: 영어 화면에 한국어가 없다', (await korean()).length === 0, await korean());
+  await other.click('#start');
+  await other.waitForTimeout(300);
+  await other.click('#open-settings');
+  check('언어: 싸우는 중이면 전투가 끝난다고 알린다', await other.isVisible('#lang-help'));
+  await other.click('.langs [lang="ja"]');
+  await other.waitForFunction(() => document.documentElement.lang === 'ja' && window.__viewer);
+  check('언어: 바꾸면 일본어로 열린다', (await korean()).length === 0 && !await other.isVisible('#lang-help'), await korean());
+  for (const [file, hash] of [['patterns.html', 'altar'], ['jobs.html', 'adele/bloom']]) {
+    await other.goto(new URL(`${file}#${hash}`, url).href);
+    await opened('__guide');
+    check(`언어: ${file}에서도 이어진다`, await lang() === 'ja' && (await korean()).length === 0, await korean());
+    await other.click('.langs [lang="en"]');
+    await other.waitForFunction(() => document.documentElement.lang === 'en' && window.__guide);
+    check(`언어: ${file}에서 바꿔도 보던 항목이 남는다`, other.url().endsWith(`#${hash}`) && (await korean()).length === 0, other.url());
+    await other.click('.langs [lang="ja"]');
+    await other.waitForFunction(() => document.documentElement.lang === 'ja' && window.__guide);
+  }
+  await other.goto(`${url}?lang=ko`);
+  await opened('__viewer');
+  check('언어: 주소의 lang이 먼저다', await lang() === 'ko' && await other.textContent('#start') === '시작');
+  await context.close();
+}
+
 try {
-  const parts = [readyKeys, realTime, movementKeys, skillKeys, skillTips, attackHeld, hudStates, bigScreen, settings, altarKey, modesAndButtons, situations, drawTime, extremeMode, damageMult, result, winChance, closedJob, basicClass, handover, mobile, firstLook, placing, watchAi, patternGuide, jobGuide];
+  const parts = [readyKeys, realTime, movementKeys, skillKeys, skillTips, attackHeld, hudStates, bigScreen, settings, altarKey, modesAndButtons, situations, drawTime, extremeMode, damageMult, result, winChance, closedJob, basicClass, handover, mobile, firstLook, placing, watchAi, patternGuide, jobGuide, languages];
   await loading();
   if (only && !only.includes('realTime')) {
     // 뒤쪽 점검은 전투가 시작되어 멈춰 있는 상태를 전제로 한다

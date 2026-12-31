@@ -1,5 +1,7 @@
 # 진 힐라
 
+한국어 · [English](../en/bosses/verus_hilla.md) · [日本語](../ja/bosses/verus_hilla.md)
+
 붉은 실을 피해 해골을 지키고, 영혼베기가 오기 전에 제단을 해제하는 것이 핵심인 보스입니다. 패턴이 움직이는 모습은 [보스 도감](https://fff-2.github.io/maple-sim/patterns.html)에서 볼 수 있습니다.
 
 아래 표는 하드 기준입니다. 익스트림에서 달라지는 점은 [따로](#익스트림-모드) 적었습니다.

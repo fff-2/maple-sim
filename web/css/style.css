@@ -901,3 +901,15 @@ details > * + * { margin-top: 10px !important; }
 .placing .actions-pad .face, .placing .pad { box-shadow: inset 0 0 0 1px #ffffff80; }
 .placing .pad[data-picked], .placing .slot[data-picked] .face { box-shadow: inset 0 0 0 2px var(--gold) !important; }
 .placing .pad[data-clash], .placing .slot[data-clash] .face { box-shadow: inset 0 0 0 2px #ff5a6a !important; }
+
+/* ── 언어 ── */
+html.translating body > :not(#fatal) { visibility: hidden; }
+:lang(ja) { font-family: "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", Meiryo, sans-serif; }
+/* 일본어는 띄어쓰기가 없어 낱말 사이에서만 끊으면 줄이 넘친다 */
+:lang(ja) :is(body, p, button, a, li, span, dd, dt) { word-break: normal; line-break: strict; }
+.langs { display: flex; gap: 2px; }
+.langs button { padding: 4px 9px; background: none; color: var(--dim); font-size: 13px; }
+.langs button:hover { color: var(--ink); }
+.langs button[aria-pressed="true"] { color: var(--ink); font-weight: 700; box-shadow: inset 0 -2px var(--gold); }
+:is(:lang(en), :lang(ja)) #history li span:nth-child(2) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.touch:is(:lang(en), :lang(ja)) #history, :is(:lang(en), :lang(ja)) .touch #history { width: 140px; }

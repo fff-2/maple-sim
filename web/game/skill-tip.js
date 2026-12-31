@@ -2,6 +2,7 @@
 // 마우스를 올리거나, 멈춘 동안 Tab으로 고르거나 손가락으로 누르면 나온다. 닫혀 있을 때는 아무 일도 하지 않는다.
 
 import { keyLabel } from './input.js';
+import { t, tn } from '../i18n/lang.js';
 import { cooldownOf, factsOf } from '../guide/skill-facts.js';
 import { SKILL_TEXT, textOf } from '../guide/skill-text.js';
 
@@ -18,7 +19,7 @@ const ABOVE = 8;
 const BESIDE_MIN = 300;
 const BESIDE_MAX = 340;
 
-const NAMES = { jump: '점프', interact: '제단 해제' };
+const NAMES = { jump: t('점프'), interact: t('제단 해제') };
 
 export class SkillTip {
   /**
@@ -154,11 +155,11 @@ export class SkillTip {
     };
     const cooldown = def ? cooldownOf(def, full[index]) : '';
     this.root.className = paused ? 'card-tip' : 'strip';
-    set('tip-name', def?.name ?? NAMES[id]);
+    set('tip-name', def ? tn(def.name) : NAMES[id]);
     set('tip-key', touch ? '' : keyLabel(keys[id]));
-    set('tip-cooldown', cooldown && !def.charges ? `쿨타임 ${cooldown}` : cooldown);
-    set('tip-line', line);
-    set('tip-more', paused ? more : '');
+    set('tip-cooldown', cooldown && !def.charges ? t('쿨타임 {0}', cooldown) : cooldown);
+    set('tip-line', t(line));
+    set('tip-more', paused ? t(more) : '');
     const facts = paused && def ? factsOf(def, classDef).slice(0, CARD_FACTS) : [];
     const list = this.root.querySelector('dl');
     list.hidden = !facts.length;

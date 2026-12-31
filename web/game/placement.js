@@ -1,6 +1,8 @@
 // 손가락 조작의 버튼 배치. 방향 패드와 큰 버튼은 끌어서 옮기고 크기를 바꾸고, 작은 칸은 두 칸을 서로 바꾼다.
 // 직업마다, 눕힌 화면과 세운 화면마다 따로 기억한다. 옮기지 않은 버튼은 style.css의 자리에 그대로 있다.
 
+import { t } from '../i18n/lang.js';
+
 const STEP = 0.1;
 const [MIN_SIZE, MAX_SIZE] = [0.7, 1.5];
 /** 이만큼(px) 움직여야 끄는 것으로 본다. 크기를 바꾸려고 누르기만 해도 자리가 밀리지 않게 한다. */
@@ -258,13 +260,13 @@ export class Placement {
     const clash = controls.some((c) => 'clash' in c.el.dataset);
     const chosen = controls.find((c) => c.name === picked);
     const size = chosen ? Math.round((chosen.r / chosen.home.r) * 10) / 10 : null;
-    parts.text.textContent = clash ? '빨간 버튼이 다른 버튼과 겹칩니다.'
-      : slot !== null ? '바꿀 칸을 누르세요.'
-        : `끌어서 옮기고, 누른 뒤 −, +로 크기를 바꿉니다.${this.homeOrder.length ? ' 작은 칸은 두 칸을 차례로 누르면 자리가 바뀝니다.' : ''}`;
-    parts.size.textContent = size === null ? '크기' : `${Math.round(size * 100)}%`;
+    parts.text.textContent = clash ? t('빨간 버튼이 다른 버튼과 겹칩니다.')
+      : slot !== null ? t('바꿀 칸을 누르세요.')
+        : t('끌어서 옮기고, 누른 뒤 −, +로 크기를 바꿉니다.{0}', this.homeOrder.length ? t(' 작은 칸은 두 칸을 차례로 누르면 자리가 바뀝니다.') : '');
+    parts.size.textContent = size === null ? t('크기') : `${Math.round(size * 100)}%`;
     parts.smaller.disabled = size === null || size <= MIN_SIZE;
     parts.larger.disabled = size === null || size >= MAX_SIZE;
-    parts.reset.textContent = this.before ? '되돌리기' : '기본값으로';
+    parts.reset.textContent = this.before ? t('되돌리기') : t('기본값으로');
     parts.reset.disabled = !this.before && !this.moved && this.data.order === null;
   }
 }

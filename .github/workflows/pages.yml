@@ -47,6 +47,8 @@ jobs:
         run: |
           node web/tests/patterns.mjs
           node web/tests/jobs.mjs
+      - name: 빠진 번역이 없는지 확인
+        run: node web/tests/i18n.mjs
       - name: 올릴 파일만 모으기
         run: bash scripts/collect_site.sh site "${GITHUB_SHA::7}"
       - uses: actions/configure-pages@v6

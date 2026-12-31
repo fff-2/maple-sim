@@ -1,6 +1,7 @@
 // 보스 도감과 직업 도감이 함께 쓰는 재생기: 첫 화면의 그림, 장면 재생, 단계 막대, 키보드, 주소(#).
 // 무엇을 보여 줄지는 각 도감(patterns.js, jobs.js)이 정한다.
 import { watchMore } from '../game/more.js';
+import { t } from '../i18n/lang.js';
 import { findStart, LEAD, Player } from './scene-kit.js';
 
 const TICK = 1 / 60;
@@ -57,7 +58,7 @@ export async function openGuide(make) {
     start(Sim, Renderer, make);
     watchMore(document.body, document.scrollingElement);
   } catch (e) {
-    fatal('도감을 불러오지 못했습니다. 새로고침해 보세요.', e);
+    fatal(t('도감을 불러오지 못했습니다. 새로고침해 보세요.'), e);
   }
 }
 
@@ -103,7 +104,7 @@ function start(Sim, Renderer, make) {
 
   /** 장면을 만들다 실패하면 조용히 멈추지 않고 알린다. */
   const guarded = (action) => {
-    try { action(); } catch (e) { fatal('이 장면을 보여 주지 못했습니다. 새로고침해 보세요.', e); }
+    try { action(); } catch (e) { fatal(t('이 장면을 보여 주지 못했습니다. 새로고침해 보세요.'), e); }
   };
 
   /** 이름을 누르면 멈춰 있었어도 처음부터 재생한다. */
@@ -199,7 +200,7 @@ function start(Sim, Renderer, make) {
   function writeMoves() {
     for (const [id, step] of [['prev', -1], ['next', 1]]) {
       const other = near(step);
-      const name = other ? guide.nameOf(other) : '소개';
+      const name = other ? guide.nameOf(other) : t('소개');
       $(id).textContent = step < 0 ? `‹ ${name}` : `${name} ›`;
       $(id).onclick = () => open(hashOf(other));
     }
@@ -210,7 +211,7 @@ function start(Sim, Renderer, make) {
     const names = { ...guide.plays, ...entry.playNames };
     const shown = Object.keys(entry.plays).filter((k) => k in names);
     $('plays').replaceChildren(...shown.map((k) => {
-      const button = element('button', k, names[k]);
+      const button = element('button', k, t(names[k]));
       button.setAttribute('aria-pressed', k === state.play);
       button.addEventListener('click', () => guarded(() => show(guide.hashOf(entry), k)));
       return button;
@@ -223,9 +224,9 @@ function start(Sim, Renderer, make) {
     $('stages').replaceChildren(...stages.map((s) => {
       const from = at;
       at += s.frames;
-      const button = element('button', s.kind, s.name);
+      const button = element('button', s.kind, t(s.name));
       button.style.flexGrow = s.frames;
-      button.title = `${s.name} ${+(s.frames / 60).toFixed(1)}초`;
+      button.title = t('{0} {1}초', t(s.name), +(s.frames / 60).toFixed(1));
       button.addEventListener('click', () => guarded(() => seek(from)));
       return button;
     }));
@@ -280,7 +281,7 @@ function start(Sim, Renderer, make) {
 
   function setPaused(on) {
     state.paused = on;
-    $('pause').textContent = on ? '재생' : '멈춤';
+    $('pause').textContent = on ? t('재생') : t('멈춤');
     $('big-play').hidden = !on;
   }
 
@@ -294,7 +295,7 @@ function start(Sim, Renderer, make) {
         if (dirty) draw();
       }
     } catch (e) {
-      fatal('재생하다가 오류가 났습니다. 새로고침해 보세요.', e);
+      fatal(t('재생하다가 오류가 났습니다. 새로고침해 보세요.'), e);
       return;
     }
     requestAnimationFrame(frame);
@@ -364,7 +365,7 @@ export function listGroup(group, entries, nameOf, hashOf) {
     item.append(button);
     list.append(item);
   }
-  box.append(element('h3', '', group.name), list);
+  box.append(element('h3', '', t(group.name)), list);
   return box;
 }
 

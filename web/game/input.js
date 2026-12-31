@@ -4,6 +4,7 @@
 // 어떤 키가 있는지는 직업마다 다르다 (classes.js). 가능 여부는 sim의 mask()와 skill_mask()만 보고, 규칙은 여기서 계산하지 않는다.
 
 import { SPARE_KEYS, layoutFor } from './classes.js';
+import { t } from '../i18n/lang.js';
 
 /** 제단 키를 누르고 있을 때 반복 간격 (RL의 판단 간격과 같다) */
 const INTERACT_EVERY = 4;
@@ -13,8 +14,8 @@ const FORBIDDEN = /^(Meta|Escape|Tab|F\d+)/;
 
 const CODE_LABELS = {
   ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓',
-  ShiftLeft: 'Shift', ShiftRight: '오른쪽 Shift', ControlLeft: 'Ctrl', ControlRight: '오른쪽 Ctrl',
-  AltLeft: 'Alt', AltRight: '오른쪽 Alt', Lang1: '한/영', Lang2: '한자', Space: 'Space', Enter: 'Enter',
+  ShiftLeft: 'Shift', ShiftRight: t('오른쪽 Shift'), ControlLeft: 'Ctrl', ControlRight: t('오른쪽 Ctrl'),
+  AltLeft: 'Alt', AltRight: t('오른쪽 Alt'), Lang1: t('한/영'), Lang2: t('한자'), Space: 'Space', Enter: 'Enter',
   Period: '.', Comma: ',', Slash: '/', Semicolon: ';', Quote: "'", Minus: '-', Equal: '=',
   BracketLeft: '[', BracketRight: ']', Backslash: '\\', Backquote: '`',
 };

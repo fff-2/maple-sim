@@ -1,21 +1,23 @@
 // 직업별 화면 구성: 기본 키, 화면에 놓을 스킬 칸, 시작 화면의 조작 안내.
 // 여기에 없는 직업은 스킬 순서대로 자동으로 만든다. 규칙과 수치는 여기 두지 않는다.
 
+import { t, tn } from '../i18n/lang.js';
+
 /** 점프, 이동, 제단은 모든 직업이 같다. */
 const MOVES = [
-  { id: 'left', label: '왼쪽 이동', code: 'ArrowLeft', type: 'hold' },
-  { id: 'right', label: '오른쪽 이동', code: 'ArrowRight', type: 'hold' },
-  { id: 'up', label: '위 (점프와 함께: 윗점프)', code: 'ArrowUp', type: 'hold' },
-  { id: 'down', label: '엎드리기', code: 'ArrowDown', type: 'hold' },
-  { id: 'jump', label: '점프', code: 'Space', type: 'hold' },
-  { id: 'interact', label: '제단 해제', code: 'KeyN', type: 'hold' },
+  { id: 'left', label: t('왼쪽 이동'), code: 'ArrowLeft', type: 'hold' },
+  { id: 'right', label: t('오른쪽 이동'), code: 'ArrowRight', type: 'hold' },
+  { id: 'up', label: t('위 (점프와 함께: 윗점프)'), code: 'ArrowUp', type: 'hold' },
+  { id: 'down', label: t('엎드리기'), code: 'ArrowDown', type: 'hold' },
+  { id: 'jump', label: t('점프'), code: 'Space', type: 'hold' },
+  { id: 'interact', label: t('제단 해제'), code: 'KeyN', type: 'hold' },
 ];
 const COMMANDS = [
-  { id: 'handover', label: 'AI와 교대', code: 'Digit0', type: 'command' },
-  { id: 'pause', label: '일시정지', code: 'KeyP', type: 'command' },
-  { id: 'restart', label: '시작 / 다시 시작', code: 'Enter', type: 'command' },
-  { id: 'debug', label: '개발자 정보', code: 'Backquote', type: 'command' },
-  { id: 'step', label: '한 프레임 진행 (정지 중)', code: 'Period', type: 'command' },
+  { id: 'handover', label: t('AI와 교대'), code: 'Digit0', type: 'command' },
+  { id: 'pause', label: t('일시정지'), code: 'KeyP', type: 'command' },
+  { id: 'restart', label: t('시작 / 다시 시작'), code: 'Enter', type: 'command' },
+  { id: 'debug', label: t('개발자 정보'), code: 'Backquote', type: 'command' },
+  { id: 'step', label: t('한 프레임 진행 (정지 중)'), code: 'Period', type: 'command' },
 ];
 
 /** 새 동작의 기본 키가 막혔거나 정해지지 않았을 때 차례로 쓸 키 */
@@ -41,7 +43,7 @@ const LAYOUTS = {
     keys: { attack: 'KeyR', dash: 'ShiftLeft', guard: 'KeyE' },
     slots: [['attack', 'jump', 'dash', 'guard']],
     touch: ['attack', 'dash', 'guard'],
-    help: [[['up', 'jump'], '윗점프'], [['dash'], '대시'], [['guard'], '무적']],
+    help: [[['up', 'jump'], t('윗점프')], [['dash'], t('대시')], [['guard'], t('무적')]],
   },
   adele: {
     storage: 'boss-sim.keys.2',
@@ -70,15 +72,15 @@ const LAYOUTS = {
     ],
     // 휴대전화의 칸에 들어가는 이름
     short: {
-      infinite: '인피니트', einheit: '아인', grave: '그레이브', will_of_erda: '에르다',
+      infinite: t('인피니트'), einheit: t('아인'), grave: t('그레이브'), will_of_erda: t('에르다'), styx: t('스틱스'),
     },
     names: {
-      up_jump: '윗볼트',
-      einheit: '아인하이트', ruefe: '뤼페', burst: '극딜', maestro: '마에스트로',
-      erda_nova: '노바', will_of_erda: '에르다 의지', lef_will: '레프 의지',
-      aura_weapon: '오라웨폰', overdrive: '풀드라이브', blessing: '여신 축복', race_of_god: '레이스 오브갓', body_of_steel: '바오스',
+      up_jump: t('윗볼트'), order: t('오더'), territory: t('테리토리'), gathering: t('게더링'), bloom: t('블로섬'), dike: t('다이크'),
+      einheit: t('아인하이트'), ruefe: t('뤼페'), burst: t('극딜'), maestro: t('마에스트로'),
+      erda_nova: t('노바'), will_of_erda: t('에르다 의지'), lef_will: t('레프 의지'),
+      aura_weapon: t('오라웨폰'), overdrive: t('풀드라이브'), blessing: t('여신 축복'), race_of_god: t('레이스 오브갓'), body_of_steel: t('바오스'),
     },
-    help: [[['up', 'jump'], '윗볼트'], [['burst'], '극딜 버프'], [['order'], '오더']],
+    help: [[['up', 'jump'], t('윗볼트')], [['burst'], t('극딜 버프')], [['order'], t('오더')]],
   },
 };
 
@@ -155,7 +157,7 @@ export function layoutFor(classDef) {
   const upJump = classDef.physics.up_jump_velocity > 0;
   const own = LAYOUTS[classDef.id] ?? plainLayout(classDef);
   const skills = Object.entries(own.keys).map(([id, code]) => ({
-    id, code, type: 'skill', label: classDef.skills.find((s) => s.id === id).name,
+    id, code, type: 'skill', label: tn(classDef.skills.find((s) => s.id === id).name),
   }));
   return {
     upJump,
@@ -169,8 +171,8 @@ export function layoutFor(classDef) {
     bindings: [...MOVES.filter((b) => b.id !== 'up' || upJump), ...skills, ...COMMANDS],
     /** 시작 화면의 조작 안내: [함께 누를 키들, 설명] */
     help: [
-      [['left', 'right'], '이동'], [['jump'], '점프 (공중에서 한 번 더)'], [['down'], '엎드리기'],
-      [[attack], '공격'], ...(own.help ?? []), [['interact'], '제단'],
+      [['left', 'right'], t('이동')], [['jump'], t('점프 (공중에서 한 번 더)')], [['down'], t('엎드리기')],
+      [[attack], t('공격')], ...(own.help ?? []), [['interact'], t('제단')],
     ],
   };
 }

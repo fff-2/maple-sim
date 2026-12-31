@@ -1,5 +1,6 @@
 // 보스 도감. 시뮬레이터에 패턴 하나만 쓰는 보스를 만들어 되풀이해 보여준다. 내용과 장면은 patterns-data.js에 있다.
 import { $, element, factList, listGroup, openGuide, statList } from './guide.js';
+import { COMMA, t, tn } from '../i18n/lang.js';
 import { motes } from '../draw/motes.js';
 import { describe, GROUPS, newIn, PATTERNS, phasesOf, sec } from './patterns-data.js';
 
@@ -15,9 +16,9 @@ openGuide((defs) => {
   function whenOf(entry) {
     const [from, to] = phasesOf(entry, boss);
     const last = boss.phase_thresholds.length;
-    if (from === 0 && to === last) return '모든 페이즈';
-    if (from === to) return `${from + 1}페이즈`;
-    return to === last ? `${from + 1}페이즈부터` : `${from + 1}~${to + 1}페이즈`;
+    if (from === 0 && to === last) return t('모든 페이즈');
+    if (from === to) return t('{0}페이즈', from + 1);
+    return to === last ? t('{0}페이즈부터', from + 1) : t('{0}~{1}페이즈', from + 1, to + 1);
   }
 
   return {
@@ -27,30 +28,30 @@ openGuide((defs) => {
     stagesOf: (entry, def) => entry.stages(def),
     plays: { dodge: '피했을 때', hit: '맞았을 때' },
     overview() {
-      document.title = `${boss.name} - 보스 도감`;
+      document.title = t('{0} - 보스 도감', tn(boss.name));
       return motes(['#ffd9a0', '#ff5a3c']);
     },
 
     write(entry) {
       const { name, facts } = describe(entry, boss);
-      document.title = `${name} - ${boss.name} 도감`;
+      document.title = t('{0} - {1} 도감', name, tn(boss.name));
       $('name').textContent = name;
-      $('summary').textContent = entry.summary;
-      $('detail').textContent = entry.detail;
-      $('how').textContent = entry.how ?? '피하는 법';
-      $('tip').textContent = entry.tip ?? '';
+      $('summary').textContent = t(entry.summary);
+      $('detail').textContent = t(entry.detail);
+      $('how').textContent = entry.how ? t(entry.how) : t('피하는 법');
+      $('tip').textContent = entry.tip ? t(entry.tip) : '';
       $('tip').hidden = !entry.tip;
-      $('note').textContent = entry.note ?? '';
-      $('dodge').replaceChildren(...entry.dodge.map((line) => element('li', '', line)));
-      $('facts').replaceChildren(...factList([['등장', whenOf(entry)], ...facts]));
-      $('game').setAttribute('aria-label', `${name}: ${entry.summary}`);
+      $('note').textContent = entry.note ? t(entry.note) : '';
+      $('dodge').replaceChildren(...entry.dodge.map((line) => element('li', '', t(line))));
+      $('facts').replaceChildren(...factList([[t('등장'), whenOf(entry)], ...facts]));
+      $('game').setAttribute('aria-label', `${name}: ${t(entry.summary)}`);
     },
 
     status({ snap: { player: p, gimmick: g }, state, stage, renderer }) {
       const { entry } = state;
       const hp = p.respawn > 0 ? 0 : p.hp;
       $('hp-fill').style.transform = `scaleX(${hp})`;
-      $('hp-text').textContent = `내 HP ${Math.ceil(hp * 100)}%`;
+      $('hp-text').textContent = t('내 HP {0}%', Math.ceil(hp * 100));
       const withSkulls = entry.status === 'skulls';
       const taken = Math.min(renderer.takenSouls, g.red); // 베이려고 빠져나간 해골
       const skulls = withSkulls ? `${g.green},${g.red},${taken}` : '';
@@ -59,13 +60,14 @@ openGuide((defs) => {
         const icons = (kind, n) => `<svg class="${kind}"><use href="#skull"/></svg>`.repeat(n);
         $('skulls').innerHTML = withSkulls ? icons('green', g.green) + icons('away', taken) + icons('red', g.red - taken) : '';
       }
-      $('candles').textContent = withSkulls ? `촛불 ${g.candles}/${g.candles_needed}` : '';
+      $('candles').textContent = withSkulls ? t('촛불 {0}/{1}', g.candles, g.candles_needed) : '';
       $('candles').hidden = !withSkulls;
       $('scythe').hidden = entry.id !== 'scythe';
-      $('scythe').textContent = `영혼베기 ${(g.scythe_left / 60).toFixed(1)}초`;
+      $('scythe').textContent = t('영혼베기 {0}초', (g.scythe_left / 60).toFixed(1));
 
       const hit = state.play === 'hit';
-      const say = (hit ? stage && entry.hit : stage?.say) ?? '';
+      const words = hit ? stage && entry.hit : stage?.say;
+      const say = words ? t(words) : '';
       $('say').textContent = say;
       $('say').className = `${hit ? 'stun' : stage?.kind ?? ''} ${entry.sayAside ? 'aside' : ''}`;
       $('say').hidden = !say;
@@ -81,17 +83,17 @@ openGuide((defs) => {
 /** [이름, 남은 HP의 범위] */
 function phaseNames(boss) {
   const edges = [1, ...boss.phase_thresholds, 0].map((v) => Math.round(v * 100));
-  return edges.slice(1).map((low, i) => [`${i + 1}페이즈`, `${edges[i]}~${low}%`]);
+  return edges.slice(1).map((low, i) => [t('{0}페이즈', i + 1), `${edges[i]}~${low}%`]);
 }
 
 /** 첫 화면에서 수치가 들어가는 곳을 채운다. 나머지 글은 patterns.html에 있다. */
 function writeOverview(boss, nameOf) {
   const { gimmick: g } = boss;
-  $('boss-name').textContent = boss.name;
+  $('boss-name').textContent = tn(boss.name);
   $('boss-facts').replaceChildren(...statList([
-    ['제한 시간', `${boss.time_limit_frames / 3600}분`],
-    ['해골', `${g.skulls}개`],
-    ['영혼베기', `${sec(g.scythe[0].frames)}마다`],
+    [t('제한 시간'), t('{0}분', boss.time_limit_frames / 3600)],
+    [t('해골'), t('{0}개', g.skulls)],
+    [t('영혼베기'), t('{0}마다', sec(g.scythe[0].frames))],
   ]));
   // 전투 화면과 같은 해골과 촛불로 네 순간을 보여 준다
   const need = Math.ceil(g.skulls * g.candle_fraction);
@@ -117,7 +119,7 @@ function writeOverview(boss, nameOf) {
       return item;
     }));
     box.append(element('b', '', name), element('small', '', `HP ${range}`), list);
-    if (gone.length) box.append(element('p', 'muted', `이 페이즈부터 안 씀: ${gone.map(nameOf).join(', ')}`));
+    if (gone.length) box.append(element('p', 'muted', t('이 페이즈부터 안 씀: {0}', gone.map(nameOf).join(COMMA))));
     return box;
   }));
 }
@@ -147,7 +149,7 @@ function drawTarget({ renderer, player, state, end }) {
     ctx.font = `700 ${Math.max(12, 24 * k)}px sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    ctx.fillText('이동', x, y + 20 * k);
+    ctx.fillText(t('이동'), x, y + 20 * k);
   });
 }
 

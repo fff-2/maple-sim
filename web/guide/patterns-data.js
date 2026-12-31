@@ -1,6 +1,7 @@
 // 패턴 도감의 내용: 설명과, 시뮬레이터에서 그 패턴만 되풀이하게 하는 장면.
 // `hit`은 맞았을 때의 장면에 띄우는 말이다. 수치는 여기 적지 않고 보스 JSON에서 읽는다. 피하는 동작과 맞는 동작이 정말 그렇게 되는지는 tests/patterns.mjs가 확인한다.
 
+import { COMMA, t as tr, tn } from '../i18n/lang.js';
 import { bossStarts, NEVER, onlyBoss, quiet } from './scene-kit.js';
 
 /** 실 다발을 이 간격마다, 늘 순서표의 첫 번째 모양으로 내린다. */
@@ -33,17 +34,17 @@ const minionStages = (id, ...say) => (boss) => phases(boss.minions.flatMap((m) =
 /** 고정한 다발에서 x = 900에 서 있으면 실에 맞는 프레임 */
 export const FIRST_HIT = 125;
 
-export const sec = (frames) => `${+(frames / 60).toFixed(1)}초`;
+export const sec = (frames) => tr('{0}초', +(frames / 60).toFixed(1));
 const pct = (v) => `${+(v * 100).toFixed(1)}%`;
 
 /** 패턴 정의에서 읽은 수치 [이름, 값] */
 function patternFacts(p) {
   const hit = [p.damage, ...(p.shots?.length ? [p.shots[0].damage] : [])].filter(Boolean);
   return [
-    ['피해', hit.length > 1 ? `낫 ${pct(hit[0])}, 해골 ${pct(hit[1])}` : hit.length ? `HP ${pct(hit[0])}` : '없음'],
-    ['예고', sec(p.telegraph)],
-    ...(p.stun ? [['경직 시간', sec(p.stun)]] : []),
-    ...(p.cooldown ? [['쿨타임', `${sec(p.cooldown)} 이상`]] : []),
+    [tr('피해'), hit.length > 1 ? tr('낫 {0}, 해골 {1}', pct(hit[0]), pct(hit[1])) : hit.length ? `HP ${pct(hit[0])}` : tr('없음')],
+    [tr('예고'), sec(p.telegraph)],
+    ...(p.stun ? [[tr('경직 시간'), sec(p.stun)]] : []),
+    ...(p.cooldown ? [[tr('쿨타임'), tr('{0} 이상', sec(p.cooldown))]] : []),
   ];
 }
 
@@ -70,10 +71,10 @@ export function describe(entry, boss) {
   const p = [...boss.patterns, ...boss.minions.flatMap((m) => m.patterns)].find((x) => x.id === entry.source);
   const summoned = boss.minions.find((m) => m.patterns.includes(p));
   const extra = [
-    ...(summoned?.revives ? [['되살아나는 횟수', `${summoned.revives}번`]] : []),
-    ...(summoned?.lifetime ? [['머무는 시간', sec(summoned.lifetime)]] : []),
+    ...(summoned?.revives ? [[tr('되살아나는 횟수'), tr('{0}번', summoned.revives)]] : []),
+    ...(summoned?.lifetime ? [[tr('머무는 시간'), sec(summoned.lifetime)]] : []),
   ];
-  return { name: entry.name ?? p.name, facts: entry.facts ? entry.facts(boss, p) : [...patternFacts(p), ...extra] };
+  return { name: entry.name ? tn(entry.name) : tn(p.name), facts: entry.facts ? entry.facts(boss, p) : [...patternFacts(p), ...extra] };
 }
 
 export const GROUPS = [
@@ -112,8 +113,8 @@ export const PATTERNS = [
     dodge: ['보스가 낫을 세우면 대시로 등 뒤에 갑니다. 걸어서는 늦기 쉽습니다.', '거리가 멀면 속박이 나오기 직전에 점프하고, 공중에서 윗점프(기본 ↑+Space)로 넘습니다.', '낫 휘두르기가 끝날 때까지 등 뒤에서 기다립니다.'],
     tip: '늦었으면 무적기를 씁니다. 묶인 다음에는 쓸 수 없습니다.',
     facts: (b, p) => [
-      ['피해', `HP ${pct(p.damage)} + ${pct(b.patterns.find((x) => x.id === 'bind_swing').damage)}`],
-      ['예고', sec(p.telegraph)], ['묶이는 시간', sec(p.stun)], ['쿨타임', `${sec(p.cooldown)} 이상`],
+      [tr('피해'), `HP ${pct(p.damage)} + ${pct(b.patterns.find((x) => x.id === 'bind_swing').damage)}`],
+      [tr('예고'), sec(p.telegraph)], [tr('묶이는 시간'), sec(p.stun)], [tr('쿨타임'), tr('{0} 이상', sec(p.cooldown))],
     ],
     hit: '속박에 맞았을 때',
     stages: (b) => {
@@ -157,7 +158,7 @@ export const PATTERNS = [
     hit: '가까이 서 있었을 때',
     stages: (b) => {
       const [telegraph, active] = bossStages('spinning_slash', '멀리 떨어지기')(b);
-      return [telegraph, active, { kind: 'active', name: '해골', frames: 110, say: '엎드리기' }];
+      return [telegraph, active, { kind: 'active', name: '해골##투사체', frames: 110, say: '엎드리기' }];
     },
     scene: (b) => onlyBoss(b, 'spinning_slash', 640, 860), starts: bossStarts('spinning_slash'),
     plays: { dodge: [{ at: 8, go: 470 }, { at: 130, crouch: 75 }], hit: [] },
@@ -168,7 +169,7 @@ export const PATTERNS = [
     detail: '데미지는 없지만 이동한 뒤 바로 다음 공격을 할 수 있습니다. 공격이 닿지 않는 거리에 있을 때 자주 씁니다.',
     dodge: ['보스는 다음 공격을 시작하기 전까지 플레이어 쪽을 봅니다. 미리 뒤로 가도 소용이 없습니다.', '다음 공격의 예고를 보고 앞에 있을지 뒤로 갈지 정합니다.'],
     tip: '보스가 제단에 닿으면 제단이 사라집니다. 제단 위에 있을 때 순간이동 예고가 보이면 제단에서 떨어집니다.',
-    facts: (b, p) => [['피해', '없음'], ['예고', sec(p.telegraph)], ['쿨타임', `${sec(p.cooldown)} 이상`]],
+    facts: (b, p) => [[tr('피해'), tr('없음')], [tr('예고'), sec(p.telegraph)], [tr('쿨타임'), tr('{0} 이상', sec(p.cooldown))]],
     stages: (b) => {
       const p = b.patterns.find((x) => x.id === 'teleport');
       return [
@@ -187,8 +188,8 @@ export const PATTERNS = [
     dodge: ['초록색 선 사이의 빈 곳으로 이동합니다.', '실이 모두 사라질 때까지 움직이지 않습니다.'],
     tip: '실이 비스듬하면 바닥 위치가 아니라 캐릭터 높이에서 닿는지를 봐야 합니다. 피할 곳이 없으면 무적기를 씁니다.',
     facts: ({ gimmick: { threads: t } }) => [
-      ['피해', '초록 해골 1개'], ['예고', sec(t.telegraph)], ['경직 시간', sec(t.stun)],
-      ['나오는 간격', `${sec(t.volley_cooldown)} 이상`],
+      [tr('피해'), tr('초록 해골 1개')], [tr('예고'), sec(t.telegraph)], [tr('경직 시간'), sec(t.stun)],
+      [tr('나오는 간격'), tr('{0} 이상', sec(t.volley_cooldown))],
     ],
     hit: '초록색 선 위에 있었을 때',
     stages: (b) => {
@@ -214,7 +215,7 @@ export const PATTERNS = [
     dodge: ['조각이 보이면 옆으로 걸어서 피합니다.'],
     tip: '제단을 쓰려고 일부러 실에 맞았을 때도 조각은 떨어집니다.',
     facts: ({ gimmick: { threads: { fragments: f } } }) => [
-      ['피해', `HP ${pct(f.damage)} (하나마다)`], ['나타나는 때', `실에 맞고 ${sec(f.delay)} 뒤`], ['개수', `${f.count}개`],
+      [tr('피해'), tr('HP {0} (하나마다)', pct(f.damage))], [tr('나타나는 때'), tr('실에 맞고 {0} 뒤', sec(f.delay))], [tr('개수'), tr('{0}개', f.count)],
     ],
     sayAside: true, hit: '조각을 피하지 않았을 때',
     stages: (b) => {
@@ -243,11 +244,11 @@ export const PATTERNS = [
     tip: 'HP가 넉넉하면 촛불을 하나만 남겨 둡니다. HP가 낮아졌을 때 실에 한 번 맞으면 제단이 나옵니다. 영혼베기가 오면 촛불이 꺼지니 그 전에 씁니다.',
     note: '이 장면은 해골 2개로 시작해서 촛불 1개만으로 제단이 나타납니다.',
     facts: ({ gimmick: { altar: a, skulls, candle_fraction: half } }) => [
-      ['필요한 촛불', Array.from({ length: skulls - 1 }, (_, i) => skulls - i)
-        .map((n) => `해골 ${n}개면 ${Math.ceil(n * half)}개`).join(', ')],
-      ['해제', `${a.taps}번 누르기`], ['회복', `HP ${pct(a.heal)}, 빨간 해골 모두`],
-      ['해제한 뒤', `${sec(a.hp_lock_frames)} 동안 HP 고정, ${sec(a.buff_frames)} 동안 데미지 ${a.buff_damage_mult}배`],
-      ['머무는 시간', sec(a.lifetime)],
+      [tr('필요한 촛불'), Array.from({ length: skulls - 1 }, (_, i) => skulls - i)
+        .map((n) => tr('해골 {0}개면 {1}개', n, Math.ceil(n * half))).join(COMMA)],
+      [tr('해제##제단'), tr('{0}번 누르기', a.taps)], [tr('회복'), tr('HP {0}, 빨간 해골 모두', pct(a.heal))],
+      [tr('해제한 뒤'), tr('{0} 동안 HP 고정, {1} 동안 데미지 {2}배', sec(a.hp_lock_frames), sec(a.buff_frames), a.buff_damage_mult)],
+      [tr('머무는 시간'), sec(a.lifetime)],
     ],
     stages: (b) => {
       const { threads: t } = b.gimmick;
@@ -255,7 +256,7 @@ export const PATTERNS = [
         { kind: 'telegraph', name: '실에 맞음', frames: FIRST_HIT, say: '실에 맞으면 촛불 1개 점등' },
         { kind: 'stun', name: '경직', frames: t.stun, say: '제단 등장' },
         { kind: 'recovery', name: '이동', frames: 50, say: '제단으로 이동' },
-        { kind: 'safe', name: '해제', frames: 77, say: '제단 키 연타' },
+        { kind: 'safe', name: '해제##제단', frames: 77, say: '제단 키 연타' },
         { kind: 'safe', name: '회복', frames: 110, say: 'HP와 해골 회복' },
       ];
     },
@@ -277,9 +278,9 @@ export const PATTERNS = [
     detail: '피할 수 없습니다. HP와 초록 해골은 그대로지만 촛불과 제단은 사라집니다. 보스는 잠시 사라졌다가 돌아오고, 돌아온 직후에는 데미지를 받지 않습니다.',
     dodge: ['빨간 해골이 있으면 시간이 다 되기 전에 제단을 해제합니다. 남은 시간은 화면 위쪽에 나옵니다.'],
     facts: ({ gimmick: { scythe, scythe_away: away, scythe_guard: guard } }) => [
-      ['피해', '빨간 해골 전부'],
-      ...scythe.map((s, i) => [scythe.length === 1 ? '간격' : i === 0 ? '처음 간격' : `보스 HP ${pct(scythe[i - 1].hp_above)} 이하`, sec(s.frames)]),
-      ['보스가 사라지는 시간', sec(away)], ['그 뒤 피해 없음', sec(guard)],
+      [tr('피해'), tr('빨간 해골 전부')],
+      ...scythe.map((s, i) => [scythe.length === 1 ? tr('간격') : i === 0 ? tr('처음 간격') : tr('보스 HP {0} 이하', pct(scythe[i - 1].hp_above)), sec(s.frames)]),
+      [tr('보스가 사라지는 시간'), sec(away)], [tr('그 뒤 피해 없음'), sec(guard)],
     ],
     stages: () => [
       { kind: 'telegraph', name: '영혼베기 직전', frames: 90, say: '영혼베기 직전' },
@@ -301,7 +302,7 @@ export const PATTERNS = [
     detail: '일정한 간격으로 아무 데나 생기고, 가끔 내 자리에 바로 생깁니다. 공중에 생길 때도 있습니다.',
     dodge: ['보이면 바로 나옵니다. 오래 남아 있으니 안에서 버티지 않습니다.'],
     facts: ({ mist: m }) => [
-      ['피해', `1초마다 HP ${pct(m.damage_per_second)}`], ['나오는 간격', sec(m.interval)], ['머무는 시간', sec(m.duration)],
+      [tr('피해'), tr('1초마다 HP {0}', pct(m.damage_per_second))], [tr('나오는 간격'), sec(m.interval)], [tr('머무는 시간'), sec(m.duration)],
     ],
     hit: '안개 안에 계속 있었을 때',
     stages: (b) => [

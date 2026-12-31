@@ -3,22 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>직업 도감</title>
-  <meta name="description" content="직업의 특징과 스킬을 움직이는 장면으로 볼 수 있습니다.">
+  <script src="i18n/detect.js"></script>
+  <title data-t>직업 도감</title>
+  <meta name="description" content="직업의 특징과 스킬을 움직이는 장면으로 볼 수 있습니다." data-t-attr="content">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="css/patterns.css">
 </head>
 <body>
   <header>
-    <h1 class="books"><a href="patterns.html">보스 도감</a><a href="jobs.html" aria-current="page">직업 도감</a></h1>
-    <a class="button" href="./">직접 싸우기</a>
+    <h1 class="books"><a href="patterns.html" data-t>보스 도감</a><a href="jobs.html" aria-current="page" data-t>직업 도감</a></h1>
+    <div class="langs" data-langs></div>
+    <a class="button" href="./" data-t>직접 싸우기</a>
   </header>
 
   <div class="page">
-    <nav aria-label="목록">
-      <div class="group" id="jobs" role="group" aria-label="직업"></div>
+    <nav aria-label="목록" data-t-attr="aria-label">
+      <div class="group" id="jobs" role="group" aria-label="직업" data-t-attr="aria-label"></div>
       <div class="strip">
-        <button class="intro" id="intro">소개</button>
+        <button class="intro" id="intro" data-t>소개</button>
         <div id="list"></div>
       </div>
     </nav>
@@ -33,14 +35,14 @@
         </div>
       </div>
       <section>
-        <h3>기본 운영</h3>
+        <h3 data-t>기본 운영</h3>
         <div class="traits" id="traits"></div>
       </section>
       <section>
-        <h3>스킬</h3>
+        <h3 data-t>스킬</h3>
         <div class="skill-groups" id="skill-groups"></div>
       </section>
-      <p class="muted">그림은 생성형 AI로 만들었습니다.</p>
+      <p class="muted" data-t>그림은 생성형 AI로 만들었습니다.</p>
     </article>
 
     <main>
@@ -58,32 +60,32 @@
           <span id="buffs"></span>
         </div>
         <p id="say" aria-hidden="true"></p>
-        <button id="big-play" aria-label="재생" hidden></button>
+        <button id="big-play" aria-label="재생" hidden data-t-attr="aria-label"></button>
       </div>
 
       <div class="controls">
-        <div class="group" id="plays" role="group" aria-label="보여 줄 모습"></div>
+        <div class="group" id="plays" role="group" aria-label="보여 줄 모습" data-t-attr="aria-label"></div>
         <span class="spacer"></span>
-        <button id="slow" aria-pressed="false">느리게</button>
-        <button id="pause">멈춤</button>
+        <button id="slow" aria-pressed="false" data-t>느리게</button>
+        <button id="pause" data-t>멈춤</button>
       </div>
       <div class="timeline">
-        <div id="stages" role="group" aria-label="진행 단계. 누르면 그 순간부터 본다"></div>
+        <div id="stages" role="group" aria-label="진행 단계. 누르면 그 순간부터 본다" data-t-attr="aria-label"></div>
         <i id="cursor"></i>
       </div>
     </main>
 
     <aside>
       <section>
-        <h3>설명</h3>
+        <h3 data-t>설명</h3>
         <p id="detail"></p>
       </section>
       <section id="how">
-        <h3>쓰는 법</h3>
+        <h3 data-t>쓰는 법</h3>
         <ul id="dodge"></ul>
       </section>
       <section>
-        <h3>수치</h3>
+        <h3 data-t>수치</h3>
         <dl id="facts"></dl>
         <p class="muted" id="note"></p>
       </section>
@@ -91,10 +93,10 @@
         <button id="prev"></button>
         <button id="next"></button>
       </div>
-      <p class="muted">쿨타임은 감소를 적용하기 전의 값입니다.</p>
+      <p class="muted" data-t>쿨타임은 감소를 적용하기 전의 값입니다.</p>
     </aside>
   </div>
   <div id="fatal" hidden></div>
-  <script type="module" src="guide/jobs.js"></script>
+  <script type="module" src="guide/jobs.js" onerror="const f = document.getElementById('fatal'); f.textContent = BOOT_TEXT.guide; f.hidden = false"></script>
 </body>
 </html>
