@@ -503,7 +503,8 @@ export function downedFigure(r, m, def) {
   const t = alive ? clamp(1 - m.downed / Math.max(1, def?.downed_frames ?? 720)) : 0; // 부활이 가까울수록 1
   const breath = Math.sin(f * (0.05 + t * 0.12));
 
-  if (alive) glow(r, 'purple', 4, -18, 40 + t * 26 + breath * 3, 0.25 + t * 0.55);
+  const harmful = alive && def?.downed_touch_damage !== 0; // 닿아도 아프지 않으면 연기를 두르지 않는다
+  if (harmful) glow(r, 'purple', 4, -18, 40 + t * 26 + breath * 3, 0.25 + t * 0.55);
   ctx.save();
   ctx.scale(1, 1 + breath * 0.012 + t * 0.1);
   // 바닥에 늘어진 손
@@ -526,7 +527,7 @@ export function downedFigure(r, m, def) {
   if (alive) faded(ctx, 0.25 + t * 0.75, () => line(ctx, a.heapRim, '#c490ff', 1.6));
   ctx.restore();
 
-  if (alive) {
+  if (harmful) {
     // 둘레에서 빨려 드는 기운. 시간이 갈수록 많고 빠르다
     const n = 5 + Math.floor(t * 9);
     for (let k = 0; k < n; k++) {
@@ -540,7 +541,7 @@ export function downedFigure(r, m, def) {
         dot(ctx, x, y, 1 + t / 2, '#ead6ff');
       });
     }
-  } else {
+  } else if (!alive) {
     // 식은 재가 천천히 흩어진다
     for (let k = 0; k < 8; k++) {
       const u = (f * 0.005 + hash(k + 20)) % 1;

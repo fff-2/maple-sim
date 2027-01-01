@@ -142,6 +142,7 @@ body:not(.touch) .glyph[data-key]::after { content: attr(data-key); color: var(-
 #boss-name { font-size: 18px; letter-spacing: .04em; }
 /* 보스 이름 앞의 난이도 */
 #level { flex: none; align-self: center; padding: 0 6px; border-radius: 3px; background: #ffffff1f; color: #d8cfe6; font-size: 12px; font-weight: 700; line-height: 18px; }
+#level.easy { background: #2f8f5b; color: #fff; }
 #level.extreme { background: #c22a46; color: #fff; }
 #battle-mult { flex: none; color: #d8cfe6; font-size: 13px; font-weight: 700; }
 #boss-state { color: var(--dim); font-size: 13px; }

@@ -4,7 +4,7 @@
 
 This fight comes down to two things: dodge the red threads to keep your skulls, and clear the altar before Soul Split. You can watch the patterns in motion in the [boss guide](https://fff-2.github.io/maple-sim/patterns.html?lang=en).
 
-The tables below are for Hard. What changes on Extreme is [listed separately](#extreme-mode).
+The tables below are for Hard. What changes on [Easy](#easy-mode) and [Extreme](#extreme-mode) is listed separately.
 
 ## Basics
 <!-- 표:boss -->
@@ -93,6 +93,16 @@ When you're in range, she picks from the attacks that are off cooldown. If nothi
 ## Poison mist
 
 One mist in five spawns right on top of you. The rest spawn anywhere on the map, sometimes by the walls or in midair.
+
+## Easy mode
+
+If Hard is too much, start here. Three things change from Hard:
+
+- Poison mist doesn't appear.
+- Touching a downed Greed Echo does no damage.
+- The Basic Character's Invincibility cooldown drops from 60 seconds to 10.
+
+Threads, skulls, Soul Split and her attacks are the same as on Hard. Invincibility lasts 2 seconds, long enough to block a whole volley of threads. You can't use it once a thread has hit you or you're bound, so press it before that.
 
 ## Extreme mode
 

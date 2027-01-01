@@ -5,7 +5,7 @@ use sim_core::{
     policy_mlp::{MlpPolicy, WinModel},
     scripted::full_dps_action,
     skills::{can_cast, cooldown_left},
-    ActionId, Config, CooldownCut, EnvDef, HoldKey, InputFrame, Outcome, SimEnv,
+    ActionId, Config, CooldownCut, EnvDef, HoldKey, InputFrame, Level, Outcome, SimEnv,
 };
 use std::sync::Arc;
 use wasm_bindgen::prelude::*;
@@ -27,7 +27,7 @@ pub struct Sim {
     class: String,
     /// `None`이면 직업 JSON의 기본값
     cut: Option<CooldownCut>,
-    extreme: bool,
+    level: Level,
     /// 학습된 AI
     ai: Option<MlpPolicy>,
     /// 예상 승률
@@ -75,9 +75,12 @@ impl Sim {
         self.rebuild(&self.class.clone(), self.cfg.env.damage_mult, Some(cut))
     }
 
-    /// 익스트림 모드(무작위 실, 강한 독과 공격). 다음 `reset`부터 적용된다.
-    pub fn set_extreme(&mut self, on: bool) -> bool {
-        self.extreme = on;
+    /// 난이도: `easy`, `hard`, `extreme`. 다음 `reset`부터 적용된다. 없는 난이도면 `false`.
+    pub fn set_level(&mut self, id: &str) -> bool {
+        let Some(level) = Level::from_id(id) else {
+            return false;
+        };
+        self.level = level;
         self.rebuild(
             &self.class.clone(),
             self.cfg.env.damage_mult,
@@ -145,11 +148,11 @@ impl Sim {
         Ok(info)
     }
 
-    /// 지금부터 학습된 AI가 싸우면 이길 확률(0~1). 파일이 없거나 배우지 않은 직업이면 -1.
+    /// 지금부터 학습된 AI가 싸우면 이길 확률(0~1). 파일이 없거나 배우지 않은 직업, 난이도(이지)면 -1.
     pub fn win_chance(&mut self) -> f32 {
-        let class = &self.env.config().class.id;
+        let cfg = self.env.config();
         match &mut self.win {
-            Some(m) if m.info().class == *class => m.chance(&self.env),
+            Some(m) if m.info().class == cfg.class.id && !cfg.env.no_mist => m.chance(&self.env),
             _ => -1.0,
         }
     }
@@ -244,7 +247,7 @@ impl Sim {
             decided: None,
             class: class.into(),
             cut: None,
-            extreme: false,
+            level: Level::Hard,
             ai: None,
             win: None,
         }
@@ -255,7 +258,7 @@ impl Sim {
             damage_mult,
             ..self.cfg.env.clone()
         };
-        env.set_extreme(self.extreme);
+        env.set_level(self.level);
         let Ok(cfg) = Config::builtin(class, cut.clone(), env) else {
             return false;
         };

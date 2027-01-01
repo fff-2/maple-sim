@@ -124,6 +124,9 @@ impl Config {
         if let (Some(v), Some(mist)) = (env.mist_damage, &mut boss.mist) {
             mist.damage_per_second = v;
         }
+        if env.no_mist {
+            boss.mist = None;
+        }
         if let Some(v) = env.downed_damage {
             let falls = |m: &&mut MinionDef| m.downed_touch_damage > 0.0;
             for m in boss.minions.iter_mut().filter(falls) {
@@ -152,6 +155,14 @@ impl Config {
                 if let Some(c) = &mut s.charges {
                     c.recharge = reduced_cooldown(c.recharge, &cut);
                 }
+            }
+        }
+        if let Some(frames) = env.guard_cooldown {
+            ensure(frames > 0, || "guard_cooldown은 1 이상".into())?;
+            let id = class.action_slots.get(&ActionId::Guard);
+            let plain = |s: &&mut SkillDef| Some(&s.id) == id && s.hold.is_none();
+            for s in class.skills.iter_mut().filter(plain) {
+                s.cooldown = frames;
             }
         }
 

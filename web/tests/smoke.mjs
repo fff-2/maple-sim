@@ -802,7 +802,7 @@ async function watchAi() {
   const poison = () => page.evaluate(() => JSON.parse(__viewer.sim.boss_json()).mist.damage_per_second);
   const normal = await poison();
   await page.click('#open-settings');
-  await page.click('#levels button[value="true"]');
+  await page.click('#levels button[value="extreme"]');
   await page.click('#mult-presets button[value="1.5"]');
   await page.click('#watch-ai');
   await page.waitForFunction("__viewer.state.mode === 'ai' && __viewer.state.started");
@@ -811,7 +811,7 @@ async function watchAi() {
   const hardClears = await aiClears();
   check('AI가 익스트림도 클리어한다', hardClears >= 8, `10판 중 ${hardClears}판`);
   await page.click('#open-settings');
-  await page.click('#levels button[value="false"]');
+  await page.click('#levels button[value="hard"]');
   await page.click('#start');
   await key.press('p');
   const info = () => page.evaluate(() => [JSON.parse(__viewer.sim.class_json()).id, __viewer.sim.damage_mult()]);
@@ -1658,12 +1658,49 @@ async function extremeMode() {
   const pressed = () => page.innerText('#levels button[aria-pressed="true"]');
   const poison = () => page.evaluate(() => JSON.parse(__viewer.sim.boss_json()).mist.damage_per_second);
   const [level, normal] = [await pressed(), await poison()];
-  await page.click('#levels button[value="true"]');
+  await page.click('#levels button[value="extreme"]');
   check('익스트림을 고르면 독 피해가 3배다', level === '하드' && await pressed() === '익스트림' && Math.abs(await poison() / normal - 3) < 1e-6);
   check('보스 이름 앞에 난이도를 적는다', (await page.textContent('.boss-title')).trim().startsWith('익스트림'));
   await shot('extreme');
-  await page.click('#levels button[value="false"]');
+  await page.click('#levels button[value="hard"]');
   check('하드로 되돌리면 원래 피해다', await pressed() === '하드' && await poison() === normal);
+
+  await page.click('#jobs button[value="basic"]');
+  await page.click('#levels button[value="easy"]');
+  const easy = await page.evaluate(() => {
+    const { sim } = __viewer;
+    const [boss, skills] = [JSON.parse(sim.boss_json()), JSON.parse(sim.class_json()).skills];
+    return { mist: boss.mist, touch: boss.minions[0].downed_touch_damage, guard: sim.full_cooldowns()[skills.findIndex((s) => s.id === 'guard')] };
+  });
+  check('이지는 안개와 쓰러진 잔영의 피해가 없고 무적이 10초다', await pressed() === '이지' && !easy.mist && easy.touch === 0 && easy.guard === 600, easy);
+  check('이지도 보스 이름 앞에 적는다', (await page.textContent('.boss-title')).trim().startsWith('이지'));
+  await page.click('#mult-presets button[value="1.1"]');
+  await page.click('#watch-ai');
+  await wait(100);
+  check('이지 1.1배는 AI가 자주 진다고 알리지 않는다', !(await page.textContent('#notice')).includes('자주 집니다'));
+  await page.click('#open-settings');
+  await page.click('#mult-presets button[value="1.5"]');
+  await page.click('#mode-manual');
+  check('이지에서는 예상 승률을 적지 않는다', await page.isHidden('#win'));
+  await shot('easy');
+  await loading('basic');
+  check('고른 난이도는 새로 열어도 남는다', await pressed() === '이지');
+  // 이지로 연 화면에서 하드로 바꿔도 안개를 그릴 수 있어야 한다
+  await page.click('#levels button[value="hard"]');
+  await page.click('#start');
+  await key.press('p');
+  await fresh();
+  const misty = await page.evaluate(() => {
+    for (let i = 0; i < 700; i += 10) {
+      __viewer.step(10);
+      if (__viewer.state.snap.mists.some(Boolean)) return true;
+    }
+    return false;
+  });
+  await wait(100);
+  check('이지에서 하드로 바꾸면 안개가 나온다', misty && errors.length === 0, errors);
+  await page.click('#open-settings');
+  await page.click('#jobs button[value="adele"]');
   await page.click('#start');
   await key.press('p');
 }

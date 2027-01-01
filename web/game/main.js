@@ -19,12 +19,16 @@ const MULT_PRESETS = [1, 1.1, 1.2, 1.5, 2, 3];
 /** 처음 온 사람의 데미지 배율 */
 const DEFAULT_MULT = 1.5;
 /** AI가 잘 싸우는 가장 낮은 데미지 배율. 이보다 낮아도 그대로 싸우고, 자주 진다고 알려 주기만 한다. */
-const AI_MIN_MULT = 1.2;
-const EXTREME_KEY = 'extreme';
-const LEVELS = [[false, t('하드')], [true, t('익스트림')]];
+const AI_MIN_MULT = { easy: 1.1, hard: 1.2, extreme: 1.2 };
+const LEVEL_KEY = 'level';
+/** 난이도가 둘일 때 쓰던 저장값 */
+const OLD_EXTREME_KEY = 'extreme';
+const LEVELS = [['easy', t('이지')], ['hard', t('하드')], ['extreme', t('익스트림')]];
+const LEVEL_NAMES = Object.fromEntries(LEVELS);
 const LEVEL_HELP = {
-  false: t('붉은 실이 정해진 순서로 내려옵니다.'),
-  true: t('붉은 실이 무작위로 내려옵니다. 독 안개의 피해가 3배, 쓰러진 잔영의 피해가 2배, 나머지 공격의 피해가 1.5배입니다.'),
+  easy: t('독 안개가 없고, 쓰러진 잔영에 닿아도 아프지 않습니다. 무적기를 10초마다 쓸 수 있습니다.'),
+  hard: t('붉은 실이 정해진 순서로 내려옵니다.'),
+  extreme: t('붉은 실이 무작위로 내려옵니다. 독 안개의 피해가 3배, 쓰러진 잔영의 피해가 2배, 나머지 공격의 피해가 1.5배입니다.'),
 };
 const CLASS_KEY = 'class';
 const CUT_KEY = 'cooldown-cut';
@@ -141,7 +145,7 @@ function start(Sim, Renderer) {
   let accumulator = 0;
   let chosenMult = DEFAULT_MULT;
   let chosenCut = DEFAULT_CUT;
-  let extreme = false;
+  let level = 'hard';
   const presets = (list, onPick) => list.map(([value, text]) => {
     const button = document.createElement('button');
     button.value = value;
@@ -150,7 +154,7 @@ function start(Sim, Renderer) {
     return button;
   });
   const multButtons = presets(MULT_PRESETS.map((m) => [m, t('{0}배', m)]), setMult);
-  const levelButtons = presets(LEVELS, setExtreme);
+  const levelButtons = presets(LEVELS, setLevel);
   const cutButtons = presets(
     CUT_PRESETS.map(([percent, sec]) => [[percent, sec], percent ? t('-{0}%, -{1}초', percent, sec) : t('없음')]),
     (cut) => setCut(...cut),
@@ -178,13 +182,15 @@ function start(Sim, Renderer) {
   /** 마지막으로 그린 뒤 생긴 이벤트 */
   let events = [];
 
-  /** 진행 중인 전투의 직업에 맞춰 화면과 키를 바꾼다. */
+  /** 진행 중인 전투의 직업과 난이도에 맞춰 화면과 키를 바꾼다. */
   function syncView() {
     const classDef = JSON.parse(sim.class_json());
+    const bossDef = JSON.parse(sim.boss_json());
+    if (view) view.renderer.boss = bossDef;
     if (view?.id === classDef.id) return;
     const data = {
       classDef,
-      bossDef: JSON.parse(sim.boss_json()),
+      bossDef,
       sources: JSON.parse(sim.sources_json()),
       actions: JSON.parse(sim.actions_json()),
     };
@@ -309,7 +315,7 @@ function start(Sim, Renderer) {
     if (isOver()) {
       syncInput();
       const playedBy = [...state.usedModes].map((m) => MODE_NAMES[m]).join(' + ');
-      view.hud.showResult(state.snap, `${extreme ? t('익스트림, ') : ''}${tn(view.data.classDef.name)}${COMMA}${playedBy}`, sim.damage_mult());
+      view.hud.showResult(state.snap, `${level === 'hard' ? '' : LEVEL_NAMES[level] + COMMA}${tn(view.data.classDef.name)}${COMMA}${playedBy}`, sim.damage_mult());
     }
   }
 
@@ -428,10 +434,11 @@ function start(Sim, Renderer) {
   /** 지금 전투를 그대로 AI에게 넘긴다. */
   function takeOver() {
     setMode('ai');
-    notice(chosenMult < AI_MIN_MULT ? t('AI가 이 상황에서 이어서 싸웁니다. {0}', hardForAi()) : t('AI가 이 상황에서 이어서 싸웁니다'));
+    notice(hardForAi() ? t('AI가 이 상황에서 이어서 싸웁니다. {0}', hardForAi()) : t('AI가 이 상황에서 이어서 싸웁니다'));
   }
 
-  const hardForAi = () => t('데미지 {0}배에서는 AI가 자주 집니다', chosenMult);
+  /** AI가 자주 지는 배율이면 그 안내, 아니면 빈 글 */
+  const hardForAi = () => (chosenMult < AI_MIN_MULT[level] ? t('데미지 {0}배에서는 AI가 자주 집니다', chosenMult) : '');
 
   function notice(text, ms = NOTICE_MS) {
     clearTimeout(noticeTimer);
@@ -528,7 +535,7 @@ function start(Sim, Renderer) {
       if (ready) reset((state.seed + 1) >>> 0);
       setPaused(false);
       begin();
-      if (chosenMult < AI_MIN_MULT) notice(hardForAi());
+      if (hardForAi()) notice(hardForAi());
     }
   }
 
@@ -543,8 +550,8 @@ function start(Sim, Renderer) {
     syncInput();
     view.hud.reset(state.snap, sim.full_cooldowns());
     win.sync(!isOver());
-    $('level').textContent = LEVELS.find(([value]) => value === extreme)[1];
-    $('level').classList.toggle('extreme', extreme);
+    $('level').textContent = LEVEL_NAMES[level];
+    $('level').className = level;
     $('battle-mult').textContent = t('{0}배', Number(sim.damage_mult().toFixed(2)));
   }
 
@@ -552,8 +559,8 @@ function start(Sim, Renderer) {
   function settingChanged() {
     for (const b of classButtons) b.setAttribute('aria-pressed', b.value === classId);
     for (const b of multButtons) b.setAttribute('aria-pressed', Number(b.value) === chosenMult);
-    for (const b of levelButtons) b.setAttribute('aria-pressed', b.value === String(extreme));
-    $('level-help').textContent = LEVEL_HELP[extreme];
+    for (const b of levelButtons) b.setAttribute('aria-pressed', b.value === level);
+    $('level-help').textContent = LEVEL_HELP[level];
     for (const b of cutButtons) b.setAttribute('aria-pressed', b.value === String(chosenCut));
     // 잘못된 입력은 되돌린다
     $('mult').value = chosenMult;
@@ -592,10 +599,10 @@ function start(Sim, Renderer) {
     settingChanged();
   }
 
-  function setExtreme(on) {
-    if (on === extreme || !sim.set_extreme(on)) return;
-    extreme = on;
-    save(EXTREME_KEY, on);
+  function setLevel(id) {
+    if (id === level || !sim.set_level(id)) return;
+    level = id;
+    save(LEVEL_KEY, id);
     settingChanged();
   }
 
@@ -755,7 +762,7 @@ function start(Sim, Renderer) {
 
   let savedCut = null;
   try { savedCut = JSON.parse(saved(CUT_KEY)); } catch { /* 값이 깨짐 */ }
-  setExtreme(saved(EXTREME_KEY) === 'true');
+  setLevel(saved(LEVEL_KEY) ?? (saved(OLD_EXTREME_KEY) === 'true' ? 'extreme' : 'hard'));
   setCut(...(Array.isArray(savedCut) ? savedCut : DEFAULT_CUT));
   setMult(Number(saved(MULT_KEY) ?? DEFAULT_MULT));
 

@@ -903,15 +903,50 @@ pub struct EnvDef {
     pub downed_damage: Option<f32>,
     /// 보스와 소환수의 공격, 투사체, 영혼 조각의 피해에 곱하는 값
     pub hit_damage: f32,
+    /// 독 안개가 생기지 않는다.
+    pub no_mist: bool,
+    /// 무적기의 쿨타임(프레임). 쿨타임 감소와 상관없이 이 값이고, 비우면 직업 JSON의 값이다.
+    /// 누르는 동안 이어지는 무적기(다이크)는 일찍 떼면 쿨타임이 줄어 계속 쓸 수 있게 되므로 바꾸지 않는다.
+    pub guard_cooldown: Option<u32>,
+}
+
+/// 난이도
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Level {
+    /// 하드에서 독 안개와 쓰러진 잔영의 피해를 없애고, 무적기를 10초마다 쓸 수 있게 한다.
+    Easy,
+    /// 보스 JSON의 수치 그대로
+    #[default]
+    Hard,
+    /// 실을 무작위로 내리고, 독 안개의 피해를 3배, 쓰러진 잔영의 피해를 2배, 나머지 공격의 피해를 1.5배로 키운다.
+    Extreme,
+}
+
+impl Level {
+    pub fn from_id(id: &str) -> Option<Self> {
+        match id {
+            "easy" => Some(Self::Easy),
+            "hard" => Some(Self::Hard),
+            "extreme" => Some(Self::Extreme),
+            _ => None,
+        }
+    }
 }
 
 impl EnvDef {
-    /// 익스트림 모드: 실을 무작위로 내리고, 독 안개의 피해를 3배, 쓰러진 잔영의 피해를 2배, 나머지 공격의 피해를 1.5배로 키운다.
-    pub fn set_extreme(&mut self, on: bool) {
-        self.random_threads = if on { 1.0 } else { 0.0 };
-        self.mist_damage = on.then_some(0.3);
-        self.downed_damage = on.then_some(0.2);
-        self.hit_damage = if on { 1.5 } else { 1.0 };
+    /// 난이도에 걸린 값을 모두 다시 정한다.
+    pub fn set_level(&mut self, level: Level) {
+        let (easy, extreme) = (level == Level::Easy, level == Level::Extreme);
+        self.random_threads = if extreme { 1.0 } else { 0.0 };
+        self.mist_damage = extreme.then_some(0.3);
+        self.downed_damage = match level {
+            Level::Easy => Some(0.0),
+            Level::Hard => None,
+            Level::Extreme => Some(0.2),
+        };
+        self.hit_damage = if extreme { 1.5 } else { 1.0 };
+        self.no_mist = easy;
+        self.guard_cooldown = easy.then_some(10 * TICK_HZ);
     }
 }
 
@@ -926,6 +961,8 @@ impl Default for EnvDef {
             mist_damage: None,
             downed_damage: None,
             hit_damage: 1.0,
+            no_mist: false,
+            guard_cooldown: None,
         }
     }
 }

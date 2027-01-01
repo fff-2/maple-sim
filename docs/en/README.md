@@ -2,7 +2,7 @@
 
 [한국어](../README.md) · English · [日本語](../ja/README.md)
 
-- [Verus Hilla](bosses/verus_hilla.md): skulls and the altar, pattern numbers and how to dodge, Extreme
+- [Verus Hilla](bosses/verus_hilla.md): skulls and the altar, pattern numbers and how to dodge, Easy and Extreme
 - [Basic Character](jobs/basic.md): skills and controls
 - [Adele](jobs/adele.md): skills, sequence, how to play her (you can't pick her on the web yet)
 

@@ -39,15 +39,15 @@ The [boss guide](https://fff-2.github.io/maple-sim/patterns.html?lang=en) has an
 
 ## AI win rate
 
-| Damage multiplier | Hard | Extreme |
-| --- | --- | --- |
-| 1.5x | 100% | 99.8% |
-| 1.2x | 99.9% | 98.9% |
-| 1.1x | 18.6% | 4.1% |
+| Damage multiplier | Easy | Hard | Extreme |
+| --- | --- | --- | --- |
+| 1.5x | 100% | 100% | 99.8% |
+| 1.2x | 100% | 99.9% | 98.9% |
+| 1.1x | 99.8% | 18.6% | 4.1% |
 
 Each number is from 1,024 fights that weren't used in training (512 for 1.1x).
 
-A higher damage multiplier makes the fight easier. If you never stop attacking, the kill takes 390 seconds at 1.5x and 585 seconds at 1x. On Extreme, the threads drop at random, and the poison and attacks hurt more. The AI plays at whatever multiplier you pick. At 1.1x it often runs out of time and loses, and at 1x it has never won. Around 1.1x, the win chance on screen reads lower than the real one.
+A higher damage multiplier makes the fight easier. If you never stop attacking, the kill takes 390 seconds at 1.5x and 585 seconds at 1x. Easy has no poison mist, and you can use Invincibility every 10 seconds. On Extreme, the threads drop at random, and the poison and attacks hurt more. The AI plays at whatever multiplier you pick. On Hard and Extreme it often runs out of time and loses at 1.1x, and at 1x it has never won, even on Easy. Around 1.1x, the win chance on screen reads lower than the real one. It isn't shown on Easy.
 
 The AI does get a bit more information than you do. For each action, the simulator tells it when that action would get it hit. The training code and experiment notes are in [maple-rl](https://github.com/fff-2/maple-rl/blob/main/README.en.md).
 

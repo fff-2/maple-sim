@@ -2,7 +2,7 @@
 
 한국어 · [English](en/README.md) · [日本語](ja/README.md)
 
-- [진 힐라](bosses/verus_hilla.md): 해골과 제단, 패턴 수치와 피하는 법, 익스트림
+- [진 힐라](bosses/verus_hilla.md): 해골과 제단, 패턴 수치와 피하는 법, 이지와 익스트림
 - [기본 캐릭터](jobs/basic.md): 스킬과 조작
 - [아델](jobs/adele.md): 스킬, 시퀀스, 운용 (아직 웹에서는 고를 수 없습니다)
 

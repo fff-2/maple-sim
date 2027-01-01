@@ -248,7 +248,7 @@ fn extreme_mode_makes_everything_hurt_more_and_threads_random() {
     let normal = mist(&sim);
     let normal_hits = all_hits(&sim);
     assert!(normal_hits.iter().filter(|d| **d > 0.0).count() >= 14);
-    assert!(sim.set_extreme(true));
+    assert!(sim.set_level("extreme"));
     assert_eq!(mist(&sim), normal);
     assert!(sim.set_class("basic") && sim.set_damage_mult(1.5));
     sim.reset(1);
@@ -267,11 +267,56 @@ fn extreme_mode_makes_everything_hurt_more_and_threads_random() {
     }
     assert!(different);
 
-    sim.set_extreme(false);
+    sim.set_level("hard");
     sim.set_damage_mult(1.0);
     sim.reset(5);
     let same = Sim::new(5, "basic").unwrap();
     assert_eq!(sim.snapshot(), same.snapshot());
     assert_eq!(mist(&sim), normal);
     assert_eq!(all_hits(&sim), normal_hits);
+}
+
+/// 이지는 독 안개와 쓰러진 잔영의 피해가 없고 무적기 쿨타임이 10초다. 나머지 보스 수치는 하드와 같다.
+#[test]
+fn easy_mode_removes_poison_and_shortens_the_guard() {
+    let guard = |s: &Sim, id: &str| {
+        let class = parse(s.class_json());
+        let skills = class["skills"].as_array().unwrap();
+        skills.iter().find(|s| s["id"] == id).unwrap().clone()
+    };
+    let mut sim = new_sim(1);
+    let hard = parse(sim.boss_json());
+    assert!(!sim.set_level("normal"));
+    assert!(sim.set_level("easy"));
+    // 쿨타임 감소를 바꿔도 10초다. 다이크는 그대로 둔다.
+    assert!(sim.set_class("adele"));
+    sim.reset(1);
+    assert!(guard(&sim, "dike")["cooldown"].as_u64().unwrap() > 3000);
+    assert!(sim.set_class("basic") && sim.set_cooldown_cut(6.0, 5.0));
+    sim.reset(1);
+    assert_eq!(guard(&sim, "guard")["cooldown"], 600);
+    let mut easy = parse(sim.boss_json());
+    assert!(easy["mist"].is_null());
+    let echo = |boss: &Value| boss["minions"][0]["downed_touch_damage"].as_f64().unwrap();
+    assert!(echo(&hard) > 0.0 && echo(&easy) == 0.0);
+    easy["mist"] = hard["mist"].clone();
+    easy["minions"][0]["downed_touch_damage"] = hard["minions"][0]["downed_touch_damage"].clone();
+    assert_eq!(easy, hard);
+    for _ in 0..3000 {
+        sim.tick_policy();
+    }
+    assert!(parse(sim.snapshot())["mists"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(Value::is_null));
+
+    assert!(sim.set_level("hard"));
+    sim.reset(5);
+    let mut same = new_sim(5);
+    assert!(same.set_class("basic") && same.set_cooldown_cut(6.0, 5.0));
+    same.reset(5);
+    assert_eq!(sim.snapshot(), same.snapshot());
+    assert_eq!(parse(sim.boss_json()), hard);
+    assert_eq!(guard(&sim, "guard")["cooldown"], 3600);
 }

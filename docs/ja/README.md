@@ -2,7 +2,7 @@
 
 [한국어](../README.md) · [English](../en/README.md) · 日本語
 
-- [真・ヒルラ](bosses/verus_hilla.md): ドクロと祭壇、パターンの数値と避け方、エクストリーム
+- [真・ヒルラ](bosses/verus_hilla.md): ドクロと祭壇、パターンの数値と避け方、イージーとエクストリーム
 - [基本キャラクター](jobs/basic.md): スキルと操作
 - [アデル](jobs/adele.md): スキル、シーケンス、立ち回り (Webではまだ選べません)
 

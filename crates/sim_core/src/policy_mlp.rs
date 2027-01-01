@@ -329,24 +329,24 @@ mod tests {
 
     #[test]
     fn win_chance_follows_the_conditions() {
-        use crate::{config::Config, types::EnvDef};
+        use crate::{config::Config, types::EnvDef, types::Level};
         let n = OBS_DIM + WIN_EXTRA;
         // 익스트림과 배율만 보는 한 층짜리 신경망
         let mut values = vec![0u16; n + 1];
         (values[n - 3], values[n - 2]) = (0xc000, 0x3c00); // -2, 1
         let mut model = WinModel::from_bytes(&file_of(WIN_MAGIC, &[n, 1], 2, &values)).unwrap();
-        let mut chance = |mult: f64, extreme: bool| {
+        let mut chance = |mult: f64, level: Level| {
             let mut def = EnvDef {
                 damage_mult: mult,
                 ..EnvDef::default()
             };
-            def.set_extreme(extreme);
+            def.set_level(level);
             let cfg = Config::builtin("basic", None, def).unwrap();
             model.chance(&SimEnv::new(std::sync::Arc::new(cfg), 0))
         };
-        assert!((chance(1.0, false) - 0.5).abs() < 1e-6);
-        assert!((chance(3.0, false) - 0.75).abs() < 1e-5);
-        assert!((chance(1.0, true) - 1.0 / (1.0 + 2f32.exp())).abs() < 1e-5);
+        assert!((chance(1.0, Level::Hard) - 0.5).abs() < 1e-6);
+        assert!((chance(3.0, Level::Hard) - 0.75).abs() < 1e-5);
+        assert!((chance(1.0, Level::Extreme) - 1.0 / (1.0 + 2f32.exp())).abs() < 1e-5);
         // 정책 파일과 승률 파일은 서로 바꿔 읽지 못한다
         assert!(WinModel::from_bytes(&file(&[4, 3, NUM_ACTIONS], 1, &[0])).is_err());
         assert!(MlpPolicy::from_bytes(&file_of(WIN_MAGIC, &[n, 1], 1, &[0])).is_err());

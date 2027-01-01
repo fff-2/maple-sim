@@ -1,5 +1,5 @@
-//! 뽑아낸 정책 파일의 클리어율. 사용법: policy_eval <파일> [전투 수] [첫 시드] [배율] [extreme]
-use sim_core::{policy_mlp::MlpPolicy, Config, EnvDef, Outcome, SimEnv};
+//! 뽑아낸 정책 파일의 클리어율. 사용법: policy_eval <파일> [전투 수] [첫 시드] [배율] [easy|hard|extreme]
+use sim_core::{policy_mlp::MlpPolicy, Config, EnvDef, Level, Outcome, SimEnv};
 use std::{sync::Arc, thread};
 
 fn main() {
@@ -12,7 +12,8 @@ fn main() {
         damage_mult: num(3, info.damage_mult),
         ..EnvDef::default()
     };
-    env.set_extreme(args.get(4).is_some_and(|a| a == "extreme"));
+    let level = args.get(4).map_or(Some(Level::Hard), |a| Level::from_id(a));
+    env.set_level(level.expect("난이도"));
     let cfg = Arc::new(Config::builtin(&info.class, None, env).unwrap());
     let threads = 4;
     let clears: u32 = thread::scope(|s| {
