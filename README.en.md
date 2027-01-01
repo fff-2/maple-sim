@@ -8,9 +8,9 @@ A 2D simulator of MapleStory boss fights. Right now you can fight Verus Hilla. P
 
 [![The AI fighting Verus Hilla](docs/images/battle.webp)](https://fff-2.github.io/maple-sim/?lang=en)
 
-It runs in your browser with nothing to install. It works on phones too. Turn yours sideways for a bigger view. You can move and resize the buttons under **Buttons** in the settings. The Basic Character is the only class you can pick for now. Adele is still in the works.
+It runs in your browser with nothing to install. It's available in Korean, English and Japanese. It works on phones too, and starts in landscape. Press **Rotate** if you'd rather play in portrait. You can move and resize the buttons under **Buttons** in the settings. The Basic Character is the only class you can pick for now. Adele is still in the works.
 
-To see the AI fight, press `Watch the AI` on the first screen. If you're playing, press `0` and the AI takes over on the spot. Press it again to take control back.
+To see the AI fight, press `Watch the AI` on the first screen. If you're playing, press `0` and the AI takes over on the spot. Press it again to take control back. The win chance above the boss's HP bar is the chance of winning if the AI takes over from that moment.
 
 ## Controls
 
@@ -43,10 +43,11 @@ The [boss guide](https://fff-2.github.io/maple-sim/patterns.html?lang=en) has an
 | --- | --- | --- |
 | 1.5x | 100% | 99.8% |
 | 1.2x | 99.9% | 98.9% |
+| 1.1x | 18.6% | 4.1% |
 
-Each number is from 1,024 fights that weren't used in training.
+Each number is from 1,024 fights that weren't used in training (512 for 1.1x).
 
-A higher damage multiplier makes the fight easier. If you never stop attacking, the kill takes 390 seconds at 1.5x and 585 seconds at 1x. On Extreme, the threads drop at random, and the poison and attacks hurt more. The AI plays at whatever multiplier you pick. Below 1.2x it loses a lot, and at 1x it almost never wins.
+A higher damage multiplier makes the fight easier. If you never stop attacking, the kill takes 390 seconds at 1.5x and 585 seconds at 1x. On Extreme, the threads drop at random, and the poison and attacks hurt more. The AI plays at whatever multiplier you pick. At 1.1x it often runs out of time and loses, and at 1x it has never won. Around 1.1x, the win chance on screen reads lower than the real one.
 
 The AI does get a bit more information than you do. For each action, the simulator tells it when that action would get it hit. The training code and experiment notes are in [maple-rl](https://github.com/fff-2/maple-rl/blob/main/README.en.md).
 

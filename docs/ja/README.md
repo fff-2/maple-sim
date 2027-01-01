@@ -17,4 +17,4 @@
 
 ## 数値を直すとき
 
-ドキュメントの表は`data/*.json`から自動で作られます。JSONを直したら`python3 scripts/build_docs.py`を実行してください。表以外の説明は、ファイルを直接編集してください。
+ドキュメントの表は`data/*.json`から自動で作られます。JSONを直したら`python3 scripts/build_docs.py`を実行してください。韓国語、英語、日本語の表がまとめて更新されます。表に入る言葉の訳は`scripts/docs_words.py`と`web/i18n/names-*.js`にあります。表以外の説明は、言語ごとに直接編集してください。

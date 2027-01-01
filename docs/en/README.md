@@ -17,4 +17,4 @@ For animated demos, see the [boss guide](https://fff-2.github.io/maple-sim/patte
 
 ## Changing the numbers
 
-The tables in these docs are generated from `data/*.json`. If you edit the JSON, run `python3 scripts/build_docs.py`. Edit the text outside the tables by hand.
+The tables in these docs are generated from `data/*.json`. If you edit the JSON, run `python3 scripts/build_docs.py`. It updates the tables in Korean, English and Japanese. The translated words in the tables come from `scripts/docs_words.py` and `web/i18n/names-*.js`. Edit the text outside the tables by hand, in each language.

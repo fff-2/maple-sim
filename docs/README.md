@@ -17,4 +17,4 @@
 
 ## 수치를 고칠 때
 
-문서의 표는 `data/*.json`에서 자동으로 만들어집니다. JSON을 고쳤으면 `python3 scripts/build_docs.py`를 실행해 주세요. 표 밖의 설명은 직접 고치면 됩니다.
+문서의 표는 `data/*.json`에서 자동으로 만들어집니다. JSON을 고쳤으면 `python3 scripts/build_docs.py`를 실행해 주세요. 한국어, 영어, 일본어 문서의 표가 함께 바뀝니다. 표에 들어가는 말의 번역은 `scripts/docs_words.py`와 `web/i18n/names-*.js`에 있습니다. 표 밖의 설명은 언어마다 직접 고치면 됩니다.
