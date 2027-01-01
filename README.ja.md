@@ -4,7 +4,7 @@
 
 メイプルストーリーのボス戦を2Dで作ったシミュレーターです。今は真・ヒルラと戦えます。自分で戦ってもいいし、強化学習で育てたAIの戦いを眺めることもできます。
 
-**[プレイする](https://fff-2.github.io/maple-sim/?lang=ja)** · [ボス図鑑](https://fff-2.github.io/maple-sim/patterns.html?lang=ja) · [職業図鑑](https://fff-2.github.io/maple-sim/jobs.html?lang=ja)
+**[プレイする](https://fff-2.github.io/maple-sim/?lang=ja)** · [ボス図鑑](https://fff-2.github.io/maple-sim/patterns.html?lang=ja) · [職業図鑑](https://fff-2.github.io/maple-sim/jobs.html?lang=ja) · [AIの紹介](https://fff-2.github.io/maple-sim/ai.html?lang=ja)
 
 [![真・ヒルラと戦うAIの画面](docs/images/battle.webp)](https://fff-2.github.io/maple-sim/?lang=ja)
 

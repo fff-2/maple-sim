@@ -1864,6 +1864,43 @@ async function jobGuide() {
   check('도감 사이를 오간다', page.url().includes('patterns.html') && await page.isVisible('#overview'), page.url());
 }
 
+/** AI 소개: 세 언어와 화면 크기마다 넘치지 않고, 다른 도감과 GitHub로 이어진다. */
+async function aiPage() {
+  await page.goto(new URL('jobs.html', url).href);
+  await page.click('.books a[href="ai.html"]');
+  await page.waitForSelector('.langs button');
+  check('AI 소개: 도감에서 연다', page.url().includes('ai.html') && await page.evaluate(() => document.getElementById('picture').decode().then(() => true)));
+  for (const [lang, readme] of [['ko', 'README.md'], ['en', 'README.en.md'], ['ja', 'README.ja.md']]) {
+    await page.goto(new URL(`ai.html?lang=${lang}`, url).href);
+    await page.waitForSelector('.langs button');
+    check(`AI 소개(${lang}): GitHub 주소`, (await page.getAttribute('.go a', 'href')).endsWith(`/maple-rl/blob/main/${readme}`));
+    for (const file of ['ai.html', 'patterns.html', 'jobs.html']) {
+      await page.goto(new URL(file, url).href);
+      await page.waitForSelector('.langs button');
+      for (const [width, height] of [[320, 568], [360, 740], [390, 844], [740, 360], [844, 390], [1280, 720], [2560, 1440]]) {
+        await page.setViewportSize({ width, height });
+        await wait(40);
+        const seen = await page.evaluate(() => {
+          const rect = (el) => el.getBoundingClientRect();
+          const parts = [...document.querySelectorAll('.books a, header > .button')].map(rect);
+          const strip = document.querySelector('.page > nav');
+          const head = rect(document.querySelector('header'));
+          return {
+            wide: document.documentElement.scrollWidth - innerWidth,
+            apart: parts.every((a, i) => a.left >= 0 && a.right <= innerWidth && parts.slice(i + 1).every((b) => a.right <= b.left + 1 || a.bottom <= b.top + 1)),
+            clear: !strip || getComputedStyle(document.querySelector('header')).position !== 'fixed' || (parts.every((a) => a.left >= head.left) && rect(strip).right <= head.left + 17),
+          };
+        });
+        const good = seen.wide <= 0 && seen.apart && seen.clear;
+        if (!good || height === 720) check(`도감(${lang}) ${file}: 머리글과 글이 넘치지 않는다 ${width}x${height}`, good, seen);
+        if (file === 'ai.html') await shot(`ai_${lang}_${width}`);
+      }
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(new URL('ai.html?lang=ko', url).href);
+}
+
 /** 처음에는 브라우저의 언어로 열리고, 고른 언어는 다른 페이지에서도 이어진다. */
 async function languages() {
   const context = await browser.newContext({ locale: 'fr-FR', viewport: { width: 1280, height: 720 } });
@@ -1905,7 +1942,7 @@ async function languages() {
 }
 
 try {
-  const parts = [readyKeys, realTime, movementKeys, skillKeys, skillTips, attackHeld, hudStates, bigScreen, settings, altarKey, modesAndButtons, situations, drawTime, extremeMode, damageMult, result, winChance, closedJob, basicClass, handover, mobile, firstLook, placing, watchAi, patternGuide, jobGuide, languages];
+  const parts = [readyKeys, realTime, movementKeys, skillKeys, skillTips, attackHeld, hudStates, bigScreen, settings, altarKey, modesAndButtons, situations, drawTime, extremeMode, damageMult, result, winChance, closedJob, basicClass, handover, mobile, firstLook, placing, watchAi, patternGuide, jobGuide, aiPage, languages];
   await loading();
   if (only && !only.includes('realTime')) {
     // 뒤쪽 점검은 전투가 시작되어 멈춰 있는 상태를 전제로 한다

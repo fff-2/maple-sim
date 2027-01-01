@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <script src="i18n/detect.js"></script>
+  <title data-t>AI 소개</title>
+  <meta name="description" content="진 힐라와 싸우는 AI와 예상 승률을 짧게 소개합니다." data-t-attr="content">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/patterns.css">
+</head>
+<body class="overview">
+  <header>
+    <h1 class="books"><a href="patterns.html" data-t>보스 도감</a><a href="jobs.html" data-t>직업 도감</a><a href="ai.html" aria-current="page">AI</a></h1>
+    <div class="langs" data-langs></div>
+    <a class="button" href="./" data-t>직접 싸우기</a>
+  </header>
+
+  <div class="page solo">
+    <!-- 승률과 연습량은 웹에 올린 모델(ai/basic.bin)의 값이다. 모델을 바꾸면 README와 함께 고친다 -->
+    <article id="overview">
+      <div class="hero">
+        <div class="art"><img id="picture" src="./art/basic.webp" alt="" fetchpriority="high"></div>
+        <div class="hero-text">
+          <h2 data-t>진 힐라와 싸우는 AI</h2>
+          <p class="lead" data-t>진 힐라와 계속 싸우면서 배운 AI입니다. 데미지를 주거나 이기면 점수를 얻고, 해골을 잃거나 지면 점수가 깎입니다.</p>
+          <dl class="stats">
+            <div><dt data-t>직업</dt><dd data-t>기본 캐릭터</dd></div>
+            <div><dt data-t>행동 선택</dt><dd data-t>초당 15번</dd></div>
+            <div><dt data-t>연습량</dt><dd data-t>게임 시간으로 약 4년</dd></div>
+          </dl>
+        </div>
+      </div>
+
+      <section>
+        <h3 data-t>예상 승률</h3>
+        <p data-t>지금부터 AI가 이어서 싸우면 이길 확률입니다. 직접 싸우는 중에도 내 승률이 아니라 AI의 승률이 나옵니다.</p>
+        <figure class="hud">
+          <div class="hud-title"><span class="level" data-t>익스트림</span><b data-t>진 힐라</b><span class="muted" data-t>1.2배</span><span class="win"><span data-t>예상 승률</span> <b>86%</b></span></div>
+          <div class="hud-bar"><i style="width:48.9%"></i></div>
+          <figcaption class="muted" data-t>전투 화면 예시</figcaption>
+        </figure>
+        <p class="muted" data-t>AI가 싸운 전투의 승패를 바탕으로 계산합니다. 데미지 1.1배 근처에서는 실제보다 낮게 나옵니다.</p>
+      </section>
+
+      <section>
+        <h3 data-t>AI의 승률</h3>
+        <table class="rates">
+          <thead><tr><th scope="col" data-t>데미지 배율</th><th scope="col" data-t>하드</th><th scope="col" data-t>익스트림</th></tr></thead>
+          <tbody>
+            <tr><th scope="row" data-t>1.5배</th><td>100%<i style="width:100%"></i></td><td>99.8%<i style="width:99.8%"></i></td></tr>
+            <tr><th scope="row" data-t>1.2배</th><td>99.9%<i style="width:99.9%"></i></td><td>98.9%<i style="width:98.9%"></i></td></tr>
+            <tr><th scope="row" data-t>1.1배</th><td>18.6%<i style="width:18.6%"></i></td><td>4.1%<i style="width:4.1%"></i></td></tr>
+          </tbody>
+        </table>
+        <p class="muted" data-t>배율이 낮을수록 어렵습니다. 1.1배에서는 시간이 모자라 지는 일이 많습니다.</p>
+      </section>
+
+      <section>
+        <h3 data-t>더 궁금하다면</h3>
+        <p data-t>학습 코드와 실험 기록은 GitHub에 있습니다.</p>
+        <p class="go" data-t><a class="button" href="https://github.com/fff-2/maple-rl/blob/main/README.md" target="_blank" rel="noopener">GitHub에서 보기</a></p>
+      </section>
+      <p class="muted" data-t>그림은 생성형 AI로 만들었습니다.</p>
+    </article>
+  </div>
+  <div id="fatal" hidden></div>
+  <script type="module" src="guide/ai.js" onerror="const f = document.getElementById('fatal'); f.textContent = BOOT_TEXT.guide; f.hidden = false"></script>
+</body>
+</html>

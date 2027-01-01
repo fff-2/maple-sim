@@ -32,7 +32,7 @@ for (const file of files.filter((f) => f.endsWith('.js'))) {
   for (const [, text] of code.matchAll(/\b(?:t|tr)\('((?:[^'\\]|\\.)*)'/g)) need(texts, JSON.parse(`"${text.replace(/\\'/g, "'").replace(/"/g, '\\"')}"`), file);
 }
 // HTML의 data-t와 data-t-attr
-for (const file of ['index.html', 'jobs.html', 'patterns.html']) {
+for (const file of ['index.html', 'jobs.html', 'patterns.html', 'ai.html']) {
   const html = readFileSync(new URL(file, web), 'utf8');
   for (const { index, 1: tag, 2: attrs, 3: inner } of html.matchAll(/<(\w+)((?:\s[^<>]*)?\sdata-t(?:\s[^<>]*)?)>(.*?)<\/\1>/g)) {
     // 같은 태그가 안에 있으면(<span><span></span></span>) 닫는 곳까지 이어 읽는다
@@ -105,7 +105,7 @@ function check(name, ok, detail = '') {
 }
 const numbers = (s) => (s.match(/\d+(\.\d+)?/g) ?? []).sort().join();
 const slots = (s) => [...new Set(s.match(/\{\d\}/g) ?? [])].sort().join();
-const tags = (s) => (s.match(/<[^>]*>/g) ?? []).join().replace(/docs\/(en|ja)\//, 'docs/');
+const tags = (s) => (s.match(/<[^>]*>/g) ?? []).join().replace(/docs\/(en|ja)\//, 'docs/').replace(/README\.(en|ja)\.md/, 'README.md');
 const links = (s) => (s.match(/\[\w+\]/g) ?? []).sort().join();
 function compare(lang, text, translated) {
   check(`${lang}: 번역이 있다`, translated, text);

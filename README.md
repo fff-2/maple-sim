@@ -4,7 +4,7 @@
 
 메이플스토리 보스전을 2D로 만든 시뮬레이터입니다. 지금은 진 힐라를 잡을 수 있습니다. 직접 해도 되고, 강화학습으로 키운 AI가 싸우는 걸 구경해도 됩니다.
 
-**[플레이하러 가기](https://fff-2.github.io/maple-sim/)** · [보스 도감](https://fff-2.github.io/maple-sim/patterns.html) · [직업 도감](https://fff-2.github.io/maple-sim/jobs.html)
+**[플레이하러 가기](https://fff-2.github.io/maple-sim/)** · [보스 도감](https://fff-2.github.io/maple-sim/patterns.html) · [직업 도감](https://fff-2.github.io/maple-sim/jobs.html) · [AI 소개](https://fff-2.github.io/maple-sim/ai.html)
 
 [![AI가 진 힐라와 싸우는 화면](docs/images/battle.webp)](https://fff-2.github.io/maple-sim/)
 

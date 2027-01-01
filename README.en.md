@@ -4,7 +4,7 @@
 
 A 2D simulator of MapleStory boss fights. Right now you can fight Verus Hilla. Play it yourself, or watch an AI trained with reinforcement learning fight her.
 
-**[Play it here](https://fff-2.github.io/maple-sim/?lang=en)** · [Boss guide](https://fff-2.github.io/maple-sim/patterns.html?lang=en) · [Class guide](https://fff-2.github.io/maple-sim/jobs.html?lang=en)
+**[Play it here](https://fff-2.github.io/maple-sim/?lang=en)** · [Boss guide](https://fff-2.github.io/maple-sim/patterns.html?lang=en) · [Class guide](https://fff-2.github.io/maple-sim/jobs.html?lang=en) · [About the AI](https://fff-2.github.io/maple-sim/ai.html?lang=en)
 
 [![The AI fighting Verus Hilla](docs/images/battle.webp)](https://fff-2.github.io/maple-sim/?lang=en)
 
