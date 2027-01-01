@@ -2,6 +2,7 @@
 import { PORTRAITS, isClosed } from './classes.js';
 import { Hud, KeyEditor } from './hud.js';
 import { Input, keyLabel } from './input.js';
+import { ENDING, Lesson, STEPS } from './tutorial.js';
 import { COMMA, t, tn } from '../i18n/lang.js';
 import { watchMore } from './more.js';
 import { Placement } from './placement.js';
@@ -24,6 +25,8 @@ const LEVEL_KEY = 'level';
 /** 난이도가 둘일 때 쓰던 저장값 */
 const OLD_EXTREME_KEY = 'extreme';
 const LEVELS = [['easy', t('이지')], ['hard', t('하드')], ['extreme', t('익스트림')]];
+/** 처음 온 사람의 난이도 */
+const DEFAULT_LEVEL = 'easy';
 const LEVEL_NAMES = Object.fromEntries(LEVELS);
 const LEVEL_HELP = {
   easy: t('독 안개가 없고, 쓰러진 잔영에 닿아도 아프지 않습니다. 무적기를 10초마다 쓸 수 있습니다.'),
@@ -37,6 +40,7 @@ const CUT_PRESETS = [[0, 0], [5, 2], [6, 5]];
 const DEFAULT_CUT = [6, 5];
 const FACING_KEY = 'facing';
 const PLACE_TOLD_KEY = 'place-told';
+const TUTORIAL_KEY = 'tutorial-told';
 /** 휴대전화를 눕히고 작은 칸이 없을 때 바닥선 아래에 두는 높이(px). AI에게 맡기는 버튼이나 HP가 놓인다. */
 const UNDER = 52;
 /** 버튼이 가리지 않게 비워 두는 캐릭터의 키(px) */
@@ -146,6 +150,10 @@ function start(Sim, Renderer) {
   let chosenMult = DEFAULT_MULT;
   let chosenCut = DEFAULT_CUT;
   let level = 'hard';
+  /** 하고 있는 튜토리얼 단계. 마지막 화면이면 'end' */
+  let lesson = null;
+  /** 튜토리얼을 열기 전의 직업과 시드, 단계의 바탕이 되는 보스 */
+  let before = null;
   const presets = (list, onPick) => list.map(([value, text]) => {
     const button = document.createElement('button');
     button.value = value;
@@ -246,6 +254,8 @@ function start(Sim, Renderer) {
   function makeRoom() {
     if (!view) return;
     if (state.touch) placement.apply();
+    const bossHud = document.querySelector('.boss-hud');
+    $('lesson').style.setProperty('--under-hud', `${bossHud.offsetTop + bossHud.offsetHeight + 6}px`);
     const { body } = document;
     const box = (query) => {
       const el = document.querySelector(query);
@@ -297,6 +307,7 @@ function start(Sim, Renderer) {
   const isOver = () => state.snap.outcome !== 'running';
 
   function tick() {
+    if (lesson === 'end') return;
     const { player } = state.snap;
     if (state.mode === 'bot') {
       sim.tick_policy();
@@ -308,10 +319,17 @@ function start(Sim, Renderer) {
     }
     if (state.mode !== 'manual') view.hud.history.tick(sim.decided_action(), player);
     state.usedModes.add(state.mode);
-    events.push(...JSON.parse(sim.events()));
+    const happened = JSON.parse(sim.events());
+    events.push(...happened);
     readState();
     view.hud.record(state.snap);
     win.tick(state.snap);
+    if (lesson) {
+      const turn = lesson.tick(state.snap, happened);
+      if (turn === 'next') nextLesson();
+      if (turn === 'again') openLesson(lesson.index, lesson.say);
+      return;
+    }
     if (isOver()) {
       syncInput();
       const playedBy = [...state.usedModes].map((m) => MODE_NAMES[m]).join(' + ');
@@ -325,6 +343,7 @@ function start(Sim, Renderer) {
     events = [];
     view.hud.update(state.snap, state, view.renderer.takenSouls);
     view.hud.updateDebug(state.snap, state);
+    if (lesson) showLesson();
     dirty = false;
   }
 
@@ -340,7 +359,7 @@ function start(Sim, Renderer) {
       // 60Hz 화면의 작은 시간 오차 때문에 0틱과 2틱이 번갈아 나오지 않게 한다
       if (Math.abs(dt - TICK) < 0.0015) dt = TICK;
 
-      if (state.started && !state.paused && !state.settingsOpen && !isOver()) {
+      if (state.started && !state.paused && !state.settingsOpen && !isOver() && lesson !== 'end') {
         accumulator += dt * state.speed;
         let ticks = 0;
         while (accumulator >= TICK - 1e-9 && ticks < MAX_TICKS_PER_DRAW && !isOver()) {
@@ -360,6 +379,7 @@ function start(Sim, Renderer) {
 
   function begin() {
     state.started = true;
+    offerTutorial(false);
     closeSettings();
     tellPlacing();
     // 싸우다가 바로 맡길 수 있게 미리 불러온다. 실패하면 맡길 때 다시 시도한다
@@ -374,8 +394,104 @@ function start(Sim, Renderer) {
     notice(t('버튼의 위치와 크기는 설정에서 바꿀 수 있습니다'), PLACE_TOLD_MS);
   }
 
+  /** 시작보다 튜토리얼을 눈에 띄게 한다. */
+  function offerTutorial(on) {
+    $('tutorial').classList.toggle('primary', on);
+    $('start').classList.toggle('primary', !on);
+  }
+
+  /** 튜토리얼의 `index`번째 단계를 처음부터 연다. `say`는 다시 하는 까닭이다. */
+  function openLesson(index, say) {
+    if (lesson?.index === index) lesson.restart(say);
+    else lesson = new Lesson(index);
+    sim.set_boss(JSON.stringify(lesson.step.scene(before.boss)));
+    reset(before.seed);
+    setPaused(false);
+    document.body.dataset.lesson = lesson.step.id;
+    showLesson();
+  }
+
+  /** 이지의 기본 캐릭터로 튜토리얼을 시작한다. 고른 설정은 저장된 채로 두고 끝나면 되돌린다. */
+  function startTutorial() {
+    save(TUTORIAL_KEY, 'true');
+    offerTutorial(false);
+    $('notice').hidden = true;
+    before = { classId, seed: state.seed };
+    setMode('manual');
+    if (classId !== 'basic') sim.set_class(classId = 'basic');
+    sim.set_level('easy');
+    sim.reset(state.seed);
+    before.boss = JSON.parse(sim.boss_json());
+    document.body.classList.add('lesson');
+    state.started = true;
+    openLesson(0);
+    closeSettings();
+  }
+
+  function nextLesson() {
+    if (lesson.index + 1 < STEPS.length) {
+      openLesson(lesson.index + 1);
+      return;
+    }
+    lesson = 'end';
+    document.body.dataset.lesson = 'end';
+    syncInput();
+    showLesson();
+  }
+
+  /** 튜토리얼을 닫고 고른 설정의 새 전투를 준비한다. */
+  function closeTutorial() {
+    lesson = null;
+    document.body.classList.remove('lesson');
+    delete document.body.dataset.lesson;
+    $('lesson').hidden = true;
+    hint([]);
+    sim.set_boss('');
+    if (classId !== before.classId) sim.set_class(classId = before.classId);
+    sim.set_level(level);
+    state.seed = before.seed;
+    settingChanged();
+  }
+
+  /** 지금 누를 칸에 테두리를 두른다. */
+  function hint(ids) {
+    for (const el of document.querySelectorAll('.slot, .pad')) {
+      el.toggleAttribute('data-hint', el.id === 'pad' ? ids.includes('left') || ids.includes('up') : ids.includes(el.dataset.id));
+    }
+  }
+
+  /** 단계의 글과 누를 키. 키를 바꾸거나 손가락 조작으로 바뀌어도 맞게 적는다. */
+  function showLesson() {
+    const end = lesson === 'end';
+    const box = $('lesson');
+    const keys = end ? [] : lesson.keys;
+    const now = JSON.stringify([end || [lesson.index, lesson.say, lesson.end], keys.map((id) => input.keys[id]), state.touch]);
+    if (!box.hidden && box.dataset.now === now) return;
+    box.dataset.now = now;
+    box.hidden = false;
+    box.classList.toggle('good', lesson.end === 'pass');
+    const [count, text] = box.querySelector('.lesson-head').children;
+    count.textContent = end ? '' : `${lesson.index + 1}/${STEPS.length}`;
+    text.textContent = end ? t('튜토리얼이 끝났습니다.') : lesson.say;
+    box.querySelector('.help').replaceChildren(...(state.touch ? [] : keys).map((id) => {
+      const item = document.createElement('span');
+      const key = document.createElement('kbd');
+      key.textContent = keyLabel(input.keys[id]);
+      item.append(key, id === 'up' ? t('위') : input.layout.bindings.find((b) => b.id === id).label);
+      return item;
+    }));
+    const list = box.querySelector('ul');
+    list.hidden = !end;
+    if (end) list.replaceChildren(...ENDING.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
+    $('lesson-next').textContent = end ? t('시작') : t('다음');
+    $('lesson-next').classList.toggle('primary', end);
+    $('lesson-quit').textContent = end ? t('처음 화면') : t('그만하기');
+    hint(keys);
+  }
+
   function openSettings() {
     if (state.settingsOpen) return;
+    if (lesson) closeTutorial();
     state.settingsOpen = true;
     input.clear();
     showSettings();
@@ -391,7 +507,7 @@ function start(Sim, Renderer) {
     syncInput();
   }
 
-  const canResume = () => state.started && !isOver();
+  const canResume = () => state.started && !isOver() && lesson !== 'end';
 
   /** 멈춰 있을 때 누른 칸은 계속해도 나가지 않는다. 개발자 정보를 켰으면 한 프레임씩 진행하며 쓸 수 있다. */
   const canPress = () => !state.paused || state.debug;
@@ -414,7 +530,7 @@ function start(Sim, Renderer) {
 
   /** 싸우는 중이면 지금 상황 그대로 AI와 조작을 주고받는 버튼을 보여준다. */
   function syncHandover() {
-    $('handover').hidden = !(placement.editing || (canResume() && !state.settingsOpen)) || !aiKnowsClass();
+    $('handover').hidden = lesson !== null || !(placement.editing || (canResume() && !state.settingsOpen)) || !aiKnowsClass();
     if ($('handover').hidden) return;
     $('handover').lastElementChild.textContent = state.mode === 'ai' ? t('내가 이어서 하기') : t('AI에게 이어서 맡기기');
     $('handover').firstElementChild.textContent = keyLabel(input.keys.handover);
@@ -608,6 +724,10 @@ function start(Sim, Renderer) {
 
   /** 진행 중인 전투는 잠깐 안에 한 번 더 눌러야 다시 시작한다. */
   function askRestart() {
+    if (lesson) {
+      if (lesson !== 'end') openLesson(lesson.index);
+      return;
+    }
     if (isOver() || restartTimer !== null) {
       restart();
       return;
@@ -696,6 +816,16 @@ function start(Sim, Renderer) {
   $('resume').addEventListener('click', closeSettings);
   $('start').addEventListener('click', startFight);
   $('result-restart').addEventListener('click', restart);
+  $('tutorial').addEventListener('click', startTutorial);
+  $('lesson-quit').addEventListener('click', openSettings);
+  $('lesson-next').addEventListener('click', () => {
+    if (lesson !== 'end') {
+      nextLesson();
+      return;
+    }
+    closeTutorial();
+    startFight();
+  });
 
   $('fullscreen').addEventListener('click', toggleFullscreen);
   for (const button of document.querySelectorAll('.turn')) button.addEventListener('click', turnScreen);
@@ -760,9 +890,12 @@ function start(Sim, Renderer) {
   new Buttons($('actions-pad'), input, canPress);
   setTouch(state.touch);
 
+  // 처음 온 사람에게는 튜토리얼을 눈에 띄게 한다. 배율은 한 번이라도 열었으면 저장되어 있다
+  const first = saved(MULT_KEY) === null && saved(TUTORIAL_KEY) === null;
+  offerTutorial(first);
   let savedCut = null;
   try { savedCut = JSON.parse(saved(CUT_KEY)); } catch { /* 값이 깨짐 */ }
-  setLevel(saved(LEVEL_KEY) ?? (saved(OLD_EXTREME_KEY) === 'true' ? 'extreme' : 'hard'));
+  setLevel(saved(LEVEL_KEY) ?? (saved(OLD_EXTREME_KEY) === 'true' ? 'extreme' : DEFAULT_LEVEL));
   setCut(...(Array.isArray(savedCut) ? savedCut : DEFAULT_CUT));
   setMult(Number(saved(MULT_KEY) ?? DEFAULT_MULT));
 

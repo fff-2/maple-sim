@@ -5,7 +5,7 @@ use sim_core::{
     policy_mlp::{MlpPolicy, WinModel},
     scripted::full_dps_action,
     skills::{can_cast, cooldown_left},
-    ActionId, Config, CooldownCut, EnvDef, HoldKey, InputFrame, Level, Outcome, SimEnv,
+    ActionId, BossDef, Config, CooldownCut, EnvDef, HoldKey, InputFrame, Level, Outcome, SimEnv,
 };
 use std::sync::Arc;
 use wasm_bindgen::prelude::*;
@@ -28,6 +28,8 @@ pub struct Sim {
     /// `None`이면 직업 JSON의 기본값
     cut: Option<CooldownCut>,
     level: Level,
+    /// 튜토리얼에서 쓰는 보스. `None`이면 진 힐라 그대로다.
+    boss: Option<BossDef>,
     /// 학습된 AI
     ai: Option<MlpPolicy>,
     /// 예상 승률
@@ -86,6 +88,25 @@ impl Sim {
             self.cfg.env.damage_mult,
             self.cut.clone(),
         )
+    }
+
+    /// 보스를 바꾼다. `boss`는 `boss_json`이 돌려준 것을 고친 JSON이고, 빈 글이면 원래 보스로 돌아간다.
+    /// 직업, 난이도, 배율은 그대로다. 다음 `reset`부터 적용된다. 쓸 수 없는 보스면 `false`.
+    pub fn set_boss(&mut self, boss: &str) -> bool {
+        let before = self.boss.take();
+        if !boss.is_empty() {
+            let Ok(def) = serde_json::from_str(boss) else {
+                self.boss = before;
+                return false;
+            };
+            self.boss = Some(def);
+        }
+        let mult = self.cfg.env.damage_mult;
+        let ok = self.rebuild(&self.class.clone(), mult, self.cut.clone());
+        if !ok {
+            self.boss = before;
+        }
+        ok
     }
 
     /// 진행 중인 전투의 스킬별 쿨타임(감소를 적용한 값).
@@ -248,6 +269,7 @@ impl Sim {
             class: class.into(),
             cut: None,
             level: Level::Hard,
+            boss: None,
             ai: None,
             win: None,
         }
@@ -259,7 +281,19 @@ impl Sim {
             ..self.cfg.env.clone()
         };
         env.set_level(self.level);
-        let Ok(cfg) = Config::builtin(class, cut.clone(), env) else {
+        let made = match &self.boss {
+            None => Config::builtin(class, cut.clone(), env),
+            Some(boss) => {
+                let Some(mut def) = Config::classes().into_iter().find(|c| c.id == class) else {
+                    return false;
+                };
+                if cut.is_some() {
+                    def.cooldown_cut = cut.clone();
+                }
+                Config::new(def, boss.clone(), env)
+            }
+        };
+        let Ok(cfg) = made else {
             return false;
         };
         self.cfg = Arc::new(cfg);

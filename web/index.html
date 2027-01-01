@@ -80,6 +80,15 @@
       <div id="paused-badge" hidden><span data-t><span>일시정지</span></span><small class="mouse" data-t>스킬에 마우스를 올리면 설명이 나옵니다</small><small class="finger" data-t>스킬을 누르면 설명이 나옵니다</small></div>
       <div id="restart-badge" role="status" hidden data-t>한 번 더 누르면 다시 시작</div>
       <div id="notice" role="status" hidden></div>
+      <div id="lesson" hidden>
+        <p class="lesson-head"><small></small><b role="status"></b></p>
+        <p class="help"></p>
+        <ul hidden></ul>
+        <div class="lesson-buttons">
+          <button id="lesson-next" data-t>다음</button>
+          <button id="lesson-quit" data-t>그만하기</button>
+        </div>
+      </div>
       <button id="handover" hidden><kbd></kbd><span></span></button>
       <div class="buffs" id="buffs"></div>
       <ol id="history" aria-label="최근 행동" data-t-attr="aria-label"></ol>
@@ -145,6 +154,7 @@
             <a class="button" id="open-jobs" href="jobs.html" data-t>직업 보기</a>
             <button id="watch-ai" data-t>AI 플레이 보기</button>
             <button id="resume" hidden data-t>계속하기</button>
+            <button id="tutorial" data-t>튜토리얼</button>
             <button id="start" class="primary" data-t>시작</button>
           </div>
         </div>

@@ -10,6 +10,8 @@ A 2D simulator of MapleStory boss fights. Right now you can fight Verus Hilla. P
 
 It runs in your browser with nothing to install. It's available in Korean, English and Japanese. It works on phones too, and starts in landscape. Press **Rotate** if you'd rather play in portrait. You can move and resize the buttons under **Buttons** in the settings. The Basic Character is the only class you can pick for now. Adele is still in the works.
 
+If you're new, start with `Tutorial` on the first screen. In seven short steps, you try everything from moving and dodging to clearing an altar. There are three difficulties, Easy, Hard and Extreme, and it's set to Easy at first.
+
 To see the AI fight, press `Watch the AI` on the first screen. If you're playing, press `0` and the AI takes over on the spot. Press it again to take control back. The win chance above the boss's HP bar is the chance of winning if the AI takes over from that moment.
 
 ## Controls

@@ -26,6 +26,15 @@ function check(name, ok, detail = '') {
 }
 
 const browser = await chromium.launch();
+/** 점검은 대부분 하드의 규칙을 본다. 난이도를 고른 적이 없으면 하드로 연다. 처음 온 사람의 화면은 `tutorial`에서 본다. */
+const asHard = () => {
+  try {
+    if (localStorage.getItem('level') === null) localStorage.setItem('level', 'hard');
+  } catch { /* 저장소가 없는 빈 문서 */ }
+};
+const [plainPage, plainContext] = [browser.newPage.bind(browser), browser.newContext.bind(browser)];
+browser.newPage = async (options) => { const p = await plainPage(options); await p.addInitScript(asHard); return p; };
+browser.newContext = async (options) => { const c = await plainContext(options); await c.addInitScript(asHard); return c; };
 const page = await browser.newPage({ locale: 'ko-KR', viewport: { width: 1280, height: 720 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
@@ -1978,8 +1987,130 @@ async function languages() {
   await context.close();
 }
 
+/** 처음 온 사람의 첫 화면과 튜토리얼. 단계를 넘기는 조건은 tests/tutorial.mjs가 본다. */
+async function tutorial() {
+  for (const [name, options] of [
+    ['PC', { viewport: { width: 1280, height: 720 } }],
+    ['큰 화면', { viewport: { width: 2560, height: 1440 } }],
+    ['작은 창', { viewport: { width: 800, height: 600 } }],
+    ['눕힘', { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true }],
+    ['좁게 눕힘', { viewport: { width: 667, height: 375 }, isMobile: true, hasTouch: true }],
+    ['돌림', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }],
+    ['세움', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, facing: 'portrait' }],
+    ['영어 눕힘', { viewport: { width: 667, height: 375 }, isMobile: true, hasTouch: true, locale: 'en-US' }],
+    ['일본어 세움', { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, facing: 'portrait', locale: 'ja-JP' }],
+  ]) {
+    const { facing, ...rest } = options;
+    const context = await plainContext({ locale: 'ko-KR', ...rest });
+    if (facing) await context.addInitScript((way) => localStorage.setItem('facing', way), facing);
+    const p = await context.newPage();
+    p.on('pageerror', (e) => errors.push(`튜토리얼 ${name}: ${e.message}`));
+    await p.goto(`${url}${url.includes('?') ? '&' : '?'}seed=7`);
+    await p.waitForFunction('window.__viewer');
+    const info = () => p.evaluate(() => {
+      const { sim, state } = __viewer;
+      const boss = JSON.parse(sim.boss_json());
+      return { mist: boss.mist, guard: sim.full_cooldowns()[2], x: boss.spawn_x, level: document.querySelector('#levels [aria-pressed="true"]').value, seed: state.seed, lesson: document.body.dataset.lesson };
+    });
+    const before = await info();
+    if (name === 'PC') {
+      check('처음 오면 이지다', before.level === 'easy' && before.mist === null && before.guard === 600, before);
+      check('처음 오면 튜토리얼을 눈에 띄게 한다', await p.evaluate(() => document.getElementById('tutorial').classList.contains('primary')));
+    }
+    await p.evaluate(() => document.getElementById('tutorial').click());
+    const bad = [];
+    for (const step of ['attack', 'jump', 'up_jump', 'behind', 'guard', 'threads', 'altar', 'end']) {
+      await wait(150);
+      if (step === 'altar') {
+        // 제단이 나와 글과 버튼이 가장 많을 때
+        await p.evaluate(() => { for (let i = 0; i < 1500 && !__viewer.state.snap.gimmick.altar; i++) __viewer.step(1); __viewer.step(1); });
+      }
+      const seen = await p.evaluate(() => {
+        const box = document.getElementById('lesson').getBoundingClientRect();
+        const shown = [...document.querySelectorAll('.boss-hud .boss-bar, .skulls, .scythe, .altar, .vitals, .slot, .pad, .commands button, #modes')]
+          .filter((el) => el.checkVisibility({ visibilityProperty: true }) && el.getClientRects().length);
+        const over = shown.filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width && r.left < box.right - 1 && r.right > box.left + 1 && r.top < box.bottom - 1 && r.bottom > box.top + 1;
+        });
+        return {
+          lesson: document.body.dataset.lesson,
+          over: over.map((el) => el.id || el.className),
+          inside: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
+          hint: document.querySelectorAll('[data-hint]').length,
+        };
+      });
+      const wanted = step === 'end' ? seen.hint === 0 : seen.hint > 0;
+      if (seen.lesson !== step || seen.over.length || !seen.inside || !wanted) bad.push([step, seen]);
+      if (shots) await p.screenshot({ path: join(shots, `tutorial_${name}_${step}.png`) });
+      if (step !== 'end') await p.evaluate(() => document.getElementById('lesson-next').click());
+    }
+    check(`튜토리얼(${name}): 단계마다 글이 다른 표시를 가리지 않는다`, bad.length === 0, bad);
+    await p.evaluate(() => document.getElementById('lesson-quit').click());
+    const after = await info();
+    check(`튜토리얼(${name}): 끝내면 원래 설정과 보스로 돌아온다`, JSON.stringify(after) === JSON.stringify(before) && await p.isVisible('#settings'), after);
+    if (name === 'PC') {
+      check('튜토리얼을 한 번 열면 시작 버튼이 눈에 띈다', await p.evaluate(() => document.getElementById('start').classList.contains('primary') && !document.getElementById('tutorial').classList.contains('primary')));
+      // 키를 바꾸면 안내도 바뀌고, 익스트림을 골랐어도 이지의 보스로 연습한다
+      await p.click('#levels button[value="extreme"]');
+      await p.click('#tutorial');
+      await p.evaluate(() => __viewer.input.bind('attack', 'KeyG'));
+      await p.keyboard.down('ArrowRight');
+      await wait(400);
+      await p.keyboard.up('ArrowRight');
+      const [keys, moved, damage] = await p.evaluate(() => [document.querySelector('#lesson .help').textContent, __viewer.state.snap.player.x, JSON.parse(__viewer.sim.boss_json()).patterns[0].damage]);
+      check('튜토리얼: 바꾼 키를 알려 주고 직접 움직인다', keys.includes('G') && moved > 710 && Math.abs(damage - 0.1) < 1e-6, { keys, moved, damage });
+      await p.keyboard.press('Enter');
+      await wait(60);
+      check('튜토리얼: 다시 시작은 그 단계만 다시 한다', await p.evaluate(() => document.body.dataset.lesson === 'attack' && __viewer.state.snap.frame < 20));
+      // 버튼으로 넘기지 않고 직접 해서 끝까지 간다
+      const played = await p.evaluate(() => {
+        const { input, state, step } = __viewer;
+        const now = () => document.body.dataset.lesson;
+        const until = (done, each = () => {}) => { for (let i = 0; i < 2400 && !done(); i++) { each(i); step(1); } };
+        const path = [now()];
+        const leave = (each) => { const from = now(); until(() => now() !== from, each); input.clear(); path.push(now()); };
+        const telegraph = (left) => { const { actor } = state.snap.boss; return actor.phase === 'telegraph' && actor.left <= left; };
+        input.press('right');
+        until(() => state.snap.player.x > 880);
+        input.clear();
+        input.press('attack');
+        leave();
+        leave((i) => { if (i % 12 === 0) input.press('jump'); if (i % 12 === 6) input.release('jump'); });
+        input.press('up');
+        leave((i) => { if (i % 12 === 0) input.press('jump'); if (i % 12 === 6) input.release('jump'); });
+        until(() => state.snap.player.hp < 1);
+        until(() => state.snap.player.hp === 1); // 맞으면 처음부터 다시
+        const retried = document.querySelector('.lesson-head b').textContent;
+        leave(() => { if (telegraph(40)) input.press('dash'); });
+        leave(() => { if (telegraph(20)) input.press('guard'); });
+        document.getElementById('lesson-next').click();
+        path.push(now());
+        leave(() => {
+          const { player, gimmick: { altar } } = state.snap;
+          if (!altar) return;
+          input.clear();
+          if (Math.abs(altar.x - player.x) > 40) input.press(altar.x > player.x ? 'right' : 'left');
+          else input.press('interact');
+        });
+        return { path, retried };
+      });
+      check('튜토리얼: 시킨 대로 하면 저절로 끝까지 넘어간다', played.path.join() === 'attack,jump,up_jump,behind,guard,threads,altar,end' && played.retried.includes('앞에 있으면'), played);
+      await p.keyboard.press('Escape');
+      check('튜토리얼: Esc로 그만두면 고른 난이도가 남는다', (await info()).level === 'extreme' && await p.evaluate(() => JSON.parse(__viewer.sim.boss_json()).mist.damage_per_second > 0.29));
+      await p.click('#tutorial');
+      for (let i = 0; i < 7; i++) await p.click('#lesson-next');
+      await wait(50);
+      await p.click('#lesson-next');
+      await wait(200);
+      check('튜토리얼: 끝나고 시작을 누르면 고른 난이도로 싸운다', await p.evaluate(() => document.getElementById('level').textContent === '익스트림' && __viewer.state.started && __viewer.state.snap.frame > 0 && !document.body.classList.contains('lesson') && document.getElementById('lesson').hidden));
+    }
+    await context.close();
+  }
+}
+
 try {
-  const parts = [readyKeys, realTime, movementKeys, skillKeys, skillTips, attackHeld, hudStates, bigScreen, settings, altarKey, modesAndButtons, situations, drawTime, extremeMode, damageMult, result, winChance, closedJob, basicClass, handover, mobile, firstLook, placing, watchAi, patternGuide, jobGuide, aiPage, languages];
+  const parts = [readyKeys, realTime, movementKeys, skillKeys, skillTips, attackHeld, hudStates, bigScreen, settings, altarKey, modesAndButtons, situations, drawTime, extremeMode, damageMult, result, winChance, closedJob, basicClass, handover, mobile, firstLook, placing, watchAi, patternGuide, jobGuide, aiPage, languages, tutorial];
   await loading();
   if (only && !only.includes('realTime')) {
     // 뒤쪽 점검은 전투가 시작되어 멈춰 있는 상태를 전제로 한다

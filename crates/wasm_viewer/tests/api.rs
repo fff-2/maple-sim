@@ -320,3 +320,26 @@ fn easy_mode_removes_poison_and_shortens_the_guard() {
     assert_eq!(parse(sim.boss_json()), hard);
     assert_eq!(guard(&sim, "guard")["cooldown"], 3600);
 }
+
+/// 튜토리얼의 보스는 난이도와 배율을 바꾸지 않고, 되돌리면 처음과 똑같은 전투가 된다.
+#[test]
+fn a_changed_boss_keeps_the_settings_and_can_be_undone() {
+    for level in ["easy", "hard", "extreme"] {
+        let mut sim = new_sim(1);
+        assert!(sim.set_class("basic") && sim.set_level(level) && sim.set_damage_mult(1.5));
+        sim.reset(3);
+        let (boss, snapshot) = (sim.boss_json(), sim.snapshot());
+        let mut changed = parse(boss.clone());
+        changed["spawn_x"] = 1500.into();
+        assert!(!sim.set_boss("{}"));
+        sim.reset(3);
+        assert_eq!(sim.boss_json(), boss);
+        assert!(sim.set_boss(&changed.to_string()));
+        sim.reset(3);
+        assert_eq!(parse(sim.boss_json())["spawn_x"], 1500.0);
+        assert_eq!(sim.damage_mult(), 1.5);
+        assert!(sim.set_boss(""));
+        sim.reset(3);
+        assert_eq!((sim.boss_json(), sim.snapshot()), (boss, snapshot));
+    }
+}
