@@ -1003,7 +1003,7 @@ export default {
   '0.18~0.25초': '0.18-0.25 s',
   '보통 봇에게 이긴 라운드': 'Rounds won against the Normal bot',
   '자기 자신, 봇, 그리고 AI의 약점만 노리는 상대와 계속 싸우면서 배웠습니다. 때리거나 이기면 점수를 얻고, 맞거나 지면 점수가 깎입니다.': 'The AI learned by fighting itself, the bots, and opponents trained only to exploit its weaknesses. It gains points for landing hits and winning, and loses points for getting hit and losing.',
-  '두 난이도의 AI는 같고 반응속도만 다릅니다. 둘이 싸우면 매우 어려움이 라운드의 78%를 이깁니다. 연습량은 게임 시간으로 약 1.5년입니다.': 'Both difficulties use the same AI with different reaction times. When they fight each other, Very hard wins 78% of the rounds. It has practiced for about 1.5 years of game time.',
+  '두 난이도의 AI는 같고 반응속도만 다릅니다. 둘이 싸우면 매우 어려움이 라운드의 73%를 이깁니다. 연습량은 게임 시간으로 약 5년입니다.': 'Both difficulties use the same AI with different reaction times. When they fight each other, Very hard wins 73% of the rounds. It has practiced for about 5 years of game time.',
   '두 사람의 실력이 비슷하다고 보고, 지금부터 이어서 싸울 때 이번 라운드를 이길 확률입니다. AI끼리 싸운 경기로 계산한 값이라 실제 실력 차이는 들어 있지 않습니다.': 'The chance of winning the current round from this point if both players are equally skilled. It is based on matches the AI played against itself, so it does not account for any real difference in skill.',
   'GitHub에서 더 보기': 'More on GitHub',
   '배운 방법과 난이도의 차이': 'How it learned and how the difficulties differ',
