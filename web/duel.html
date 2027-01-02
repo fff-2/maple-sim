@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <script src="i18n/detect.js"></script>
+  <script src="game/duel-frame.js"></script>
   <script src="game/wipe.js"></script>
   <title data-t>1대1 대전</title>
   <link rel="icon" href="data:,">
@@ -200,6 +201,6 @@
     </div>
   </section>
   <div id="fatal" hidden></div>
-  <script type="module" src="game/duel.js" onerror="const f = document.getElementById('fatal'); f.textContent = BOOT_TEXT.main; f.hidden = false"></script>
+  <script type="module" src="game/duel-boot.js" onerror="const f = document.getElementById('fatal'); f.textContent = BOOT_TEXT.main; f.hidden = false"></script>
 </body>
 </html>

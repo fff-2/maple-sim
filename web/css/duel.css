@@ -601,8 +601,8 @@ body[data-me="1"] { --me: var(--p1); --on-me: #fff; }
 /* ── 눕힌 휴대전화 ── */
 @media (max-height: 480px) and (min-aspect-ratio: 1/1) {
   :root { --u: clamp(.5px, 100vh / 560, .86px); }
-  #home { --row: 44px; --tall: 64px; --gap: 3px; --w: 46vw; --out: 44px; --pad: 92px; --big: 31px; --less: .66; gap: 12px; }
-  #home h1 { font-size: 46px; padding-left: 66px; }
+  #home { --row: clamp(33px, 10.4vh, 44px); --tall: clamp(44px, 14vh, 64px); --gap: 3px; --w: 46vw; --out: 44px; --pad: 92px; --big: clamp(25px, 7.6vh, 31px); --less: .66; gap: clamp(4px, 2vh, 12px); }
+  #home h1 { font-size: clamp(24px, 8vh, 46px); padding-left: 66px; }
   #home .guide { display: none; }
   #menu header { bottom: 8px; right: max(10px, env(safe-area-inset-right)); }
   #back { top: 8px; left: max(12px, env(safe-area-inset-left)); }
@@ -656,6 +656,15 @@ body[data-me="1"] { --me: var(--p1); --on-me: #fff; }
   #outcome { font-size: 84px; }
   #outcome:is([data-tone="p0"], [data-tone="p1"], [data-tone="cut"]) { font-size: 56px; }
   #score { margin-bottom: 8px; }
+}
+@media (max-width: 600px) and (min-aspect-ratio: 1/1) {
+  #lessons { --pad: 54px; --w: 58vw; --big: 18px; }
+  #lessons h3 { padding-left: 54px; }
+  #lessons .slabs i { font-size: 17px; }
+}
+@media (max-width: 700px) and (min-aspect-ratio: 1/1) {
+  #home:lang(ja) { --w: 54vw; --big: 25px; }
+  #home > .slabs > .minor:not(.on) { --w: 160px; }
 }
 #fatal { position: fixed; inset: 0; display: grid; place-content: center; padding: 24px; background: var(--ink); text-align: center; white-space: pre-line; }
 

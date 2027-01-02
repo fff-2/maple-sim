@@ -59,7 +59,7 @@ The boss fight AI does get a bit more information than you do. For each action, 
 
 To play against a friend, press `1v1 Duel` on the first screen. Two Basic Characters fight each other directly. To play online, send each other an invite link and a code over any messenger, then both press **Connect** at the same time. Some networks won't let you connect. The code contains your IP address, so only send it to people you know. You can also practice with a bot, or play with two people on one computer.
 
-The first to win two rounds wins. There's a Heavy Attack that the boss fight doesn't have, and you block instead of turning invincible. There's no flash jump or up jump. The keys and moves are under `Moves and controls` in the duel menu, and the rules and numbers are in the [duel docs](docs/en/duel.md). You can change the keys under `Moves and controls`. Duels have their own tutorial too.
+The first to win two rounds wins. There's a Heavy Attack that the boss fight doesn't have, and you block instead of turning invincible. There's no flash jump or up jump. The keys and moves are under `Moves and controls` in the duel menu, and the rules and numbers are in the [duel docs](docs/en/duel.md). You can change the keys under `Moves and controls`. Duels have their own tutorial too. On phones, duels are always in landscape.
 
 To fight the trained AI, set the difficulty of `Fight a Bot` to `Hard (AI)`, or `Very hard (AI)` for faster reactions. Under `Watch the AI`, you can see it fight a bot or another AI. The estimated chance of winning the current round, shown below the clock, assumes both players are equally skilled.
 

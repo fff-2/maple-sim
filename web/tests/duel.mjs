@@ -25,7 +25,8 @@ async function open(options = {}, hash = '') {
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && errors.push(m.text()));
-  await page.goto(`${url}duel.html${hash}`);
+  // 휴대전화의 배치는 틀 없이 바로 본다. 틀은 turned()에서 본다
+  await page.goto(`${url}duel.html${options.hasTouch ? '?in' : ''}${hash}`);
   await page.waitForFunction(() => window.__duel);
   return page;
 }
@@ -332,6 +333,73 @@ async function pair() {
   await page.keyboard.up('KeyI');
 }
 
+/** 휴대전화를 세워 들어도 가로로 나오는지 */
+async function turned() {
+  for (const [width, height, locale] of [[390, 664, 'ko-KR'], [360, 640, 'en-US'], [320, 568, 'ja-JP']]) {
+    const at = `${width}x${height}`;
+    const context = await browser.newContext({ locale, viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+    const page = await context.newPage();
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`${url}duel.html#${'A'.repeat(100)}`);
+    const frame = await (await page.waitForSelector('iframe')).contentFrame();
+    await frame.waitForFunction(() => window.__duel);
+    const size = () => frame.evaluate(() => [innerWidth, innerHeight]);
+    // frame.tap은 돌린 틀 안을 누르지 못한다
+    const tap = async (at) => {
+      const r = await (await frame.$(at)).boundingBox();
+      await page.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2);
+      await page.waitForTimeout(100);
+    };
+    check(`가로 틀: 세워도 가로다 ${at}`, (await size()).join() === `${height},${width}`, await size());
+    check(`가로 틀: 대전은 안에서만 돈다 ${at}`, page.frames().length === 2 && await page.evaluate(() => !window.__duel && getComputedStyle(document.documentElement).visibility === 'visible'));
+    check(`가로 틀: 초대 코드가 안으로 전해지고 주소에서 지워진다 ${at}`, (await frame.inputValue('#peer-code')).length === 100 && !page.url().includes('#'), page.url());
+    check(`가로 틀: 제목과 언어 ${at}`, await page.title() === await frame.title() && await page.evaluate(() => document.documentElement.lang) === locale.slice(0, 2), await page.title());
+    await tap('#back');
+    await page.waitForTimeout(600);
+    await shot(page, `turned-home-${width}`);
+    const ends = await frame.evaluate(() => [document.querySelector('#home h1').getBoundingClientRect().top, innerHeight - document.getElementById('to-boss').getBoundingClientRect().bottom]);
+    check(`가로 틀: 첫 메뉴가 다 들어온다 ${at}`, ends.every((gap) => gap >= 0), ends);
+    await page.evaluate(() => { location.hash = 'B'.repeat(100); });
+    await frame.waitForFunction(() => document.getElementById('peer-code').value.startsWith('B') && !document.getElementById('online').hidden, null, { timeout: 3000 });
+    await tap('#back');
+    await frame.evaluate(() => __duel.play('bot'));
+    await frame.waitForFunction(() => __duel.snap?.phase === 'fight', null, { timeout: 30_000 });
+    await shot(page, `turned-fight-${width}`);
+    // 돌린 화면의 오른쪽은 손에 든 전화기의 아래쪽이다
+    const pad = await (await frame.$('#pad')).boundingBox();
+    const cdp = await context.newCDPSession(page);
+    const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y }] });
+    const [x, y] = [pad.x + pad.width / 2, pad.y + pad.height / 2];
+    const held = () => frame.evaluate(() => [...__duel.mine.held.keys()].join());
+    const got = [];
+    for (const [dx, dy] of [[0, 45], [0, -45], [45, 0], [-45, 0]]) {
+      await touch('touchStart', x + dx, y + dy);
+      await page.waitForTimeout(60);
+      got.push(await held());
+      await touch('touchEnd');
+    }
+    check(`가로 틀: 방향 패드가 보이는 대로 움직인다 ${at}`, got.join() === 'right,left,up,down', got);
+    const hit = await (await frame.$('.actions-pad .guard')).boundingBox();
+    await touch('touchStart', hit.x + hit.width / 2, hit.y + hit.height / 2);
+    await page.waitForTimeout(60);
+    check(`가로 틀: 버튼 ${at}`, await held() === 'guard', await held());
+    await touch('touchEnd');
+    // 경기 중에 전화기를 눕힌다
+    await page.setViewportSize({ width: height, height: width });
+    await page.waitForTimeout(200);
+    check(`가로 틀: 눕혀도 그대로 이어진다 ${at}`, (await size()).join() === `${height},${width}` && await frame.evaluate(() => Boolean(__duel.game)), await size());
+    await shot(page, `turned-flat-${width}`);
+    await frame.evaluate(() => __duel.leave());
+    await frame.evaluate(() => document.getElementById('to-boss').click());
+    await page.waitForURL((u) => !u.href.includes('duel.html'), { timeout: 5000 });
+    check(`가로 틀: 보스전은 바깥 페이지에서 열린다 ${at}`, page.frames().length === 1, page.url());
+    await context.close();
+  }
+  const page = await open();
+  check('가로 틀: 컴퓨터에서는 쓰지 않는다', page.frames().length === 1);
+  await page.context().close();
+}
+
 /** 기술과 조작에서 키 바꾸기 */
 async function keys() {
   const page = await open();
@@ -415,7 +483,7 @@ async function odds() {
   check('승률: 끄면 사라지고 기억한다', await text() === '' && await page.evaluate(() => localStorage.getItem('duel.odds')) === 'off');
   await page.context().close();
   const bare = await open();
-  await bare.route('**/duel_win.bin', (r) => r.fulfill({ body: 'x' }));
+  await bare.route('**/duel_win.bin*', (r) => r.fulfill({ body: 'x' }));
   await bare.reload();
   await bare.waitForFunction(() => window.__duel);
   await bare.evaluate(() => __duel.play('pair'));
@@ -758,7 +826,7 @@ async function lesson() {
 /** 튜토리얼의 모든 글이 세 언어와 다섯 크기에서 다른 것과 겹치거나 넘치지 않는지 */
 async function bands() {
   for (const lang of ['ko', 'en', 'ja']) {
-    for (const [width, height] of [[1280, 720], [1920, 1080], [390, 844], [844, 390], [320, 568]]) {
+    for (const [width, height] of [[1280, 720], [1920, 1080], [390, 844], [844, 390], [320, 568], [568, 320]]) {
       const small = Math.min(width, height) < 600;
       const page = await open({ locale: lang, viewport: { width, height }, hasTouch: small, isMobile: small });
       const bad = await page.evaluate(async () => {
@@ -825,7 +893,7 @@ async function bands() {
 /** 시작, 라운드, 승패 글자가 세 언어와 다섯 크기에서 띠 안에 드는지 */
 async function banners() {
   for (const lang of ['ko', 'en', 'ja']) {
-    for (const [width, height] of [[1280, 720], [1920, 1080], [390, 844], [844, 390], [320, 568]]) {
+    for (const [width, height] of [[1280, 720], [1920, 1080], [390, 844], [844, 390], [320, 568], [568, 320]]) {
       const small = Math.min(width, height) < 600;
       const page = await open({ locale: lang, viewport: { width, height }, hasTouch: small, isMobile: small, reducedMotion: 'reduce' });
       const bad = await page.evaluate(async () => {
@@ -853,7 +921,7 @@ async function banners() {
 }
 
 async function touch() {
-  for (const [name, width, height] of [['세움', 390, 844], ['작게 세움', 320, 568], ['눕힘', 844, 390], ['좁게 눕힘', 667, 375]]) {
+  for (const [name, width, height] of [['세움', 390, 844], ['작게 세움', 320, 568], ['눕힘', 844, 390], ['좁게 눕힘', 667, 375], ['작게 눕힘', 568, 320]]) {
     const page = await open({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
     await shot(page, `touch-menu-${width}`);
     await page.click('#go-bot');
@@ -880,7 +948,7 @@ async function touch() {
   }
 }
 
-const SIZES = [[1280, 720], [1920, 1080], [390, 844], [320, 568], [844, 390], [667, 375]];
+const SIZES = [[1280, 720], [1920, 1080], [390, 844], [320, 568], [844, 390], [667, 375], [568, 320]];
 /** 메뉴의 화면마다 글이 넘치거나 남은 한글이 없는지, 뒤의 장면이 그려지는지 */
 async function menus(lang) {
   for (const [width, height] of SIZES) {
@@ -958,7 +1026,7 @@ async function menus(lang) {
 }
 
 const only = process.argv[4]?.split(',');
-const all = { home, banners, results, levels, odds, keys, watch, bot, pair, calls, online, moves, lesson, bands, touch, ko: () => menus('ko'), en: () => menus('en'), ja: () => menus('ja') };
+const all = { home, banners, results, levels, odds, keys, turned, watch, bot, pair, calls, online, moves, lesson, bands, touch, ko: () => menus('ko'), en: () => menus('en'), ja: () => menus('ja') };
 await Promise.all(Object.entries(all).filter(([name]) => !only || only.includes(name)).map(([name, run]) => run().catch((e) => check(name, false, e.message.split('\n')[0]))));
 check('오류가 없다', !errors.length, errors);
 await browser.close();

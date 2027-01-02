@@ -3,7 +3,13 @@ import { t } from '../i18n/lang.js';
 import { findCode, Link, WAIT } from './duel-link.js';
 
 const $ = (id) => document.getElementById(id);
-const here = () => location.href.split('#')[0];
+/** 초대 링크로 보낼 주소 */
+const here = () => {
+  const url = new URL(location.href);
+  url.searchParams.delete('in'); // 틀 안의 주소 (duel-frame.js)
+  url.hash = '';
+  return url.href.split('#')[0];
+};
 
 const PROBLEMS = {
   self: t('내 코드입니다. 상대가 보낸 코드를 붙여 넣으세요.'),
@@ -81,7 +87,7 @@ export class Online {
   invited() {
     const code = findCode(location.hash.slice(1));
     if (!code) return;
-    history.replaceState(null, '', here());
+    history.replaceState(null, '', location.pathname + location.search);
     this.prepare(code);
   }
 
