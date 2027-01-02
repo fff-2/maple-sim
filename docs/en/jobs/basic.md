@@ -40,10 +40,10 @@ There are no buffs and no bind.
 | Space | Jump, again in midair to flash jump |
 | ↑ + Space | Up jump (in midair). You can't jump again until you land |
 | ↓ | Crouch |
-| R | Basic Attack |
+| A | Basic Attack |
 | Shift | Dash (ground only) |
-| E | Invincibility |
-| N | Clear the altar (mash or hold) |
+| D | Invincibility |
+| S | Clear the altar (mash or hold) |
 | 0 | Toggle AI control |
 
 You can change the keys in the settings.

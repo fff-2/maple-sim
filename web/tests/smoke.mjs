@@ -637,7 +637,9 @@ async function basicClass() {
   await key.press('Enter');
   await key.press('p');
   await calm();
-  await key.press('r');
+  const keys = await page.evaluate(() => { const { attack, interact, guard } = __viewer.input.keys; return [attack, interact, guard].join(); });
+  check('기본 키는 A 공격, S 제단, D 무적', keys === 'KeyA,KeyS,KeyD', keys);
+  await key.press('a');
   check('기본공격', (await step(1)).player.act?.skill === 0);
   for (const code of ['ControlLeft', 'AltLeft']) {
     await step(40);
@@ -648,7 +650,7 @@ async function basicClass() {
   await key.press('ShiftLeft');
   check('대시', (await step(3)).player.dash_left > 0);
   await step(30);
-  await key.press('e');
+  await key.press('d');
   check('무적', (await step(2)).player.iframe > 100);
   await step(20);
   await step(130); // 대시 쿨타임이 끝날 때까지
@@ -675,7 +677,7 @@ async function basicClass() {
 
   await calm();
   await step(130); // 대시 쿨타임이 끝날 때까지
-  const { facing } = await key.press('r').then(() => step(3)).then((s) => s.player);
+  const { facing } = await key.press('a').then(() => step(3)).then((s) => s.player);
   const x = (await snap()).player.x;
   const back = facing > 0 ? 'ArrowLeft' : 'ArrowRight';
   await key.down(back);

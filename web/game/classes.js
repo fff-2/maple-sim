@@ -3,7 +3,7 @@
 
 import { t, tn } from '../i18n/lang.js';
 
-/** 점프, 이동, 제단은 모든 직업이 같다. */
+/** 점프, 이동, 제단은 모든 직업에 있다. 기본 키를 달리하려면 직업의 `moves`에 적는다. */
 const MOVES = [
   { id: 'left', label: t('왼쪽 이동'), code: 'ArrowLeft', type: 'hold' },
   { id: 'right', label: t('오른쪽 이동'), code: 'ArrowRight', type: 'hold' },
@@ -40,7 +40,8 @@ export const PORTRAITS = { basic: './art/basic-small.webp', adele: './art/adele-
 const LAYOUTS = {
   basic: {
     storage: 'boss-sim.keys.basic',
-    keys: { attack: 'KeyR', dash: 'ShiftLeft', guard: 'KeyE' },
+    keys: { attack: 'KeyA', dash: 'ShiftLeft', guard: 'KeyD' }, // 공격과 막는 키는 대전과 같다
+    moves: { interact: 'KeyS' },
     slots: [['attack', 'jump', 'dash', 'guard']],
     touch: ['attack', 'dash', 'guard'],
     help: [[['up', 'jump'], t('윗점프')], [['dash'], t('대시')], [['guard'], t('무적')]],
@@ -169,7 +170,7 @@ export function layoutFor(classDef) {
     touchSlots: own.touchSlots ?? own.slots.flat().filter((id) => id !== 'jump' && !own.touch.includes(id)),
     names: own.names ?? {},
     short: own.short ?? {},
-    bindings: [...MOVES.filter((b) => b.id !== 'up' || upJump), ...skills, ...COMMANDS],
+    bindings: [...MOVES.filter((b) => b.id !== 'up' || upJump).map((b) => ({ ...b, code: own.moves?.[b.id] ?? b.code })), ...skills, ...COMMANDS],
     /** 시작 화면의 조작 안내: [함께 누를 키들, 설명] */
     help: [
       [['left', 'right'], t('이동')], [['jump'], t('점프 (공중에서 한 번 더)')], [['down'], t('엎드리기')],

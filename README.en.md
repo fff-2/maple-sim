@@ -24,10 +24,10 @@ To see the AI fight, press `Watch the AI` on the first screen. If you're playing
 | ↓ | Crouch |
 | Space | Jump (again in midair to flash jump) |
 | ↑ + Space | Up jump (in midair) |
-| R | Attack |
+| A | Attack |
 | Shift | Dash |
-| E | Invincibility |
-| N | Clear the altar (mash or hold) |
+| D | Invincibility |
+| S | Clear the altar (mash or hold) |
 
 You can change the keys in the settings.
 
