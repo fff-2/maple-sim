@@ -221,12 +221,29 @@ function frame(now) {
   if (pause.looking) return poster.draw(now);
   const { classList } = document.body;
   const room = classList.contains('touch') ? 0 : Math.max(96, innerHeight * 0.14);
-  Object.assign(view, { under: room, duo: hud.duo && !view.calm });
+  Object.assign(view, { under: room, sides: besides(), duo: hud.duo && !view.calm });
   hud.veil(snap, view.calm);
   if (game.mode === 'lesson') course.draw(snap, pause.open ? 0 : ms);
   drawVersus();
   if (!hides(now)) drawStage();
   drawHud(now);
+}
+
+/** 방향 패드와 버튼이 전투 위에 얹힌 폭(px). 캐릭터가 그 뒤에 서지 않게 한다 */
+/** 튜토리얼에서 캐릭터 왼쪽에 누를 버튼을 적을 폭(px) */
+const PROMPT = 64;
+let measured = { key: '', sides: [0, 0] };
+function besides() {
+  const on = document.body.classList.contains('touch') && innerWidth > innerHeight && game.mode !== 'watch';
+  const lesson = game.mode === 'lesson';
+  const key = `${on} ${lesson} ${innerWidth}x${innerHeight}`;
+  if (key !== measured.key) {
+    // 캐릭터는 늘 화면 끝에서 조금 떨어져 있으므로 버튼의 자리를 다 비우지 않아도 된다
+    const sides = on ? [$('pad').getBoundingClientRect().right, innerWidth - $('actions-pad').getBoundingClientRect().left].map((px) => Math.round(px * 0.86)) : [0, 0];
+    if (on && lesson) sides[0] += PROMPT;
+    measured = { key, sides };
+  }
+  return measured.sides;
 }
 
 /** VS나 결과의 그림이 전투를 다 가리는지. VS가 멈춰 있을 때 한 번은 그려서, 갈라지는 순간에 배경을 만드느라 끊기지 않게 한다 */

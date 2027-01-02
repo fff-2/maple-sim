@@ -8,6 +8,8 @@
 @keyframes wipe-close { from { transform: translateX(110%) skewX(-12deg); } }
 @keyframes wipe-open { to { transform: translateX(-110%) skewX(-12deg); } }
 
+/* 돌린 틀 안에서는 스크롤을 직접 한다 (game/duel-swipe.js) */
+.upright * { touch-action: none; }
 /* 휴대전화에서 대전을 담는 가로 틀 (game/duel-frame.js). 세워 들면 보스전처럼 오른쪽으로 90도 돌린다 */
 .framed, .framed body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; background: #0a0709; }
 .framed body > :not(iframe) { display: none; }

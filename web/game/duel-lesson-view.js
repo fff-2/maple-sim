@@ -222,7 +222,7 @@ export class Course {
     const low = snap.down[0] > 0 || off;
     el.classList.toggle('low', low);
     const gap = (low ? 64 : 34) * this.view.k / this.view.dpr;
-    el.style.left = `${Math.max(box.left + 6, box.left + x - gap - el.offsetWidth)}px`;
+    el.style.left = `${Math.max(box.left + (this.view.sides[0] ? $('pad').getBoundingClientRect().right : 0) + 6, box.left + x - gap - el.offsetWidth)}px`;
     el.style.top = `${Math.min(box.top + y - el.offsetHeight * 0.6, box.bottom - this.view.under - el.offsetHeight - 4)}px`;
   }
 

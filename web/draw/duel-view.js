@@ -43,6 +43,8 @@ export class DuelView extends Renderer {
     this.empty = false;
     /** 바닥 아래에 비워 둘 높이(px). 스킬 칸이 캐릭터를 가리지 않게 한다 */
     this.under = 0;
+    /** 손가락 버튼이 가리는 왼쪽과 오른쪽의 폭(px). 무대는 그 뒤까지 그리고, 두 사람은 그 사이에 잡는다 */
+    this.sides = [0, 0];
     /** 결정타의 순간: 무대를 진홍과 검정 두 색으로 그린다 */
     this.duo = false;
     /** 기술의 시범: 맵이 아니라 두 사람만 담는다. {wide: 보이는 폭, aim: 두 사람의 가운데에서 카메라를 옮기는 거리} */
@@ -119,20 +121,26 @@ export class DuelView extends Renderer {
   resize() {
     const [w, h, dpr] = this.pixels();
     const { shot } = this;
-    const key = [w, h, dpr, this.under, this.empty, this.calm, shot?.wide].join();
+    const key = [w, h, dpr, this.under, ...this.sides, this.empty, this.calm, shot?.wide].join();
     if (key === this.size) return false;
     this.size = key;
     dropStills(this);
     Object.assign(this.canvas, { width: w, height: h });
     this.dpr = dpr;
     this.floorY = this.empty ? h : Math.round(h - Math.max(this.under * dpr, h * (shot ? 0.16 : 0.08)));
-    const wide = this.empty ? h / FLOOR : Math.min(this.floorY / 540, w / (h > w ? 1010 : 1100));
-    const narrow = Math.min(w / NARROW, (this.calm ? 1 : 1.8) * dpr);
+    const [left, right] = this.empty || shot ? [0, 0] : this.sides.map((px) => px * dpr);
+    /** 두 사람을 담는 폭과 그 가운데 */
+    const clear = w - left - right;
+    this.clear = { width: clear, middle: left + clear / 2 };
+    const wide = this.empty ? h / FLOOR : Math.min(this.floorY / 540, clear / (h > w ? 1010 : 1100));
+    const narrow = Math.min(clear / NARROW, (this.calm ? 1 : 1.8) * dpr);
     const room = (this.floorY - h * 0.2) / HEADROOM;
     const close = shot ? Math.min(w / shot.wide, h / SHOT_H) : this.empty ? wide : Math.max(wide, Math.min(room, Math.max(narrow, this.calm ? 0 : wide * PUSH_IN)));
     /** 보이는 폭의 [최소, 최대] */
-    this.span = [w / close, w / (shot ? close : wide)];
-    this.outside = Math.max(30, (this.span[1] - this.arenaW) / 2);
+    this.span = [clear / close, clear / (shot ? close : wide)];
+    /** 카메라가 벽 너머로 나가는 폭과, 버튼 뒤까지 그려 둘 폭 */
+    this.past = Math.max(30, (this.span[1] - this.arenaW) / 2);
+    this.outside = this.past + Math.max(left, right) / (shot ? close : wide);
 
     // 먼 배경은 당기지 않고 늘 화면 위까지 채운다. 세운 화면에서도 하늘이 비지 않는다
     const back = Math.max(wide, this.floorY / FLOOR);
@@ -171,17 +179,17 @@ export class DuelView extends Renderer {
     this.wide = clamp(ease(this.wide, want, want > this.wide ? 0.86 : 0.95), Math.max(min, right - left + edge * 2), max);
     const half = this.wide / 2;
     const middle = this.empty ? this.arenaW / 2 : (left + right) / 2 + (this.shot?.aim ?? 0);
-    this.center = clamp(clamp(ease(this.center, middle, 0.86), right + edge - half, left - edge + half), half - this.outside, this.arenaW + this.outside - half);
+    this.center = clamp(clamp(ease(this.center, middle, 0.86), right + edge - half, left - edge + half), half - this.past, this.arenaW + this.past - half);
     // 결정타에는 벽을 생각하지 않고 두 사람을 한가운데에 더 크게 잡는다
-    if (this.duo) this.#aim(middle, Math.max(min * 0.78, right - left + edge * 4));
+    if (this.duo) this.#aim(middle, Math.max(min * 0.78, right - left + edge * 4), this.canvas.width / 2); // 이때는 버튼이 없다
     else this.#aim(this.center, this.wide);
   }
 
-  /** x를 가운데에 두고 width만큼 보이게 한다. */
-  #aim(x, width) {
-    this.viewW = width;
-    this.k = this.canvas.width / width;
-    this.cam = { x: x - width / 2, y: 0 };
+  /** x를 화면의 middle에 두고, 버튼 사이에 width만큼 보이게 한다. */
+  #aim(x, width, middle = this.clear.middle) {
+    this.k = this.clear.width / width;
+    this.viewW = this.canvas.width / this.k;
+    this.cam = { x: x - middle / this.k, y: 0 };
     this.worldX = -this.cam.x * this.k;
     this.worldY = this.floorY - FLOOR * this.k;
     this.crop = Math.max(0, -this.worldY / this.k);
@@ -352,10 +360,12 @@ export class DuelView extends Renderer {
   /** 맵의 끝. 바깥은 어둡게 덮는다. */
   #walls() {
     const { ctx } = this;
+    // 버튼 뒤로 벽 너머가 넓게 보일 때는 검은 칸처럼 보이지 않게 덜 어둡게 한다
+    const [near, far] = this.sides[0] ? [0.2, 0.42] : [0.55, 0.94];
     for (const [x, dir] of [[0, -1], [this.arenaW, 1]]) {
       const g = ctx.createLinearGradient(x, 0, x + dir * 120, 0);
-      g.addColorStop(0, 'rgba(8,5,15,.55)');
-      g.addColorStop(1, 'rgba(8,5,15,.94)');
+      g.addColorStop(0, `rgba(8,5,15,${near})`);
+      g.addColorStop(1, `rgba(8,5,15,${far})`);
       ctx.fillStyle = g;
       ctx.fillRect(dir < 0 ? x - 2000 : x, -2000, 2000, 4000);
       ctx.fillStyle = 'rgba(160,172,230,.35)';

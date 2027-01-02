@@ -140,6 +140,9 @@ async function results() {
     await shot(page, `result-${name}`);
     await page.evaluate(() => __duel.leave());
   }
+  // paint-order를 모르는 브라우저에서 테두리가 글자를 덮지 않게 한다
+  const css = await page.evaluate(async () => (await fetch('css/duel.css')).text());
+  check('결과: 큰 글자의 테두리에 text-stroke를 쓰지 않는다', !/(-webkit-text-stroke|paint-order)\s*:/.test(css));
   // 경기 도중에 본 기술표나 VS의 그림이 결과 앞에 남지 않는다
   await page.evaluate(() => __duel.play('bot'));
   await page.waitForFunction(() => 180 - __duel.snap.left > 30);
@@ -340,6 +343,7 @@ async function turned() {
     const context = await browser.newContext({ locale, viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
     const page = await context.newPage();
     page.on('pageerror', (e) => errors.push(e.message));
+    await context.addInitScript(() => localStorage.setItem('duel.tutorial', '["string"]')); // 단계 고르기가 나오게
     await page.goto(`${url}duel.html#${'A'.repeat(100)}`);
     const frame = await (await page.waitForSelector('iframe')).contentFrame();
     await frame.waitForFunction(() => window.__duel);
@@ -362,6 +366,30 @@ async function turned() {
     await page.evaluate(() => { location.hash = 'B'.repeat(100); });
     await frame.waitForFunction(() => document.getElementById('peer-code').value.startsWith('B') && !document.getElementById('online').hidden, null, { timeout: 3000 });
     await tap('#back');
+    // 세워서도 눕혀서도 손가락으로 민다. 목록 위에서 밀어도 그 줄이 눌리지 않는다
+    for (const upright of [true, false]) {
+      await page.setViewportSize(upright ? { width, height } : { width: height, height: width });
+      const cdp = await context.newCDPSession(page);
+      for (const [id, box] of [['lessons', '.list'], ['moves', '#moves'], ['about', '#about']]) {
+        await frame.evaluate((id) => document.getElementById(id === 'lessons' ? 'go-tutorial' : `go-${id}`).click(), id);
+        await page.waitForTimeout(300);
+        const top = () => frame.evaluate((box) => document.querySelector(box).scrollTop, box);
+        await frame.evaluate((box) => { document.querySelector(box).scrollTop = 0; }, box);
+        const at = (k) => (upright ? { x: width * 0.3 + k, y: height * 0.3 } : { x: height * 0.3, y: width * 0.7 - k });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at(0)] });
+        for (let k = 10; k <= 100; k += 10) {
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [at(k)] });
+          await page.waitForTimeout(16);
+        }
+        const during = await top();
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await page.waitForTimeout(500);
+        const open = await frame.evaluate((id) => !document.getElementById(id).hidden && !__duel.game, id);
+        check(`가로 틀: ${upright ? '세워서' : '눕혀서'} ${id}를 민다 ${width}x${height}`, during > 50 && during < 110 && await top() >= during && open, [during, await top(), open]);
+        await frame.evaluate(() => document.getElementById('back').click());
+      }
+    }
+    await page.setViewportSize({ width, height });
     await frame.evaluate(() => __duel.play('bot'));
     await frame.waitForFunction(() => __duel.snap?.phase === 'fight', null, { timeout: 30_000 });
     await shot(page, `turned-fight-${width}`);
@@ -849,6 +877,8 @@ async function bands() {
           for (const [other, b] of others) if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) out.add(`${name}와 ${other} 겹침`);
         };
         const boxes = (...list) => list.flatMap((q) => [...document.querySelectorAll(q)].filter((el) => el.offsetParent || getComputedStyle(el).position === 'fixed').map((el) => [q, el.getBoundingClientRect()])).filter(([, r]) => r.width);
+        course.start(LESSONS[0]);
+        for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame); // 버튼의 자리를 잰 뒤의 카메라로 본다
         for (const now of [...LESSONS, ...MORE].filter((l) => !l.spar)) {
           course.start(now);
           course.hurry();
@@ -928,12 +958,22 @@ async function touch() {
     await fighting(page);
     const bad = await overflow(page, ['.right .frame', '.right .bar', '.right .pips', '.right .wins', '.right .name', '#pause', '#pad', '.actions-pad .attack', '.actions-pad .jump', '.actions-pad .heavy', '.actions-pad .guard', '.actions-pad .dash']);
     check(`손가락 ${name}: 버튼이 겹치거나 넘치지 않는다`, !bad.length, bad);
+    await page.evaluate(() => __duel.mine.press('left', 'test'));
+    await page.waitForTimeout(1500);
     const over = await page.evaluate(() => {
+      __duel.mine.release('left', 'test');
       const s = document.getElementById('stage').getBoundingClientRect();
-      const p = document.getElementById('pad').getBoundingClientRect();
-      return { under: p.top >= s.bottom - 1 || p.right <= s.left + 1, scale: +(__duel.view.k / devicePixelRatio).toFixed(2) };
+      const { view } = __duel;
+      const k = view.k / view.dpr;
+      const buttons = [...document.querySelectorAll('#pad, .actions-pad .slot')].map((el) => el.getBoundingClientRect());
+      const hid = __duel.snap.players.some((p) => {
+        const { x, y } = view.spot(p);
+        return buttons.some((b) => b.left < s.left + x + 12 * k && s.left + x - 12 * k < b.right && b.top < s.top + y + 30 * k && b.bottom > s.top + y - 30 * k);
+      });
+      const wide = innerWidth > innerHeight;
+      return { under: !hid, full: !wide || (s.width === innerWidth && s.height === innerHeight), scale: +k.toFixed(2) };
     });
-    check(`손가락 ${name}: 패드가 전투를 가리지 않는다`, over.under, over);
+    check(`손가락 ${name}: 벽까지 가도 버튼이 캐릭터를 가리지 않고, 눕히면 전투가 화면을 채운다`, over.under && over.full, over);
     const view = await page.evaluate(() => {
       const { view: v, snap: s } = __duel;
       const size = document.getElementById('pause').getBoundingClientRect();
