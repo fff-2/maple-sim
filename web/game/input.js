@@ -10,7 +10,7 @@ import { t } from '../i18n/lang.js';
 const INTERACT_EVERY = 4;
 
 // 브라우저·취소용 키
-const FORBIDDEN = /^(Meta|Escape|Tab|F\d+)/;
+export const FORBIDDEN = /^(Meta|Escape|Tab|F\d+)/;
 
 const CODE_LABELS = {
   ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓',

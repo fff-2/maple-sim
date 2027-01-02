@@ -12,6 +12,38 @@ export const LOOKS = {
     hair: ['#4a2912', '#8f5626', '#d9a05a'], cloth: ['#8a1f2c', '#d8404a', '#ff8f7a'], eye: '#3f7a52',
     blade: ['#ffffff', '#cfd9e8', '#7e8ca8'], guard: ['#8a5a20', '#ffd97a'], long: false,
   },
+  // 대전 상대. 기본 캐릭터와 모습은 같고 색만 다르다
+  rival: {
+    coat: ['#16284e', '#3563a8', '#86b8f2'], trim: '#cfe4ff', leather: '#141d38',
+    leg: ['#2a2c40', '#5c6284'], boot: ['#161e3a', '#44589a'], glove: '#22305c',
+    sleeve: ['#24427c', '#8ab4ee'], metal: ['#5c6476', '#aeb8c8', '#f4f8ff'],
+    hair: ['#22242e', '#4c5064', '#98a0b8'], cloth: ['#1d5a4a', '#3aa888', '#9af0d2'], eye: '#3f5a9a',
+    blade: ['#ffffff', '#cfd9e8', '#7e8ca8'], guard: ['#4a5a80', '#cfe0ff'], long: false,
+  },
+  // 대전의 봇. 2P와 같은 편 색에 눈가리개를 썼다
+  bot: {
+    coat: ['#1c2c44', '#47648c', '#a4c0de'], trim: '#8ff0ff', leather: '#141d2c',
+    leg: ['#2a303c', '#64708a'], boot: ['#161e30', '#4a5c80'], glove: '#22304a',
+    sleeve: ['#2c4464', '#9ab8d8'], metal: ['#5c6476', '#aeb8c8', '#f4f8ff'],
+    hair: ['#3a4252', '#76839a', '#d4deec'], cloth: ['#0f5a78', '#22a6d0', '#a2f0ff'], eye: '#3f5a9a',
+    blade: ['#ffffff', '#cfd9e8', '#7e8ca8'], guard: ['#3a5a80', '#a8ecff'], long: false, visor: '#5cf0ff',
+  },
+  // 관전하는 AI. 봇과 같은 눈가리개를 쓰고 1P의 주황이다
+  ai: {
+    coat: ['#4a2410', '#b8622a', '#ffb877'], trim: '#ffe08a', leather: '#2a1810',
+    leg: ['#3a3430', '#85786c'], boot: ['#2e1c14', '#8a5638'], glove: '#4a2c1c',
+    sleeve: ['#6e3a1c', '#eaa870'], metal: ['#5c6476', '#aeb8c8', '#f4f8ff'],
+    hair: ['#4a403c', '#948680', '#eee2da'], cloth: ['#8a2a10', '#ff6a2a', '#ffc08a'], eye: '#a04a20',
+    blade: ['#ffffff', '#cfd9e8', '#7e8ca8'], guard: ['#8a4a20', '#ffc98a'], long: false, visor: '#ffb52e',
+  },
+  // 연습 상대인 짚 허수아비. 자세는 사람과 같고 몸만 나무, 짚, 자루다. 목도리는 2P의 파랑이다
+  dummy: {
+    coat: ['#8f6130', '#d9ae6c', '#f6dfae'], trim: '#fff2dc', leather: '#6a4322',
+    leg: ['#6b4324', '#9a6a38'], boot: ['#b98a34', '#f0c862'], glove: '#f0c862',
+    sleeve: ['#6b4324', '#a87640'], metal: ['#6b4324', '#a87640', '#d9ae6c'],
+    hair: ['#b98a34', '#f0c862', '#ffe9a0'], cloth: ['#153a86', '#2f7dff', '#a9ccff'], eye: '#3a2010',
+    blade: ['#f7e2b4', '#dcb26c', '#96652f'], guard: ['#4e3118', '#b07c40'], long: false, straw: true,
+  },
   adele: {
     coat: ['#141c44', '#2f468f', '#6f97ea'], trim: '#f2d58c', leather: '#1a2147',
     leg: ['#232c5a', '#4c61b0'], boot: ['#1a2147', '#8fa6e6'], glove: '#e8efff',
@@ -31,10 +63,11 @@ export function playerGradients(lin, look) {
   };
 }
 
-/** 손에 드는 검. 위를 향한다. */
-export function makeBlade({ blade, guard, long }) {
-  const c = makeCanvas(56, 200);
+/** 손에 드는 검. 위를 향한다. 크게 그릴 때는 scale을 올려 흐려지지 않게 한다. */
+export function makeBlade({ blade, guard, long }, scale = 1) {
+  const c = makeCanvas(56 * scale, 200 * scale);
   const x = c.getContext('2d');
+  x.scale(scale, scale);
   const m = 28;
   const half = long ? 9 : 11;
   // 날의 두 면: 왼쪽은 밝고 오른쪽은 어둡다
@@ -164,16 +197,25 @@ function paintFigure(r, p, x, y) {
   const { ctx, f, look } = r;
   const stunned = p.stun > 0;
   const act = p.act;
-  const pose = p.crouching ? CROUCH : bodyPose(r, p);
+  const pose = p.pose ?? (p.crouching ? CROUCH : bodyPose(r, p)); // 포스터는 자세를 직접 정한다
   const swing = act && swingPose(r, act, pose);
   const flow = clamp(-p.vx * p.facing * 0.03, -18, 8);
   const lift = p.grounded ? 0 : clamp(p.vy * 0.045, -30, 8);
+  const parts = look.straw ? STRAW : CLOTHED;
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(p.facing < 0 ? -1 : 1, 1);
   // 묶이면 쓰러지지 않고 선 채로 버둥거린다
   if (r.tied && stunned) ctx.rotate(Math.sin(f * 0.5) * 0.05);
-  else if (stunned) ctx.rotate(-0.28);
+  else if (p.fallen > 0) {
+    // 발을 축으로 뒤로 눕고, 몸의 가운데가 제자리에 오게 한다
+    ctx.translate(34 * p.fallen, -11 * p.fallen);
+    ctx.rotate((-Math.PI / 2) * p.fallen);
+  } else if (p.rolling > 0) {
+    ctx.translate(0, -20);
+    ctx.rotate(-TAU * p.rolling);
+    ctx.translate(0, 20);
+  } else if (stunned) ctx.rotate(-0.28);
   const lean = stunned ? 0 : pose.lean + (swing?.lean ?? 0);
   ctx.rotate(lean);
   ctx.scale(pose.sx, pose.sy);
@@ -197,7 +239,7 @@ function paintFigure(r, p, x, y) {
       scarf(r, flow, lift);
     }
     const free = swing ? swing.free : pose.free;
-    if (!stunned) sleeve(r, -6, -40, free[0], free[1] + breath, true);
+    if (!stunned) parts.sleeve(r, -6, -40, free[0], free[1] + breath, true);
   });
   ctx.save();
   if (p.grounded && lean) {
@@ -206,9 +248,9 @@ function paintFigure(r, p, x, y) {
     ctx.rotate(-lean);
     ctx.scale(pose.sx, pose.sy);
   }
-  legs(r, pose.legs);
+  parts.legs(r, pose.legs);
   ctx.restore();
-  at(dx, dy, () => body(r, flow, p.crouching));
+  at(dx, dy, () => parts.body(r, flow, p.crouching));
 
   let hand = pose.hand;
   if (swing) hand = swing.hand;
@@ -219,10 +261,10 @@ function paintFigure(r, p, x, y) {
     ctx.rotate(hand[2]);
     ctx.drawImage(r.bladeImg, -8.4, -52, 16.8, 60);
     ctx.restore();
-    sleeve(r, 5, -40, hand[0], hand[1] + breath, false);
-    pauldron(r);
+    parts.sleeve(r, 5, -40, hand[0], hand[1] + breath, false);
+    parts.pauldron?.(r);
   });
-  at(dx + (p.crouching ? 3 : 0), dy + breath * 0.7 + (p.crouching ? 5 : 0), () => face(r, flow, stunned));
+  at(dx + (p.crouching ? 3 : 0), dy + breath * 0.7 + (p.crouching ? 5 : 0), () => parts.face(r, flow, stunned || p.wince, p.fierce));
   ctx.restore();
 }
 
@@ -363,7 +405,7 @@ function pauldron({ ctx, grad, look }) {
   ctx.stroke();
 }
 
-function face({ ctx, grad, look, f }, flow, stunned) {
+function face({ ctx, grad, look, f }, flow, stunned, fierce) {
   // 뒷머리
   const spikes = look.long
     ? [[-9, -62, -19, -60, -19, -50, -17 + flow * 0.3, -42]]
@@ -389,7 +431,7 @@ function face({ ctx, grad, look, f }, flow, stunned) {
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(5.2, -47.8);
-  ctx.quadraticCurveTo(6.8, stunned ? -48.8 : -46.9, 8.4, -47.9);
+  ctx.quadraticCurveTo(6.8, stunned || fierce ? -48.8 : -46.9, 8.4, -47.9);
   ctx.stroke();
   // 눈: 눈동자와 빛, 윗눈썹
   const blink = f % 210 < 6;
@@ -420,13 +462,29 @@ function face({ ctx, grad, look, f }, flow, stunned) {
   }
   // 눈썹
   ctx.strokeStyle = look.hair[0];
-  ctx.lineWidth = 1.2;
+  ctx.lineWidth = fierce ? 1.9 : 1.2;
+  const low = fierce ? 1.9 : 0; // 눈썹을 눈 위까지 내려 노려보게 한다
   ctx.beginPath();
-  ctx.moveTo(0.2, -57.6);
-  ctx.lineTo(4.6, -56.2);
-  ctx.moveTo(8, -56.2);
-  ctx.lineTo(11.4, -57.2);
+  ctx.moveTo(0.2, -57.6 + low * 0.3);
+  ctx.lineTo(4.6 + low * 0.3, -56.2 + low);
+  ctx.moveTo(8 - low * 0.2, -56.2 + low);
+  ctx.lineTo(11.4, -57.2 + low * 0.3);
   ctx.stroke();
+  if (look.visor) {
+    solid(ctx, '#131b2a', () => {
+      ctx.moveTo(-7, -57.4);
+      ctx.lineTo(14.6, -56.6);
+      ctx.lineTo(13.6, -48.8);
+      ctx.lineTo(3, -48.2);
+      ctx.lineTo(-7, -52);
+      ctx.closePath();
+    }, 1.8);
+    const low = stunned || blink ? -53 : -51.1; // 눈을 감거나 맞으면 빛이 가늘어진다
+    ctx.fillStyle = look.visor;
+    ctx.beginPath();
+    for (const [x, y] of [[-1, -54.4], [13, -54], [12.6, low - 0.1], [3, low]]) ctx.lineTo(x, y);
+    ctx.fill();
+  }
   // 앞머리: 끝이 뾰족한 가닥
   solid(ctx, grad.locks, () => {
     ctx.moveTo(13.6, -57);
@@ -456,6 +514,97 @@ function face({ ctx, grad, look, f }, flow, stunned) {
     solid(ctx, look.trim, () => ctx.arc(-9, -66, 2.2, 0, TAU), 1.2);
   }
 }
+
+const CLOTHED = { legs, body, sleeve, pauldron, face };
+
+// ── 짚 허수아비 ──
+
+/** (x, y)에서 a 쪽으로 퍼지는 짚 다발 */
+function straws(ctx, x, y, a, n, long = 11) {
+  for (let i = 0; i < n; i++) {
+    const b = a + (i - (n - 1) / 2) * 0.3;
+    const at = (d) => [x + Math.cos(b) * d, y + Math.sin(b) * d];
+    ribbon(ctx, [x, y, ...at(long * 0.3), ...at(long * 0.6), ...at(long * (i % 2 ? 0.86 : 1))], 2.6, 2.8);
+  }
+}
+
+const STRAW = {
+  /** 나무 막대 다리. 발 대신 짚 다발이 바닥을 쓴다 */
+  legs({ ctx, look }, all) {
+    all.forEach(([kx, ky, fx, fy], k) => {
+      solid(ctx, look.leg[k], () => {
+        taper(ctx, k ? 5 : -5, -20, 6, kx, ky, 5.4);
+        taper(ctx, kx, ky, 5.4, fx, fy, 4.6);
+      });
+      solid(ctx, look.boot[k], () => straws(ctx, mix(kx, fx, 0.55), mix(ky, fy, 0.55), Math.atan2(fy - ky, fx - kx), 5, 9), 1.8);
+    });
+  },
+  /** 과녁을 그린 자루 */
+  body({ ctx, grad, look, f }, flow, crouching) {
+    const h = flow * 0.2 + Math.sin(f * 0.1) * 0.6;
+    const low = crouching ? -7 : 0;
+    solid(ctx, look.hair[1], () => { for (const x of [-10, -3.5, 3.5, 10]) straws(ctx, x + h * 0.6, -18 + low, Math.PI / 2 - x * 0.03, 3, 9); }, 1.8);
+    solid(ctx, grad.coat, () => {
+      ctx.moveTo(-8, -45);
+      ctx.quadraticCurveTo(-15, -31, -13 + h, -16 + low);
+      ctx.quadraticCurveTo(h, -11 + low, 13 + h, -16 + low);
+      ctx.quadraticCurveTo(15, -31, 8, -45);
+      ctx.quadraticCurveTo(0, -48, -8, -45);
+      ctx.closePath();
+    });
+    for (const [r, c] of [[8.6, '#d83a3a'], [5.7, look.trim], [2.8, '#d83a3a']]) solid(ctx, c, () => ctx.ellipse(2, -29 + low * 0.4, r, r * (crouching ? 0.8 : 1), 0, 0, TAU), 0.9);
+  },
+  /** 막대 팔과 손목에 묶은 짚. 칼을 든 팔이 몸에 묻히지 않게 밝다 */
+  sleeve({ ctx, look }, x0, y0, x1, y1, far) {
+    const [mx, my] = elbow(x0, y0, x1, y1);
+    solid(ctx, look.sleeve[far ? 0 : 1], () => {
+      taper(ctx, x0, y0, 5.6, mx, my, 5);
+      taper(ctx, mx, my, 5, x1, y1, 4.6);
+    }, 2);
+    solid(ctx, far ? look.hair[0] : look.glove, () => straws(ctx, mix(mx, x1, 0.6), mix(my, y1, 0.6), Math.atan2(y1 - my, x1 - mx), 5), 1.8);
+    solid(ctx, look.leather, () => ctx.arc(mix(mx, x1, 0.62), mix(my, y1, 0.62), 2.9, 0, TAU), 1.4);
+  },
+  /** 자루 머리. 눈은 단추를 떼어 낸 실밥이다 */
+  face({ ctx, grad, look, f }, flow, stunned, fierce) {
+    const sway = flow * 0.15 + Math.sin(f * 0.1) * 0.05;
+    solid(ctx, look.hair[1], () => straws(ctx, -1, -71, -Math.PI / 2 - 0.25 + sway, 6, 13), 1.8);
+    solid(ctx, grad.coat, () => {
+      ctx.moveTo(-5, -45);
+      ctx.bezierCurveTo(-18, -50, -17, -75, -1, -75);
+      ctx.bezierCurveTo(16, -75, 18, -51, 7, -45);
+      ctx.closePath();
+    });
+    ctx.fillStyle = 'rgba(90,50,20,.28)';
+    ctx.beginPath();
+    ctx.moveTo(-5, -45);
+    ctx.bezierCurveTo(-18, -50, -17, -75, -1, -75);
+    ctx.quadraticCurveTo(-13, -62, -5, -45);
+    ctx.fill();
+    solid(ctx, look.leather, () => taper(ctx, -5.6, -45.6, 3.2, 7.4, -45.6, 3.2), 1.5);
+    ctx.strokeStyle = look.eye;
+    ctx.lineWidth = 1.9;
+    ctx.beginPath();
+    for (const x of [1.6, 9.4]) {
+      for (const way of [-1, 1]) {
+        ctx.moveTo(x - 2.1, -59.6 - way * 2.3);
+        ctx.lineTo(x + 2.1, -59.6 + way * 2.3);
+      }
+    }
+    if (fierce) for (const [x, way] of [[1.6, 1], [9.4, -1]]) {
+      ctx.moveTo(x - 3.4, -64.6 - way);
+      ctx.lineTo(x + 3.2, -64.6 + way);
+    }
+    // 꿰맨 입
+    const sag = stunned ? 2.4 : fierce ? -1.4 : 0.8;
+    ctx.moveTo(-0.6, -52);
+    ctx.quadraticCurveTo(5.4, -52 + sag * 1.6, 11, -52);
+    for (const x of [1.4, 5.2, 9]) {
+      ctx.moveTo(x, -53.6 + sag * 0.6);
+      ctx.lineTo(x + 0.2, -50.4 + sag * 0.6);
+    }
+    ctx.stroke();
+  },
+};
 
 /** 등 뒤로 흐르는 긴 머리 */
 function longHair({ ctx, grad, look, f }, flow, lift) {

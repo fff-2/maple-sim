@@ -150,3 +150,79 @@ class VecSim:
 
     def scripted_actions(self) -> NDArray[np.int64]:
         """규칙 기반 풀딜 정책이 고른 행동 (비교 기준)."""
+
+
+DUEL_OBS: int
+DUEL_FULL: int
+DUEL_ACTS: int
+DUEL_OBS_VERSION: int
+DUEL_BOTS: list[str]
+
+def duel_obs_layout() -> list[tuple[str, int, int]]:
+    """대전 관측의 (이름, 시작 칸, 칸 수). 앞의 `DUEL_OBS`칸은 정책이, `now`까지 `DUEL_FULL`칸은 가치망이 본다."""
+
+def duel_rules() -> int:
+    """`data/duel.json`의 해시. 정책 파일의 머리말 `rules`에 적는다."""
+
+class Round(TypedDict):
+    """끝난 라운드 하나."""
+
+    env: int
+    winner: int  # 이긴 자리 0, 1. 비기면 2
+    frames: int
+    hp: tuple[float, float]
+    timeout: bool
+    foe: str | None  # 1번 자리를 맡은 봇
+    varied: bool  # 정식이 아닌 자리에서 시작했는지
+    match_over: bool
+
+class DuelVecSim:
+    num_envs: int
+    def __init__(
+        self,
+        num_envs: int,
+        seed: int = 0,
+        bots: int = 0,
+        gamma: float = 0.995,
+        late: tuple[int, int] = (16, 16),
+        varied: float = 0.4,
+        threads: int = 0,
+    ) -> None:
+        """1대1 대전 `num_envs`개. 환경 `i`의 두 자리는 `2i`, `2i + 1`행이다.
+        앞쪽 `bots`개 환경은 1번 자리를 봇이 맡는다. 그 행은 관측과 보상이 0이고 `live`가 `False`이며 행동은 무시한다.
+        `gamma`는 학습의 할인율과 같아야 한다. `late`는 배우는 쪽이 늦게 보는 틱의 범위(24까지)로 경기마다 뽑는다.
+        `varied`는 정식이 아닌 자리와 HP에서 시작하는 라운드의 비율이다. `threads`가 0이면 코어 수에 맞춘다."""
+
+    def set_foes(self, foes: list[tuple[str, int, int, float]]) -> None:
+        """봇 상대를 (이름, 늦음 최저, 최고, 비중)으로 정한다. 이름은 `DUEL_BOTS`에 있다. 경기마다 하나를 뽑고, 다음에 시작하는 경기부터 쓴다. 처음에는 늦음 20의 Mix뿐이다."""
+
+    def reset_batch(self) -> tuple[NDArray[np.float32], NDArray[np.bool_]]:
+        """모든 환경을 처음 시드로 새로 시작하고 (관측[2n, DUEL_FULL], live[2n])를 돌려준다."""
+
+    def step_batch(
+        self, actions: NDArray[np.int64]
+    ) -> tuple[
+        NDArray[np.float32], NDArray[np.float32], NDArray[np.bool_], NDArray[np.bool_], list[Round]
+    ]:
+        """(관측, 보상, 끝남, live, 끝난 라운드들). 4틱을 진행하고, 끝난 라운드는 바로 다음 라운드로 넘어간다.
+        `live`가 `False`인 행은 지금 무엇을 골라도 같으므로 정책 손실에서 뺀다."""
+
+def duel_eval(
+    a: bytes | str,
+    b: bytes | str,
+    rounds: int,
+    late_a: int = 16,
+    late_b: int = 16,
+    seed: int = 0,
+    shift_b: int = 0,
+    threads: int = 0,
+    spread: int = 0,
+) -> dict:
+    """정식 시작에서 `a`와 `b`를 `rounds`판 싸우게 한다. 봇의 이름이나 정책 파일의 내용을 준다. `Tap6`처럼 주기를 붙일 수 있다.
+    두 라운드씩 새 경기로 하고 경기마다 자리를 바꾼다. `shift_b`는 `b`가 정책일 때 첫 판단을 늦출 틱이다.
+    정책은 판단할 때마다 늦음을 `late`부터 `late + spread`까지에서 새로 뽑는다.
+    모두 `a`가 본 값이다: rounds, wins, draws, losses, timeouts, rate(무승부 0.5), seat_rates(왼쪽, 오른쪽일 때),
+    actions_a, actions_b(행동마다의 비율, 봇이면 None), frames(라운드마다의 길이)."""
+
+def duel_probs(policy: bytes, obs: NDArray[np.float32]) -> NDArray[np.float32]:
+    """내보낸 정책의 행동 확률. `obs`는 행 × `DUEL_OBS`."""

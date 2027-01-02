@@ -34,41 +34,43 @@ struct Layer {
     bias: Vec<f32>,
 }
 
+/// 파일 형식과 추론에서 공통인 부분. 대전의 정책(`duel_ai`)도 쓴다.
 #[derive(Clone)]
-pub struct MlpPolicy {
-    info: PolicyInfo,
+pub(crate) struct Mlp {
     nets: Vec<Vec<Layer>>,
     /// 층의 입력과 출력을 번갈아 담는다
     buf: [Vec<f32>; 2],
 }
 
-impl MlpPolicy {
-    pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
-        // 새 관측과 새 행동은 맨 뒤에 붙으므로 예전 모델은 앞부분만 보고 고른다
-        Self::parse(bytes, MAGIC, OBS_DIM, 1..=NUM_ACTIONS)
-    }
+const SHORT: &str = "정책 파일이 잘렸다";
 
-    fn parse(
-        bytes: &[u8],
-        magic: &[u8],
-        inputs: usize,
+/// 파일을 머리말(JSON)과 가중치로 나눈다.
+pub(crate) fn split_head<'a>(
+    bytes: &'a [u8],
+    magic: &[u8],
+) -> Result<(&'a [u8], &'a [u8]), String> {
+    let rest = bytes.strip_prefix(magic).ok_or("정책 파일이 아니다")?;
+    let (len, rest) = rest.split_first_chunk::<4>().ok_or(SHORT)?;
+    let split = rest.split_at_checked(u32::from_le_bytes(*len) as usize);
+    Ok(split.ok_or(SHORT)?)
+}
+
+impl Mlp {
+    /// `shapes`는 머리말에 적힌 신경망마다의 층 크기
+    pub(crate) fn read(
+        shapes: &[Vec<usize>],
+        body: &[u8],
+        inputs: RangeInclusive<usize>,
         outputs: RangeInclusive<usize>,
     ) -> Result<Self, String> {
-        let short = || "정책 파일이 잘렸다".to_string();
-        let rest = bytes.strip_prefix(magic).ok_or("정책 파일이 아니다")?;
-        let (len, rest) = rest.split_first_chunk::<4>().ok_or_else(short)?;
-        let (head, body) = rest
-            .split_at_checked(u32::from_le_bytes(*len) as usize)
-            .ok_or_else(short)?;
-        let info: PolicyInfo = serde_json::from_slice(head).map_err(|e| e.to_string())?;
         let shape_ok = |n: &Vec<usize>| {
             n.len() >= 2
-                && n[0] <= inputs
+                && inputs.contains(&n[0])
                 && outputs.contains(&n[n.len() - 1])
                 && n.iter().all(|w| (1..=MAX_WIDTH).contains(w))
         };
-        if info.nets.is_empty() || !info.nets.iter().all(shape_ok) {
-            return Err(format!("쓸 수 없는 신경망 크기: {:?}", info.nets));
+        if shapes.is_empty() || !shapes.iter().all(shape_ok) {
+            return Err(format!("쓸 수 없는 신경망 크기: {shapes:?}"));
         }
         let mut values = body
             .as_chunks::<2>()
@@ -83,8 +85,8 @@ impl MlpPolicy {
                 Err("정책 파일이 잘렸거나 값이 깨졌다".into())
             }
         };
-        let mut nets = Vec::with_capacity(info.nets.len());
-        for sizes in &info.nets {
+        let mut nets = Vec::with_capacity(shapes.len());
+        for sizes in shapes {
             let mut net = Vec::with_capacity(sizes.len() - 1);
             for w in sizes.windows(2) {
                 net.push(Layer {
@@ -98,12 +100,69 @@ impl MlpPolicy {
         if values.next().is_some() || body.len() % 2 != 0 {
             return Err("정책 파일의 크기가 머리말과 다르다".into());
         }
-        let widest = info.nets.iter().flatten().copied().max().unwrap_or(0);
+        let widest = shapes.iter().flatten().copied().max().unwrap_or(0);
         Ok(Self {
-            info,
             nets,
             buf: [Vec::with_capacity(widest), Vec::with_capacity(widest)],
         })
+    }
+
+    /// 신경망의 수
+    pub(crate) fn len(&self) -> usize {
+        self.nets.len()
+    }
+
+    /// `net`번 신경망의 입력 수
+    fn inputs(&self, net: usize) -> usize {
+        self.nets[net][0].inputs
+    }
+
+    /// `net`번 신경망의 출력. 입력은 이어 붙여 쓴다.
+    pub(crate) fn run(&mut self, net: usize, input: &[&[f32]]) -> &[f32] {
+        let [x, y] = &mut self.buf;
+        x.clear();
+        for part in input {
+            x.extend_from_slice(part);
+        }
+        forward(&self.nets[net], x, y);
+        x
+    }
+}
+
+/// 허용된 출력의 확률에 `1 / nets`을 곱해 `total`에 더한다.
+pub(crate) fn add_probs(out: &[f32], mask: &[bool], nets: usize, total: &mut [f32]) {
+    let allowed = || out.iter().zip(mask).filter(|(_, ok)| **ok).map(|(v, _)| *v);
+    let top = allowed().fold(f32::MIN, f32::max);
+    let sum: f32 = allowed().map(|v| exp(v - top)).sum();
+    for ((t, v), ok) in total.iter_mut().zip(out).zip(mask) {
+        if *ok {
+            *t += exp(v - top) / sum / nets as f32;
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct MlpPolicy {
+    info: PolicyInfo,
+    mlp: Mlp,
+}
+
+impl MlpPolicy {
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
+        // 새 관측과 새 행동은 맨 뒤에 붙으므로 예전 모델은 앞부분만 보고 고른다
+        Self::parse(bytes, MAGIC, OBS_DIM, 1..=NUM_ACTIONS)
+    }
+
+    fn parse(
+        bytes: &[u8],
+        magic: &[u8],
+        inputs: usize,
+        outputs: RangeInclusive<usize>,
+    ) -> Result<Self, String> {
+        let (head, body) = split_head(bytes, magic)?;
+        let info: PolicyInfo = serde_json::from_slice(head).map_err(|e| e.to_string())?;
+        let mlp = Mlp::read(&info.nets, body, 1..=inputs, outputs)?;
+        Ok(Self { info, mlp })
     }
 
     pub fn info(&self) -> &PolicyInfo {
@@ -113,19 +172,10 @@ impl MlpPolicy {
     /// 쓸 수 있는 액션의 확률. 쓸 수 없는 액션은 0이다.
     pub fn probs(&mut self, obs: &[f32; OBS_DIM], mask: &ActionMask) -> [f32; NUM_ACTIONS] {
         let mut total = [0.0; NUM_ACTIONS];
-        let [x, y] = &mut self.buf;
-        for net in &self.nets {
-            x.clear();
-            x.extend_from_slice(&obs[..net[0].inputs]);
-            forward(net, x, y);
-            let allowed = || x.iter().zip(mask).filter(|(_, ok)| **ok).map(|(v, _)| *v);
-            let top = allowed().fold(f32::MIN, f32::max);
-            let sum: f32 = allowed().map(|v| exp(v - top)).sum();
-            for ((t, v), ok) in total.iter_mut().zip(x.iter()).zip(mask) {
-                if *ok {
-                    *t += exp(v - top) / sum / self.nets.len() as f32;
-                }
-            }
+        for net in 0..self.mlp.len() {
+            let n = self.mlp.inputs(net);
+            let out = self.mlp.run(net, &[&obs[..n]]);
+            add_probs(out, mask, self.info.nets.len(), &mut total);
         }
         total
     }
@@ -193,7 +243,7 @@ pub struct WinModel(MlpPolicy);
 impl WinModel {
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
         let model = MlpPolicy::parse(bytes, WIN_MAGIC, OBS_DIM + WIN_EXTRA, 1..=1)?;
-        if model.nets.iter().any(|n| n[0].inputs <= WIN_EXTRA) {
+        if (0..model.mlp.len()).any(|i| model.mlp.inputs(i) <= WIN_EXTRA) {
             return Err("관측이 없는 승률 파일이다".into());
         }
         Ok(Self(model))
@@ -206,17 +256,14 @@ impl WinModel {
     /// 0~1. 신경망이 여럿이면 평균 낸다.
     pub fn chance(&mut self, env: &SimEnv) -> f32 {
         let (obs, extra) = (env.obs(), win_extra(env));
-        let MlpPolicy { nets, buf, .. } = &mut self.0;
-        let [x, y] = buf;
+        let mlp = &mut self.0.mlp;
         let mut total = 0.0;
-        for net in nets.iter() {
-            x.clear();
-            x.extend_from_slice(&obs[..net[0].inputs - WIN_EXTRA]);
-            x.extend_from_slice(&extra);
-            forward(net, x, y);
-            total += 1.0 / (1.0 + exp(-x[0]));
+        for net in 0..mlp.len() {
+            let seen = mlp.inputs(net) - WIN_EXTRA;
+            let out = mlp.run(net, &[&obs[..seen], &extra]);
+            total += 1.0 / (1.0 + exp(-out[0]));
         }
-        total / nets.len() as f32
+        total / mlp.len() as f32
     }
 }
 

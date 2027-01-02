@@ -92,9 +92,9 @@ pub trait ObsSink {
     }
 }
 
-struct ArraySink<'a> {
-    out: &'a mut [f32; OBS_DIM],
-    len: usize,
+pub(crate) struct ArraySink<'a> {
+    pub(crate) out: &'a mut [f32],
+    pub(crate) len: usize,
 }
 
 impl ObsSink for ArraySink<'_> {
@@ -113,8 +113,8 @@ pub struct ObsField {
 }
 
 #[derive(Default)]
-struct LayoutSink {
-    fields: Vec<ObsField>,
+pub(crate) struct LayoutSink {
+    pub(crate) fields: Vec<ObsField>,
     len: usize,
 }
 

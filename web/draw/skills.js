@@ -916,6 +916,13 @@ export function drawSkill(r, id, box, t, active, x, y, dir, n = 6) {
         stamp(r, sprite('flare', main), front * 0.8, -20 + g * 22, 92, 92, t * 0.05, a * (1 - late) * 0.8);
         shards(r, 9, front * 0.62, -18, -0.7, 0.9, front * 0.45, g, a, light, 3);
         break;
+      case 'follow': // 대전의 2타: 반대로 올려 베며 앞으로 길게 뻗는다
+        sweep(r, main, front * 0.9, late, a * 0.3, { flat: 0.3, tilt: 0.12, flip: -1 });
+        sweep(r, main, front, g, a, { flat: 0.3, tilt: 0.12, y: -24, flip: -1 });
+        stamp(r, sprite('cut', main), front * 0.55, -24, front * (0.7 + g * 0.6), 30, 0, a * 0.9);
+        stamp(r, sprite('flare', main), front * 0.86, -24, 130, 130, t * 0.05, a * (1 - late));
+        shards(r, 14, front * 0.7, -24, -0.5, 0.5, front * 0.5, g, a, light, 5);
+        break;
       case 'divide': {
         // 엇갈린 두 번의 베기와, 겹친 자리의 섬광
         const second = easeOut(clamp((t - 1) / 6));

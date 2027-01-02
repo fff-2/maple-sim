@@ -32,7 +32,7 @@ for (const file of files.filter((f) => f.endsWith('.js'))) {
   for (const [, text] of code.matchAll(/\b(?:t|tr)\('((?:[^'\\]|\\.)*)'/g)) need(texts, JSON.parse(`"${text.replace(/\\'/g, "'").replace(/"/g, '\\"')}"`), file);
 }
 // HTML의 data-t와 data-t-attr
-for (const file of ['index.html', 'jobs.html', 'patterns.html', 'ai.html']) {
+for (const file of ['index.html', 'jobs.html', 'patterns.html', 'ai.html', 'duel.html']) {
   const html = readFileSync(new URL(file, web), 'utf8');
   for (const { index, 1: tag, 2: attrs, 3: inner } of html.matchAll(/<(\w+)((?:\s[^<>]*)?\sdata-t(?:\s[^<>]*)?)>(.*?)<\/\1>/g)) {
     // 같은 태그가 안에 있으면(<span><span></span></span>) 닫는 곳까지 이어 읽는다
@@ -84,7 +84,7 @@ for (const [job, list] of Object.entries(SKILL_TEXT)) {
 }
 for (const alt of readFileSync(new URL('guide/jobs.js', web), 'utf8').matchAll(/\.webp', '([^']+)'/g)) need(texts, alt[1], '직업 도감 그림의 대체 글');
 // 데이터에 적힌 이름
-for (const file of ['actions', 'class_basic', 'boss_verus_hilla']) {
+for (const file of ['actions', 'class_basic', 'boss_verus_hilla', 'duel']) {
   JSON.parse(readFileSync(new URL(`../data/${file}.json`, web), 'utf8'), (key, value) => {
     if (['name', 'label', 'description'].includes(key)) need(names, value, `${file}.json ${key}`);
     return value;
@@ -126,6 +126,16 @@ for (const [lang, book, own] of [['en', en, namesEn], ['ja', ja, namesJa]]) {
   for (const name of names.keys()) compare(lang, name, own[name]);
   for (const text of Object.keys(book)) check(`${lang}: 쓰는 글이다`, texts.has(text), text);
   for (const name of Object.keys(own)) check(`${lang}: 쓰는 이름이다`, names.has(name), name);
+}
+// 대전 화면의 제목 글꼴은 쓰는 글자만 남긴 것이다. 어느 글이 제목인지는 CSS가 정하므로 대전의 글을 모두 본다
+const chars = JSON.parse(readFileSync(new URL('fonts/chars.json', web), 'utf8'));
+for (const [text, where] of texts) {
+  if (![...where].some((w) => /^(game|draw)\/duel|^duel\.html$/.test(w))) continue;
+  const shown = { ko: text, ja: ja[text] ?? namesJa[text] ?? '', num: en[text] ?? namesEn[text] ?? '' };
+  for (const [font, written] of Object.entries(shown)) {
+    const lack = [...fill(written, [1, 2, 3])].filter((c) => c > ' ' && !chars[font].includes(c)).join('');
+    check('제목 글꼴에 글자가 있다 (없으면 scripts/build_duel_fonts.py)', !lack, `duel-${font} '${lack}' ← ${text}`);
+  }
 }
 console.log(failed ? `${failed}개 실패` : `모두 통과 (글 ${texts.size}개, 이름 ${names.size}개)`);
 process.exit(failed ? 1 : 0);

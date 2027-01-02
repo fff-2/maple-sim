@@ -2,6 +2,12 @@
 
 pub mod boss;
 pub mod config;
+pub mod duel;
+pub mod duel_ai;
+pub mod duel_bot;
+pub mod duel_env;
+pub mod duel_net;
+pub mod duel_win;
 pub mod env;
 pub mod gimmicks;
 pub mod lookahead;

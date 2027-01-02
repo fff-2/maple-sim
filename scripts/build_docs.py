@@ -156,6 +156,41 @@ def body_table(c):
     return table([say("항목"), say("값")], rows)
 
 
+# ── 1대1 대전 ──
+
+
+def duel_rules(d):
+    own = {s["id"]: s for s in d["class"]["skills"]}
+    far = {i: f"{abs(e['speed']) * e['frames'] / FPS:.0f}" for i in ("dash", "roll") for e in own[i]["effects"]}
+    rows = [
+        ["HP", f"{d['hp']:g}"],
+        [say("이기는 데 필요한 라운드"), d["wins"]],
+        [say("라운드 시간"), sec(d["round_frames"])],
+        [say("맵 폭"), f"{d['arena_width']}px"],
+        [say("막기"), say("{0}번까지, {1}마다 한 번 회복", d["guard_pips"], sec(d["guard_regen"]))],
+        [say("쓰러져 있는 시간"), sec(d["down"]["stun"])],
+        [say("대시"), say("{0}px 이동, 쿨타임 {1}", far["dash"], sec(own["dash"]["cooldown"]))],
+        [say("구르기"), say("{0}px 이동, 무적 {1}", far["roll"], sec(d["down"]["roll_iframe"]))],
+    ]
+    return table([say("항목"), say("값")], rows)
+
+
+def duel_moves(d):
+    """피해와 막을 수 있는지는 moves에 있다. 스킬의 percent는 대전에서 쓰지 않는다."""
+    own, moves = {s["id"]: s for s in d["class"]["skills"]}, d["moves"]
+    hits = [
+        ("attack", say("{0} 1타", own["attack"]["name"]), moves["attack"]["damage"]),
+        ("follow", say("{0} 2타", own["follow"]["name"]), moves["follow"]["damage"]),
+        ("attack", say("{0} (공중)", own["attack"]["name"]), moves["attack"]["leap"]["damage"]),
+        ("heavy", own["heavy"]["name"], moves["heavy"]["damage"]),
+    ]
+    rows = [
+        [name, f"{damage:g}", sec(own[i]["startup"]), sec(own[i]["recovery"]), say("가능") if "block" in moves[i] else say("불가"), reach(own[i])]
+        for i, name, damage in hits
+    ]
+    return table([say("기술"), say("피해"), say("나가기까지"), say("헛쳤을 때 빈틈"), say("막기"), say("범위(px)")], rows)
+
+
 # ── 보스 ──
 
 
@@ -227,6 +262,10 @@ PAGES = {
     "docs/bosses/verus_hilla.md": (
         "boss_verus_hilla.json",
         {"boss": boss_table, "patterns": pattern_table, "minions": minion_table},
+    ),
+    "docs/duel.md": (
+        "duel.json",
+        {"rules": duel_rules, "moves": duel_moves, "body": lambda d: body_table(d["class"])},
     ),
 }
 

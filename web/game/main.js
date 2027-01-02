@@ -1,4 +1,5 @@
 // 실행 루프와 화면 전환. 게임 규칙은 모두 WASM(sim_core)에 있다.
+import { steady } from './clock.js';
 import { PORTRAITS, isClosed } from './classes.js';
 import { Hud, KeyEditor } from './hud.js';
 import { Input, keyLabel } from './input.js';
@@ -13,6 +14,8 @@ import { WinChance } from './win-chance.js';
 const TICK = 1 / 60;
 const MAX_TICKS_PER_DRAW = 5;
 const RESTART_CONFIRM_MS = 2000;
+const DOUBLE_CLICK_MS = 400;
+const DUEL_CONFIRM_MS = 4000; // 읽을 글이 길다
 const NOTICE_MS = 2500;
 const PLACE_TOLD_MS = 4500;
 const MULT_KEY = 'damage-mult';
@@ -145,6 +148,8 @@ function start(Sim, Renderer) {
   let winLoaded = false;
 
   let restartTimer = null;
+  let duelTimer = null;
+  let duelAskedAt = 0;
   let noticeTimer = null;
   let accumulator = 0;
   let chosenMult = DEFAULT_MULT;
@@ -354,10 +359,8 @@ function start(Sim, Renderer) {
 
   function frame(now) {
     try {
-      let dt = lastTime === null ? 0 : (now - lastTime) / 1000;
+      const dt = lastTime === null ? 0 : steady((now - lastTime) / 1000);
       lastTime = now;
-      // 60Hz 화면의 작은 시간 오차 때문에 0틱과 2틱이 번갈아 나오지 않게 한다
-      if (Math.abs(dt - TICK) < 0.0015) dt = TICK;
 
       if (state.started && !state.paused && !state.settingsOpen && !isOver() && lesson !== 'end') {
         accumulator += dt * state.speed;
@@ -495,13 +498,16 @@ function start(Sim, Renderer) {
     state.settingsOpen = true;
     input.clear();
     showSettings();
+    document.querySelector('.games').after($('modes')); // 조작 모드는 고른 게임의 아래 줄에 온다
     $('settings').hidden = false;
   }
 
   function closeSettings() {
     state.settingsOpen = false;
+    askDuel(false);
     keyEditor.show();
     input.clear();
+    document.querySelector('.toolbar').prepend($('modes'));
     $('settings').hidden = true;
     accumulator = 0;
     syncInput();
@@ -514,6 +520,7 @@ function start(Sim, Renderer) {
 
   function showSettings() {
     syncInput();
+    if (!canResume()) askDuel(false);
     $('resume').hidden = !canResume();
     $('lang-help').hidden = !canResume();
     $('start').textContent = canResume() ? t('새로 시작') : t('시작');
@@ -742,6 +749,28 @@ function start(Sim, Renderer) {
     $('restart-badge').hidden = true;
   }
 
+  /** 대전 페이지로 간다. 싸우던 중이면 한 번 더 눌러야 한다. */
+  function openDuel(e) {
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return; // 새 탭은 전투를 끝내지 않는다
+    e.preventDefault();
+    if (canResume()) {
+      if (duelTimer === null) {
+        askDuel(true);
+        duelAskedAt = e.timeStamp;
+        return;
+      }
+      if (e.timeStamp - duelAskedAt < DOUBLE_CLICK_MS) return; // 실수로 두 번 누른 것
+    }
+    wipe.to($('open-duel').href);
+  }
+
+  function askDuel(on) {
+    clearTimeout(duelTimer);
+    duelTimer = on ? setTimeout(askDuel, DUEL_CONFIRM_MS, false) : null;
+    $('open-duel').classList.toggle('asking', on);
+    $('duel-note').textContent = on ? t('한 번 더 누르면 전투가 끝납니다') : t('봇이나 친구와 싸우기');
+  }
+
   function restart() {
     cancelRestart();
     reset((state.seed + 1) >>> 0);
@@ -811,6 +840,11 @@ function start(Sim, Renderer) {
   $('watch-ai').addEventListener('click', () => watchAi(true));
   for (const id of ['pause', 'step', 'restart']) $(id).addEventListener('click', () => command(id));
   $('open-settings').addEventListener('click', openSettings);
+  $('open-duel').addEventListener('click', openDuel);
+  $('open-duel').addEventListener('keydown', (e) => {
+    if (e.repeat && e.key === 'Enter') e.preventDefault(); // 누르고 있는 것은 두 번 누른 것이 아니다
+  });
+  window.addEventListener('pageshow', () => askDuel(false)); // 뒤로 가기로 돌아왔을 때
   $('place').addEventListener('click', () => placeButtons(true));
   $('place-done').addEventListener('click', () => placeButtons(false));
   $('resume').addEventListener('click', closeSettings);
@@ -902,6 +936,7 @@ function start(Sim, Renderer) {
   window.__viewer = { sim, state, input, step, reset, get renderer() { return view.renderer; } };
   openSettings();
   requestAnimationFrame(frame);
+  requestAnimationFrame(wipe.open);
 }
 
 load();

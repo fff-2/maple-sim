@@ -30,6 +30,8 @@ const SKY = 540;
 const ROOM_VIEW_W = { side: 1100, below: 780 };
 /** 손가락으로 쓰는 기기는 화소가 촘촘해 그대로 그리면 느리다 */
 const TOUCH_PIXEL_RATIO = 2;
+/** 배율이 높은 큰 화면에서 그리는 화소의 상한. 4K 노트북이 느려지지 않게 한다 */
+const MOST_PIXELS = 4e6;
 const FONT = `Pretendard, "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif`;
 
 const ETHER = '#9fdcff';
@@ -181,12 +183,18 @@ export class Renderer {
     this.cam.y = mix(this.cam.y, y, t);
   }
 
-  resize() {
+  /** 그림의 크기와 화소 배율: [폭, 높이, 배율] */
+  pixels() {
     const c = this.canvas;
     const limit = matchMedia('(pointer: coarse)').matches ? TOUCH_PIXEL_RATIO : Infinity;
-    const dpr = Math.min(window.devicePixelRatio || 1, limit);
-    const w = Math.max(1, Math.round((c.clientWidth || VIEW_W) * dpr));
-    const h = Math.max(1, Math.round((c.clientHeight || VIEW_H) * dpr));
+    const most = Math.max(1, Math.sqrt(MOST_PIXELS / (c.clientWidth * c.clientHeight || 1)));
+    const dpr = Math.min(window.devicePixelRatio || 1, limit, most);
+    return [Math.max(1, Math.round((c.clientWidth || VIEW_W) * dpr)), Math.max(1, Math.round((c.clientHeight || VIEW_H) * dpr)), dpr];
+  }
+
+  resize() {
+    const c = this.canvas;
+    const [w, h, dpr] = this.pixels();
     const { room } = this;
     const key = `${w}x${h} ${room ? Object.values(room) : ''}`;
     if (key === this.size) return;
@@ -836,7 +844,7 @@ export class Renderer {
     }
     if (this.tied) {
       drawTied(this, p, y);
-    } else if (p.stun > 0) {
+    } else if (p.stun > 0 && !p.fallen) {
       for (let k = 0; k < 3; k++) {
         const a = f * 0.12 + (k / 3) * TAU;
         const sx = p.x + Math.cos(a) * 24;

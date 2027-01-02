@@ -1,7 +1,7 @@
 use serde_json::Value;
 use sim_core::{scripted::full_dps_action, Config, Outcome, SimEnv, MAX_SOURCES, NUM_ACTIONS};
 use std::sync::Arc;
-use wasm_viewer::Sim;
+use wasm_viewer::{DuelSim, Sim};
 
 fn new_sim(seed: u32) -> Sim {
     Sim::new(seed, "adele").unwrap()
@@ -342,4 +342,26 @@ fn a_changed_boss_keeps_the_settings_and_can_be_undone() {
         sim.reset(3);
         assert_eq!((sim.boss_json(), sim.snapshot()), (boss, snapshot));
     }
+}
+
+#[test]
+fn the_duel_ai_was_trained_with_these_rules() {
+    let file = include_bytes!("../../../web/ai/duel.bin");
+    let policy = sim_core::duel_ai::DuelPolicy::from_bytes(file).unwrap();
+    assert_eq!(policy.info().rules, DuelSim::rules(), "다시 학습해야 한다");
+}
+
+#[test]
+fn the_duel_ai_beats_the_bot_and_needs_its_file() {
+    let mut sim = DuelSim::new(0);
+    assert!(!sim.set_pilot(0, 2, 14, 4, 1), "파일이 없으면 맡지 않는다");
+    sim.load_ai(include_bytes!("../../../web/ai/duel.bin"))
+        .unwrap();
+    assert!(sim.set_pilot(0, 2, 14, 4, 1) && sim.set_pilot(1, 1, 20, 0, 2));
+    for _ in 0..20_000 {
+        sim.tick_play(0);
+    }
+    let snap: serde_json::Value = serde_json::from_str(&sim.snapshot()).unwrap();
+    assert_eq!(snap["phase"], "done", "관전은 다음 경기로 넘어가지 않는다");
+    assert_eq!(snap["winner"], 0);
 }

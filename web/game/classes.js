@@ -98,6 +98,7 @@ const ICONS = {
   crouch: '<path d="M12 4v10M7 9.5l5 5 5-5M4 19.5h16"/>',
   interact: '<path d="M12 3c2.2 2.4 3 3.9 3 5.4a3 3 0 0 1-6 0C9 6.9 9.8 5.4 12 3zM5 15.5h14M8 15.5V20M16 15.5V20M4.5 20.5h15"/>',
   attack: SWORD,
+  heavy: '<path d="M12 2.5l2.6 4v8.5H9.400V6.5zM7 15h10M12 15v6"/><path d="M3.5 7l2 3M20.500 7l-2 3M3 13h2.500M18.500 13H21"/>',
   dash: CHEVRONS,
   guard: SHIELD,
   divide: '<path d="M4 19.5C12 18 18 12.5 20 3.5c1 10.5-6 16.5-16 16z" fill="currentColor"/><path d="M4 12.5c4-1 7.5-4 9-8.5"/>',

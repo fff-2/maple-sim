@@ -4,6 +4,8 @@
 
 A simple class with a basic attack, a dash and an invincibility skill. There's little to keep track of, so it's good for learning the boss patterns. The AI on the web was trained on this class too.
 
+These are the boss fight numbers. The Basic Character works differently in duels. See the [duel docs](../duel.md).
+
 ## Body and movement
 <!-- 표:body -->
 | Item | Value |

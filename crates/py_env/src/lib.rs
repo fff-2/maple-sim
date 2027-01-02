@@ -1,5 +1,7 @@
 //! 학습용 Python 바인딩. 전투 여러 개를 Rust 스레드에서 한 번에 진행한다.
 
+mod duel;
+
 use numpy::ndarray::Array2;
 use numpy::{
     IntoPyArray, PyArray1, PyArray2, PyReadonlyArray1, PyReadonlyArray2, PyUntypedArrayMethods,
@@ -1238,5 +1240,6 @@ fn maple_sim(m: &Bound<'_, PyModule>) -> PyResult<()> {
     let names: Vec<String> = ActionId::ALL.iter().map(|a| format!("{a:?}")).collect();
     m.add("ACTIONS", names)?;
     m.add_function(wrap_pyfunction!(obs_layout, m)?)?;
+    duel::register(m)?;
     m.add_class::<VecSim>()
 }

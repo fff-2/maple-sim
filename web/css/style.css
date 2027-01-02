@@ -1,3 +1,7 @@
+/* 시작 화면의 '1대1 대전'에만 쓰는 대전 화면의 글꼴 (duel.css) */
+@font-face { font-family: DuelKo; src: url(../fonts/duel-ko.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: DuelJa; src: url(../fonts/duel-ja.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: DuelNum; src: url(../fonts/duel-num.woff2) format('woff2'); font-display: swap; }
 :root {
   --bg: #08050f;
   --panel: #0d0917;
@@ -12,6 +16,9 @@
   --alarm: #ff8d7a;
   --green: #86d39a;
   --ether: #8fd0f2;
+  --snap: cubic-bezier(.2, .9, .25, 1);
+  --games: 60px; /* 게임 고르는 줄의 높이 */
+  --duel-font: DuelKo, Pretendard, "Noto Sans KR", sans-serif;
   --ease: cubic-bezier(.2, .8, .2, 1);
   color-scheme: dark;
   font-family: Pretendard, "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
@@ -371,13 +378,17 @@ body:not(.touch) .slot-row + .slot-row .slot:not(.cooling) .left { inset: 1px 3p
   flex-direction: column;
   width: min(460px, 100%);
   height: 100%;
-  padding: 52px 0 0;
+  padding: 0;
   background: #0b0714f2;
 }
-.sheet { flex: 1; min-height: 0; overflow: auto; padding: 14px 24px 12px; display: grid; align-content: start; gap: 14px; scrollbar-width: thin; scrollbar-color: #ffffff33 transparent; }
+.sheet { flex: 1; min-height: 0; overflow: auto; padding: 12px 24px; display: grid; align-content: start; gap: 14px; scrollbar-width: thin; scrollbar-color: #ffffff33 transparent; }
+/* 언어는 게임과 상관없으므로 창이 넓으면 대전 화면처럼 화면의 오른쪽 위에 둔다 */
+@media (min-width: 720px) {
+  body:not(.touch) .languages { position: fixed; top: 14px; right: 16px; display: grid; justify-items: end; gap: 6px; }
+  body:not(.touch) .languages > * { padding: 3px 8px; border-radius: 4px; background: #0b0714b3; }
+}
 .eyebrow { color: var(--dim); font-size: 13px; }
 .sheet h2 { margin: -14px 0 2px; font-size: 38px; line-height: 1.25; font-weight: 700; letter-spacing: .02em; }
-/* 설정을 여는 동안에는 판 위쪽의 조작 모드만 남긴다 */
 body:has(#settings:not([hidden])) :is(.commands, .bottom, .boss-hud, .buffs, #history, #paused-badge, #danger, #debug-panel, #cast),
 body:has(#result:not([hidden])) :is(#paused-badge, .buffs, #history, #cast, .bottom, .vitals, .slots, .slot, .pad, #handover, .candles, .altar, #danger) { visibility: hidden; }
 body:has(#result:not([hidden])) .boss-hud { z-index: auto; }
@@ -429,6 +440,53 @@ details > * + * { margin-top: 10px !important; }
 .key-row button.waiting { background: var(--ink); color: #0b0714; }
 .keys-message { min-height: 21px; color: var(--gold); }
 
+/* 게임 고르기. 대전 탭은 대전 화면의 글꼴과 12도 사선을 쓴다 */
+.games { position: relative; display: grid; grid-template-columns: 1fr 1.35fr; flex: none; height: var(--games); overflow: hidden; container-type: inline-size; }
+.games > * { position: relative; display: flex; align-items: center; padding: 0 24px; color: var(--ink); text-decoration: none; }
+.games > [aria-current] { box-shadow: inset 0 -3px var(--gold); }
+.games b { position: relative; font-size: 18px; line-height: 24px; text-shadow: 0 1px 4px #000; white-space: nowrap; }
+.games img { position: absolute; top: 0; right: -6px; height: calc(100% - 3px); mask: linear-gradient(90deg, #0000 5%, #000 45%); }
+#open-duel { padding-left: 22px; }
+#open-duel::before { content: ''; position: absolute; inset: 0 -20px 0 0; transform: skewX(-12deg); background: #0e0a0d; box-shadow: -3px 0 #2f7dff, -6px 0 #ff9f1c; transition: background-color .12s; }
+#open-duel img { right: 0; height: 100%; mask: linear-gradient(90deg, #0000, #000 22%); }
+#open-duel span { position: relative; display: grid; }
+#open-duel b { font: 400 21px/25px var(--duel-font); text-shadow: none; transform: skewX(-8deg); transform-origin: 0 100%; }
+#open-duel small { font-size: 12px; line-height: 17px; white-space: nowrap; text-shadow: 0 0 3px #0e0a0d, 0 0 3px #0e0a0d; }
+#open-duel.asking small { color: #ffb84d; font-weight: 700; }
+#open-duel.asking img { opacity: .15; }
+#open-duel:focus-visible::after { content: ''; position: absolute; inset: 4px 4px 4px 2px; border: 2px solid var(--ether); border-radius: 4px; }
+#open-duel:focus-visible::before { background: #2a1d26; }
+.games :is(img, b), #open-duel::before { transition: transform .18s var(--snap), box-shadow .18s, background-color .12s; }
+#open-duel:active b { transform: skewX(-8deg) scale(.96); }
+@media (hover: hover) {
+  #open-duel:hover::before { background: #3a1d22; box-shadow: -5px 0 #2f7dff, -10px 0 #ff9f1c; }
+  #open-duel:hover b { transform: translateX(3px) skewX(-8deg) scale(1.08); }
+  #open-duel:hover img { transform-origin: 100% 40%; transform: scale(1.1); animation: clash .22s .06s; }
+  #open-duel:hover:not(:focus-visible)::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 46px; background: linear-gradient(90deg, #fff0, #fff9, #fff0); animation: glint .5s both; pointer-events: none; }
+}
+@keyframes clash { 20% { translate: -4px 1px; filter: brightness(1.9); } 50% { translate: 3px -1px; } 75% { translate: -2px 0; } }
+@keyframes glint { from { transform: translateX(-60px) skewX(-12deg); } to { transform: translateX(460px) skewX(-12deg); } }
+
+/* 시작 화면의 버튼: 올리면 빛이 지나가고 누르면 들어간다 */
+#settings :is(.actions, .jobs) :is(button, a) { position: relative; overflow: hidden; transition: background-color .12s, color .12s, transform .14s var(--snap), box-shadow .14s; }
+#settings .jobs img { transition: transform .3s var(--snap), opacity .15s; }
+#settings :is(.actions, .jobs) :is(button, a):active:not(:disabled) { transform: scale(.97); }
+@media (hover: hover) {
+  #settings .actions :is(button, a):hover:not(:disabled, :active) { transform: translateY(-2px); box-shadow: inset 0 -2px var(--gold), 0 6px 14px #0008; }
+  #settings .actions .primary:hover:not(:disabled, :active) { box-shadow: 0 0 22px #e7c68a66; }
+  #settings .jobs button:hover:not(:disabled) img { transform: scale(1.06); }
+  #settings :is(.actions, .jobs) :is(button, a):hover:not(:disabled)::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 46px; background: linear-gradient(90deg, #fff0, #fff3, #fff0); animation: glint .6s both; pointer-events: none; }
+  #settings .actions .primary:hover:not(:disabled)::after { background: linear-gradient(90deg, #fff0, #fffb, #fff0); }
+}
+/* 좁으면 설명을 빼고 그림을 오른쪽으로 민다. 두 얼굴은 다 보인다 */
+@container (max-width: 440px) {
+  #open-duel { padding-left: 16px; }
+  #open-duel:not(.asking) small { display: none; }
+  #open-duel b { font-size: 19px; }
+  #open-duel img { right: -16px; }
+}
+/* 고른 게임의 조작 모드 */
+.card > #modes { flex: none; padding: 8px 16px 0; }
 .actions { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; padding: 14px 24px 20px; box-shadow: 0 -1px var(--hair); }
 .actions > * { grid-column: span 2; padding: 9px 4px; }
 .actions > :is(button, a) { white-space: normal; word-break: keep-all; }
@@ -519,7 +577,12 @@ details > * + * { margin-top: 10px !important; }
   #skill-tip { font-size: 14px; line-height: 22px; }
   #skill-tip.card-tip { width: 344px; }
   #skill-tip .tip-name { font-size: 18px; }
+  :root { --games: 72px; }
   #settings .card { width: 520px; }
+  .games > [aria-current] { padding-left: 32px; }
+  .games b { font-size: 21px; }
+  #open-duel b { font-size: 25px; line-height: 30px; }
+  #open-duel small { font-size: 13px; }
   .jobs { --face: 180px; }
   .sheet { gap: 20px; padding-inline: 32px; }
   .sheet h2 { font-size: 46px; }
@@ -533,6 +596,7 @@ details > * + * { margin-top: 10px !important; }
   .toolbar { padding: 14px 20px; }
   .commands { width: 300px; }
   #modes button { height: 42px; padding: 0 11px; font-size: 19px; }
+  .card > #modes button { height: 34px; padding: 0 8px; font-size: 15px; } /* 판이 통째로 커진다 */
   #speeds button, #step { height: 36px; padding: 0 11px; font-size: 16px; }
   .glyph { gap: 6px; height: 50px; padding: 0 10px; }
   .glyph::before { width: 32px; height: 32px; }
@@ -586,7 +650,7 @@ details > * + * { margin-top: 10px !important; }
 /* 낮은 창에서도 직업 그림 아래의 항목이 한 화면에 들어오게 한다 */
 @media (max-height: 800px) {
   .jobs { --face: 72px; }
-  .sheet { gap: 11px; }
+  .sheet { gap: 10px; padding-block: 8px; }
 }
 /* 좁은 창에서는 보스 정보를 버튼 아래로 내린다 */
 @media (max-width: 1240px) {
@@ -803,9 +867,11 @@ details > * + * { margin-top: 10px !important; }
 .touch #settings { background: var(--panel); }
 /* 시작하기 전에는 위쪽에 전투 화면이 비친다 */
 .touch:not(.side) #settings:has(#resume[hidden]) { background: linear-gradient(#0d091799, var(--panel) 240px); }
-.touch:has(#settings:not([hidden])) #modes { visibility: hidden; }
+.touch .card > #modes { display: none; }
 .touch #settings .card { width: min(640px, 100%); margin: 0 auto; padding: 0; background: none; }
-.touch .sheet { --top: max(16px, env(safe-area-inset-top)); padding: var(--top) 20px 12px; gap: 16px; }
+.touch .games { box-sizing: content-box; padding-top: var(--edge-top); }
+.touch .games > [aria-current] { padding-left: max(20px, var(--edge-left)); }
+.touch .sheet { --top: 16px; padding: var(--top) 20px 12px; gap: 16px; }
 .touch .sheet h2 { font-size: 32px; }
 /* 위나 아래로 더 있으면 그쪽에 화살표를 보여주고, 끝에 닿으면 없앤다 (more.js) */
 .touch :is(.sheet, #result .card)::before, .touch :is(.sheet, #result .card)::after {
@@ -897,10 +963,16 @@ details > * + * { margin-top: 10px !important; }
 .touch.side.watching #handover { right: 6px; translate: none; }
 .touch.side #handover::after { content: ''; position: absolute; inset: -9px 0 -5px; }
 /* 설정은 왼쪽에 고를 것, 오른쪽에 버튼 */
-.touch.side #settings .card { flex-direction: row; width: 100%; }
+.touch.side #settings .card { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto; width: 100%; }
+.touch.side .actions { grid-area: 1 / 2 / -1; }
 .touch.side .actions { width: 236px; grid-template-columns: 1fr; align-content: end; box-shadow: -1px 0 var(--hair); }
 .touch.side .actions > * { grid-column: auto !important; }
 .touch.side .sheet { gap: 12px; }
+/* 높이가 모자라서 언어를 제목의 오른쪽에 둔다 */
+.touch.side .sheet > :is(.languages, .eyebrow) { grid-area: 1 / 1; }
+.touch.side .languages { justify-self: end; margin-top: -12px; z-index: 1; height: 0; text-align: right; }
+.touch.side #lang-help { margin-top: 3px; }
+.touch.side .langs { justify-content: flex-end; }
 /* 높이가 모자라서 그림을 글 오른쪽에 둔다 */
 .touch.side .jobs button { padding-block: 8px; }
 .touch.side .jobs button:has(img) { padding-right: 42%; }
@@ -963,12 +1035,16 @@ details > * + * { margin-top: 10px !important; }
 .placing .pad[data-clash], .placing .slot[data-clash] .face { box-shadow: inset 0 0 0 2px #ff5a6a !important; }
 
 /* ── 언어 ── */
+:root:lang(en) { --duel-font: DuelNum, Impact, sans-serif; }
+:root:lang(ja) { --duel-font: DuelJa, "Hiragino Sans", "Noto Sans JP", sans-serif; }
 html.translating body > :not(#fatal) { visibility: hidden; }
 :lang(ja) { font-family: "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", Meiryo, sans-serif; }
 /* 일본어는 띄어쓰기가 없어 낱말 사이에서만 끊으면 줄이 넘친다 */
 :lang(ja) :is(body, p, button, a, li, span, dd, dt) { word-break: normal; line-break: strict; }
 .langs { display: flex; gap: 2px; }
 .langs button { padding: 4px 9px; background: none; color: var(--dim); font-size: 13px; }
+.languages button { position: relative; }
+.languages button::after { content: ''; position: absolute; inset: -9px -1px; } /* 누르는 자리 44px */
 .langs button:hover { color: var(--ink); }
 .langs button[aria-pressed="true"] { color: var(--ink); font-weight: 700; box-shadow: inset 0 -2px var(--gold); }
 :is(:lang(en), :lang(ja)) #history li span:nth-child(2) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

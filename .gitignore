@@ -6,3 +6,4 @@ __pycache__/
 /runs/
 # 로컬 작업 지침
 /CLAUDE.md
+/local/

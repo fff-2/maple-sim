@@ -521,6 +521,99 @@ async function settings() {
   await wait(100);
   check('시작하면 진행된다', (await snap()).frame > 0 && !await page.isVisible('#settings'));
   await key.press('p');
+  await duelTab();
+}
+
+/** 시작 화면의 '1대1 대전' 탭. 싸우던 중이면 한 번 더 눌러야 넘어간다. */
+async function duelTab() {
+  const at = (name) => new URL(page.url()).pathname.endsWith(name);
+  const asking = () => page.evaluate(() => document.getElementById('open-duel').classList.contains('asking'));
+  const covered = () => page.evaluate(() => document.documentElement.className);
+  const arrived = () => page.waitForURL(/duel\.html/, { timeout: 5000 }).then(() => page.waitForFunction("window.__duel && document.documentElement.className === 'opening'", null, { timeout: 5000 })).then(() => true, () => false);
+  const fight = async () => {
+    await page.click('#start');
+    await wait(100);
+    await page.click('#open-settings');
+  };
+
+  await page.goto(url);
+  await page.waitForFunction('window.__viewer');
+  await page.click('#open-duel');
+  check('대전 탭: 싸우기 전에는 한 번에 넘어가고 가림막이 걷힌다', await arrived(), page.url());
+  await page.click('#to-boss');
+  await page.waitForFunction("window.__viewer && document.documentElement.className === 'opening'", null, { timeout: 5000 });
+  check('대전 탭: 보스전으로 돌아오면 가림막이 걷힌다', !at('duel.html') && await page.isVisible('#settings'), page.url());
+
+  await fight();
+  const before = await page.textContent('#duel-note');
+  await page.dblclick('#open-duel');
+  await wait(300);
+  check('대전 탭: 싸우는 중에 누르면 묻기만 하고, 잇달아 두 번 눌러도 남는다', !at('duel.html') && await asking() && await page.textContent('#duel-note') !== before && await page.textContent('#open-duel b') === '1대1 대전' && await covered() !== 'leaving');
+  await wait(4000);
+  check('대전 탭: 4초가 지나면 되돌아온다', !await asking() && await page.textContent('#duel-note') === before);
+  await page.focus('#open-duel');
+  // 여기서는 키 반복이 누름을 만들지 않아, 막았는지를 따로 본다
+  await page.evaluate(() => {
+    window.leaked = 0;
+    window.addEventListener('keydown', (e) => { if (e.repeat && !e.defaultPrevented) window.leaked++; });
+  });
+  for (let i = 0; i < 20; i++) {
+    await key.down('Enter'); // 떼지 않고 다시 누르면 키 반복이다
+    await wait(40);
+  }
+  await key.up('Enter');
+  check('대전 탭: Enter를 누르고 있어도 묻기만 한다', !at('duel.html') && await asking() && await page.evaluate(() => window.leaked) === 0);
+  await page.click('#resume');
+  await page.click('#open-settings');
+  check('대전 탭: 설정을 닫으면 묻던 것을 그만둔다', !await asking());
+  await page.click('#open-duel');
+  await wait(450);
+  await page.click('#open-duel');
+  check('대전 탭: 한 번 더 누르면 넘어간다', await arrived(), page.url());
+  await page.goBack();
+  await page.waitForFunction('window.__viewer');
+  check('대전 탭: 뒤로 오면 가림막도 물음도 없다', !await asking() && !(await covered()).match(/leaving|arriving/), await covered());
+  // 브라우저가 페이지를 그대로 간직했다가 되살리는 경우
+  const restored = await page.evaluate(() => {
+    document.documentElement.classList.add('leaving');
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    return document.documentElement.className;
+  });
+  check('대전 탭: 되살아난 페이지에도 가림막이 없다', restored !== 'leaving', restored);
+
+  const order = [];
+  await page.evaluate(() => document.activeElement?.blur());
+  for (let i = 0; i < 4; i++) {
+    await key.press('Tab');
+    order.push(await page.evaluate(() => document.activeElement.id));
+  }
+  check('대전 탭: Tab은 보이는 차례대로 간다', String(order) === 'open-duel,mode-manual,mode-ai,mode-bot', order);
+
+  for (const [width, height, isMobile] of [[1280, 720], [1920, 1080], [844, 390, true], [667, 375, true], [360, 740, true]]) {
+    for (const locale of ['ko-KR', 'en-US', 'ja-JP']) {
+      const context = await browser.newContext({ locale, viewport: { width, height }, isMobile, hasTouch: isMobile });
+      if (height > width) await context.addInitScript(() => localStorage.setItem('facing', 'portrait'));
+      const other = await context.newPage();
+      other.on('pageerror', (e) => errors.push(e.message));
+      await other.goto(url);
+      await other.waitForFunction('window.__viewer');
+      await other.evaluate(() => document.fonts.ready);
+      const fits = () => other.evaluate(() => {
+        const box = document.getElementById('open-duel').getBoundingClientRect();
+        return [...document.querySelectorAll('#open-duel :is(b, small)')].filter((el) => el.offsetParent).every((el) => {
+          const r = el.getBoundingClientRect();
+          return r.left >= box.left && r.right <= box.right && r.bottom <= box.bottom && r.height < 36;
+        });
+      });
+      const plain = await fits();
+      await other.click('#start');
+      await other.waitForTimeout(100);
+      await other.click('#open-settings');
+      await other.click('#open-duel');
+      check(`대전 탭: 글이 한 줄에 들어온다 ${width}x${height} ${locale}`, plain && await fits() && await other.isVisible('#duel-note'));
+      await context.close();
+    }
+  }
 }
 
 /** 직업을 바꾸면 화면과 키가 그 직업의 것으로 바뀐다. */

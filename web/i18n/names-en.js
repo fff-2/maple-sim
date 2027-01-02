@@ -65,5 +65,8 @@ export default {
   "스우 순간이동": "Lotus: Teleport",
   "데미안": "Damien",
   "돌진": "Damien: Charge",
-  "낙하 공격": "Damien: Dive"
+  "낙하 공격": "Damien: Dive",
+  "강공격": "Heavy Attack",
+  "막기": "Block",
+  "구르기": "Roll"
 };

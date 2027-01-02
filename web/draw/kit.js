@@ -18,7 +18,7 @@ export const hash = (n) => {
 };
 
 export function makeCanvas(w, h) {
-  const c = document.createElement('canvas');
+  const c = globalThis.document ? document.createElement('canvas') : new OffscreenCanvas(1, 1); // Worker에는 document가 없다
   c.width = Math.max(1, Math.ceil(w));
   c.height = Math.max(1, Math.ceil(h));
   return c;

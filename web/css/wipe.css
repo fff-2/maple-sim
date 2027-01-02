@@ -1,0 +1,9 @@
+/* 보스전과 1대1 대전을 오갈 때의 사선 가림막 (game/wipe.js). 대전 화면과 같은 12도 기울기와 1P, 2P의 색을 쓴다 */
+:is(.leaving, .arriving, .opening)::after {
+  content: ''; position: fixed; z-index: 9; inset: 0 -30%; pointer-events: none;
+  background: #0a0709; border: solid #ff9f1c; border-width: 0 24px; box-shadow: -24px 0 #2f7dff, 24px 0 #2f7dff; transform: skewX(-12deg);
+}
+.leaving::after { animation: wipe-close .2s cubic-bezier(.3, 0, .2, 1) both; }
+.opening::after { animation: wipe-open .25s cubic-bezier(.3, 0, .2, 1) both; }
+@keyframes wipe-close { from { transform: translateX(110%) skewX(-12deg); } }
+@keyframes wipe-open { to { transform: translateX(-110%) skewX(-12deg); } }

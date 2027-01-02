@@ -1,5 +1,9 @@
 //! 브라우저용 래퍼. 게임 규칙은 전부 `sim_core`에 있고, 여기서는 입력을 넘기고 상태를 JSON으로 꺼내기만 한다.
 
+mod duel;
+
+pub use duel::DuelSim;
+
 use serde_json::json;
 use sim_core::{
     policy_mlp::{MlpPolicy, WinModel},

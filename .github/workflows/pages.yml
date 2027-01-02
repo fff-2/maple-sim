@@ -48,6 +48,7 @@ jobs:
           node web/tests/patterns.mjs
           node web/tests/jobs.mjs
           node web/tests/tutorial.mjs
+          node web/tests/duel-tutorial.mjs
       - name: 빠진 번역이 없는지 확인
         run: node web/tests/i18n.mjs
       - name: 올릴 파일만 모으기

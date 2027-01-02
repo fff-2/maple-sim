@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <script src="i18n/detect.js"></script>
+  <script src="game/wipe.js"></script>
+  <title data-t>1대1 대전</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/duel.css">
+  <link rel="stylesheet" href="css/wipe.css">
+</head>
+<body>
+  <main id="stage"><canvas id="game" aria-label="대전 화면" data-t-attr="aria-label"></canvas><div id="curtain" hidden></div></main>
+
+  <div id="hud" hidden>
+    <div class="side">
+      <span class="frame"><canvas class="portrait"></canvas></span>
+      <b class="name"></b><span class="wins"></span>
+      <div class="bar"><i class="lag"></i><i class="hp"></i></div>
+      <span class="pips"></span>
+      <span class="calls"></span>
+    </div>
+    <div class="middle">
+      <div class="clock"><b id="time">60</b></div>
+      <p id="odds" hidden><b class="p0"></b><span data-t>예상 승률</span><b class="p1"></b><i></i></p>
+    </div>
+    <div class="side right">
+      <span class="frame"><canvas class="portrait"></canvas></span>
+      <b class="name"></b><span class="wins"></span>
+      <div class="bar"><i class="lag"></i><i class="hp"></i></div>
+      <span class="pips"></span>
+      <span class="calls"></span>
+    </div>
+  </div>
+  <p id="banner" role="status" hidden></p>
+  <p id="net" role="status" hidden></p>
+  <button id="pause" aria-label="일시정지" data-t-attr="aria-label" hidden><i></i><kbd>Esc</kbd></button>
+
+  <!-- 튜토리얼: 안내 띠, 멈췄을 때 누를 키, 단계의 제목 -->
+  <div id="lesson" hidden>
+    <p class="step"><i></i><b></b></p>
+    <div class="board">
+      <p class="say" role="status"></p>
+      <p class="ask"></p>
+      <span class="cells" role="img"></span>
+    </div>
+  </div>
+  <div id="press" aria-hidden="true" hidden></div>
+  <div id="card" role="status" hidden></div>
+  <button id="skip" hidden><span data-t>건너뛰기</span></button>
+
+  <div id="slots" aria-hidden="true" hidden></div>
+  <div id="pair-keys" hidden></div>
+  <div id="watch" hidden>
+    <ol class="p0"></ol>
+    <div id="speeds" class="tabs" role="group" aria-label="재생 속도" data-t-attr="aria-label"><button data-speed="0.5">0.5×</button><button data-speed="1">1×</button><button data-speed="2">2×</button><button data-speed="4">4×</button></div>
+    <ol class="p1"></ol>
+  </div>
+  <div class="pad" id="pad" aria-label="이동" data-t-attr="aria-label"><i class="left"></i><i class="right"></i><i class="up"></i><i class="down"></i></div>
+  <div class="actions-pad" id="actions-pad"></div>
+
+  <!-- 메뉴, VS, 결과 뒤에 크게 선 캐릭터 -->
+  <div id="poster" aria-hidden="true"></div>
+
+  <div id="versus" aria-hidden="true" hidden><b class="p0"><small>1P</small><span></span></b><i>VS</i><b class="p1"><small>2P</small><span></span></b></div>
+
+  <div id="end" hidden>
+    <p id="outcome" role="status"></p>
+    <p id="score"><b class="p0"></b><span></span><b class="p1"></b></p>
+    <p id="note" role="status"></p>
+    <div class="slabs">
+      <button id="again"><b data-t>한 판 더</b></button>
+      <button id="leave"><b data-t>나가기</b></button>
+      <button id="learn" class="minor" hidden><b data-t>튜토리얼</b></button>
+    </div>
+  </div>
+
+  <div id="paused" role="dialog" aria-modal="true" aria-labelledby="pause-title" hidden>
+    <h2 id="pause-title" data-t>일시정지</h2>
+    <p id="pause-note" data-t>온라인에서는 경기가 멈추지 않습니다.</p>
+    <div class="slabs">
+      <button id="resume"><b data-t>계속</b></button>
+      <button id="lesson-again"><b data-t>다시 하기</b></button>
+      <button id="lesson-back"><b data-t>이전 단계</b></button>
+      <button id="lesson-list"><b data-t>단계 고르기</b></button>
+      <button id="pause-moves"><b data-t>기술과 조작</b></button>
+      <button id="odds-switch"><b></b></button>
+      <button id="quit"><b data-t>나가기</b></button>
+    </div>
+  </div>
+
+  <section id="menu" data-view="home">
+    <header>
+      <button id="back"><span data-t>뒤로</span> <kbd>Esc</kbd></button>
+      <div class="langs" data-langs></div>
+    </header>
+
+    <div id="home" class="view">
+      <h1 data-t>1대1 대전</h1>
+      <div class="slabs modes">
+        <button id="go-tutorial" data-scene="tutorial"><b data-t>튜토리얼</b><small data-t>처음이면 여기부터</small></button>
+        <button id="go-bot" data-scene="bot"><b data-t>봇과 연습</b><span class="level"><span id="level" aria-live="polite"></span></span><small data-t>먼저 두 라운드를 이기면 승리합니다.</small></button>
+        <button id="go-watch" data-scene="watch"><b data-t>AI 관전</b><span class="level"><span id="foe" aria-live="polite"></span></span><small data-t>학습한 AI가 싸우는 모습을 봅니다.</small></button>
+        <button id="go-online" data-scene="online"><b data-t>온라인 대전</b><small data-t>친구와 코드로 연결</small></button>
+        <button id="go-pair" data-scene="pair"><b data-t>한 컴퓨터에서 둘이</b><small data-t>키보드 하나로</small></button>
+        <button id="go-moves" data-scene="moves"><b data-t>기술과 조작</b><small data-t>기술마다 쓰는 법과 키</small></button>
+        <button id="go-about" class="minor" data-scene="about"><b data-t>AI 소개</b><small data-t>배운 방법과 난이도의 차이</small></button>
+        <a id="to-boss" class="minor" data-scene="boss" href="./"><b data-t>보스전으로</b><small data-t>진 힐라와 싸웁니다.</small></a>
+      </div>
+      <p class="guide"><span><kbd>↑</kbd><kbd>↓</kbd> <span data-t>선택</span></span><span class="for-level"><kbd>←</kbd><kbd>→</kbd> <span data-t>바꾸기</span></span><span><kbd>Enter</kbd> <span data-t>결정</span></span></p>
+    </div>
+
+    <div id="moves" class="view" hidden>
+      <h2 data-t>기술과 조작</h2>
+      <div class="tabs" id="key-tabs">
+        <button data-keys="solo" aria-pressed="true" data-t>혼자</button>
+        <button data-keys="pair" aria-pressed="false" data-t>둘이</button>
+        <p id="change-keys"><span data-t>키를 누르면 바꿀 수 있습니다.</span><button id="reset-keys" data-t>기본 키로</button></p>
+      </div>
+      <div id="move-list" class="slabs"></div>
+      <div id="demo">
+        <div class="window"><canvas id="demo-view" aria-hidden="true"></canvas></div>
+        <p id="demo-keys" aria-hidden="true"></p>
+        <button id="demo-play"></button>
+      </div>
+    </div>
+
+    <!-- 연습량과 승률은 웹에 올린 모델(ai/duel.bin)의 값이다. 모델을 바꾸면 함께 고친다 -->
+    <div id="about" class="view" hidden>
+      <h2 data-t>AI 소개</h2>
+      <div class="sheet">
+        <p data-t>자기 자신, 봇, 그리고 AI의 약점만 노리는 상대와 계속 싸우면서 배웠습니다. 때리거나 이기면 점수를 얻고, 맞거나 지면 점수가 깎입니다.</p>
+        <table>
+          <thead><tr><td></td><th scope="col" data-t>어려움</th><th scope="col" data-t>매우 어려움</th></tr></thead>
+          <tbody>
+            <tr><th scope="row" data-t>반응속도</th><td data-t>0.27~0.33초</td><td data-t>0.18~0.25초</td></tr>
+            <tr><th scope="row" data-t>보통 봇에게 이긴 라운드</th><td>98.4%</td><td>99.8%</td></tr>
+          </tbody>
+        </table>
+        <p data-t>두 난이도의 AI는 같고 반응속도만 다릅니다. 둘이 싸우면 매우 어려움이 라운드의 78%를 이깁니다. 연습량은 게임 시간으로 약 1.5년입니다.</p>
+        <h3 data-t>예상 승률</h3>
+        <p data-t>두 사람의 실력이 비슷하다고 보고, 지금부터 이어서 싸울 때 이번 라운드를 이길 확률입니다. AI끼리 싸운 경기로 계산한 값이라 실제 실력 차이는 들어 있지 않습니다.</p>
+        <a class="primary" href="https://github.com/fff-2/maple-rl/blob/main/experiments/report/08-duel.md" target="_blank" rel="noopener" data-t>GitHub에서 더 보기</a>
+      </div>
+    </div>
+
+    <div id="lessons" class="view" hidden>
+      <h2 data-t>튜토리얼</h2>
+      <div class="list">
+        <h3 data-t>필수</h3>
+        <div id="basics" class="slabs"></div>
+        <h3 data-t>더 배우기</h3>
+        <div id="extras" class="slabs"></div>
+      </div>
+    </div>
+
+    <div id="taught" class="view" hidden>
+      <h2 data-t>튜토리얼이 끝났습니다.</h2>
+      <ul id="relations"></ul>
+      <div class="slabs">
+        <button id="taught-bot"><b data-t>봇과 연습</b><small data-t>쉬움</small></button>
+        <button id="taught-more"><b data-t>더 배우기</b></button>
+        <button id="taught-home"><b data-t>메뉴로</b></button>
+      </div>
+    </div>
+
+    <div id="online" class="view" data-role="host" hidden>
+      <h2 data-t>온라인 대전</h2>
+      <ol>
+        <li class="send">
+          <i class="check"><span data-t>끝난 단계</span></i>
+          <h3 id="send-title"></h3>
+          <button id="copy-link" data-t>초대 링크 복사</button>
+          <div class="code">
+            <textarea id="my-code" readonly rows="1" aria-label="내 코드" placeholder="내 코드를 만드는 중" data-t-attr="aria-label placeholder"></textarea>
+            <button id="copy-code" data-t>코드만 복사</button>
+          </div>
+          <p class="muted" data-t>코드에는 내 인터넷 주소(IP)가 들어 있습니다. 아는 사람에게만 보내세요.</p>
+        </li>
+        <li class="paste">
+          <i class="check"><span data-t>끝난 단계</span></i>
+          <h3 data-t>친구가 보낸 코드를 넣습니다</h3>
+          <p id="wait-code" class="waiting" data-t>친구가 링크를 열면 코드가 나옵니다. 그 코드를 받아서 아래에 넣으세요.</p>
+          <div class="code">
+            <textarea id="peer-code" rows="1" spellcheck="false" autocomplete="off" aria-label="상대의 코드" data-t-attr="aria-label"></textarea>
+            <button id="paste" data-t>붙여넣기</button>
+          </div>
+          <p id="peer-note" role="status"></p>
+        </li>
+        <li class="join">
+          <i class="check"><span data-t>끝난 단계</span></i>
+          <h3 data-t>둘이 함께 연결을 누릅니다</h3>
+          <p class="muted" data-t>10초 안에 같이 누르면 됩니다. 연결될 때까지 이 페이지를 닫지 마세요.</p>
+          <p class="guest muted" data-t>상대가 내 코드를 넣었는지 확인하고 누르세요.</p>
+          <button id="connect" disabled data-t>연결</button>
+          <p id="status" role="status"></p>
+        </li>
+      </ol>
+    </div>
+  </section>
+  <div id="fatal" hidden></div>
+  <script type="module" src="game/duel.js" onerror="const f = document.getElementById('fatal'); f.textContent = BOOT_TEXT.main; f.hidden = false"></script>
+</body>
+</html>
